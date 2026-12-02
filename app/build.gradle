@@ -67,3 +67,10 @@ android {
         noCompress "bin"
     }
 }
+
+dependencies {
+    // Shizuku API 以本地 jar 形式放在 app/libs/（不走 maven）。
+    // 上游 build.gradle 没写这一段，靠本地环境能编过；显式声明后 CI 与本地一致，
+    // 也保证 ShizukuProvider 这些类真的进了 APK。
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+}

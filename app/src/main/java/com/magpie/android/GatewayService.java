@@ -211,8 +211,15 @@ public class GatewayService extends Service {
         startNotifTicker();
 
         if (intent != null && ACTION_RESTART.equals(intent.getAction())) {
+            // 显式重启 = 有人要求它在跑（磁贴、菜单、保活脚本都走 intent）
+            Prefs.setGatewayOn(this, true);
             restart();
             return START_STICKY;
+        }
+        // 带 intent 进来（磁贴/菜单/保活脚本）就是一次「要求启动」，记下来；
+        // intent == null 是系统 START_STICKY 重建，不改变用户意图。
+        if (intent != null) {
+            Prefs.setGatewayOn(this, true);
         }
         synchronized (LOCK) {
             if (process != null && process.isAlive()) {
@@ -240,6 +247,8 @@ public class GatewayService extends Service {
 
     /** 把网关切掉（服务也停），下次点重试或重新打开 App 再起来。 */
     public static void stop(Context ctx) {
+        // 先落「用户要停」的标记：保活模块读到 false 就不会再过几秒把它拉回来。
+        Prefs.setGatewayOn(ctx, false);
         synchronized (LOCK) {
             if (process != null && process.isAlive()) {
                 process.destroy();

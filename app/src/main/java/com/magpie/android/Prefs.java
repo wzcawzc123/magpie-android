@@ -66,6 +66,21 @@ public final class Prefs {
     public static final String MASK_MASTER = "mask_master";
     /** 关总闸前对 redact/redactPersonal/redactWords/redactKinds 的快照（JSON），恢复用。 */
     public static final String MASK_SNAPSHOT = "mask_snapshot";
+    /**
+     * 网关是否「应当运行」：用户在磁贴或菜单里主动停止时写 false，
+     * 之后磁贴/菜单再启动写回 true。root 保活模块（/data/adb/modules/magpie_keepalive）
+     * 会读这个值，用户既然按了停止就别 4 秒后又把它拉起来。
+     */
+    public static final String GATEWAY_ON = "gateway_on";
+
+    /** 网关应当运行（默认 true，老用户升级上来行为不变）。 */
+    public static boolean gatewayOn(Context ctx) {
+        return sp(ctx).getBoolean(GATEWAY_ON, true);
+    }
+
+    public static void setGatewayOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(GATEWAY_ON, on).apply();
+    }
 
     public static int themeMode(Context ctx) {
         int m = sp(ctx).getInt(THEME_MODE, 0);
