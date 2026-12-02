@@ -1,0 +1,82 @@
+name: Build APK
+
+# 为什么需要这个 workflow：上游仓库不发 APK、也不带 CI，而且
+#   app/src/main/assets/bin/ 被 .gitignore 排除（95 MB 的 Go 二进制不入库）。
+# 所以每次构建都得先抓一个 magpie 内核下来再打包。
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      # 内核来自 yetone/magpie 的官方发布（magpie-cli-android-arm64）。
+      # 也可以用仓库变量 MAGPIE_RELEASE 固定版本，避免每次构建内核漂移。
+      - name: Fetch magpie core binary
+        env:
+          MAGPIE_RELEASE: ${{ vars.MAGPIE_RELEASE }}
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/bin
+          if [ -n "${MAGPIE_RELEASE:-}" ]; then
+            api="https://api.github.com/repos/yetone/magpie-releases/releases/tags/${MAGPIE_RELEASE}"
+          else
+            api="https://api.github.com/repos/yetone/magpie-releases/releases/latest"
+          fi
+          json=$(curl -fsSL -H 'Accept: application/vnd.github+json' "$api")
+          url=$(printf '%s' "$json" | jq -r '.assets[] | select(.name=="magpie-cli-android-arm64") | .browser_download_url')
+          tag=$(printf '%s' "$json" | jq -r '.tag_name')
+          [ -n "$url" ] && [ "$url" != "null" ] || { echo "asset not found in $tag"; exit 1; }
+          echo "downloading $tag -> $url"
+          curl -fL --retry 3 --retry-delay 2 -o app/src/main/assets/bin/magpie.bin "$url"
+          ls -lh app/src/main/assets/bin/magpie.bin
+          file app/src/main/assets/bin/magpie.bin || true
+          # 记下用的是哪一版内核，方便对账（写进 build 产物旁）
+          echo "$tag" > app/src/main/assets/bin/.magpie-version
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          find app/build/outputs/apk -name '*.apk' -exec cp {} out/ \;
+          ls -lh out/
+          cat app/src/main/assets/bin/.magpie-version > out/magpie-core-version.txt || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: magpie-debug-apk
+          path: out/
+          retention-days: 30
