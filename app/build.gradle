@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// 正式签名：CI 里由 workflow 把 keystore 解到 $RUNNER_TEMP/magpie.jks 并注入这几个环境变量。
+// 本地没有这些变量时自动退回 debug 签名（只为能编过，给不出来的包不要拿去发）。
+def ksPath = System.getenv("MAGPIE_KEYSTORE_PATH")
+def ksPass = System.getenv("MAGPIE_STORE_PASSWORD")
+def ksReady = ksPath != null && !ksPath.isEmpty() && file(ksPath).exists() \
+        && ksPass != null && !ksPass.isEmpty()
+
 // The Go binary built by scripts/build-magpie.sh is copied into
 // src/main/assets/bin/magpie by scripts/sync-binary.sh. It is a fully
 // static, CGO-free ELF for android/arm64.
@@ -28,6 +35,17 @@ android {
         resValue "string", "default_port", "3425"
     }
 
+    signingConfigs {
+        release {
+            if (ksReady) {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias System.getenv("MAGPIE_KEY_ALIAS") ?: "magpie"
+                keyPassword System.getenv("MAGPIE_KEY_PASSWORD") ?: ksPass
+            }
+        }
+    }
+
     buildTypes {
         debug {
             debuggable true
@@ -39,7 +57,8 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            versionNameSuffix "-release"
+            // 有正式签名就用它，没有就退回 debug 签名保证可构建
+            signingConfig ksReady ? signingConfigs.release : signingConfigs.debug
         }
     }
 
