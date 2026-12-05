@@ -123,6 +123,7 @@ final class PluginTools {
         if (style != null) {
             style.apply(dlg);
         }
+        Ui.style(act, dlg);
         dlg.show();
     }
 
@@ -141,6 +142,7 @@ final class PluginTools {
         if (style != null) {
             style.apply(dlg);
         }
+        Ui.style(act, dlg);
         dlg.show();
     }
 
@@ -347,6 +349,7 @@ final class PluginTools {
         if (style != null) {
             style.apply(dlg);
         }
+        Ui.style(act, dlg);
         dlg.show();
     }
 

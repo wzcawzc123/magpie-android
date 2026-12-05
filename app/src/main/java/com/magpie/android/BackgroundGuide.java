@@ -128,7 +128,7 @@ public final class BackgroundGuide {
         int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
         android.graphics.drawable.GradientDrawable dbg =
                 new android.graphics.drawable.GradientDrawable();
-        dbg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+        dbg.setColor(M3.pageBg(dlg.getContext(), c));
         dbg.setCornerRadius(dp(dlg.getContext(), 28));
         dbg.setStroke(Math.max(1, dp(dlg.getContext(), 2)), stroke);
         android.graphics.drawable.GradientDrawable btnBg =

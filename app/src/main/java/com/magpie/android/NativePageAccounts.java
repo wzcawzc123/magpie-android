@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.graphics.drawable.GradientDrawable;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -51,6 +52,12 @@ final class NativePageAccounts extends NativePage {
     private volatile boolean netArrived = false;
     /** 正在签到中的供应商（防止重复点）。 */
     private final java.util.Set<String> checkinBusy = new java.util.HashSet<>();
+
+    /** 本次 render 读一次 plugin-checkin.json，供所有卡片共用（避免每张卡读一次盘）。 */
+    private org.json.JSONObject diskCheckinRecs;
+
+    /** 本次 render 的 provider→额度条目，签到弹窗要用它拿真实 checkinKey。 */
+    private Map<String, List<JSONObject>> quotaByProvider = new LinkedHashMap<>();
 
     /** 最近一次渲染时的全部 provider key 和账号 key，用于「再点一次 tab 全部收起」。 */
     private final List<String> lastProviderKeys = new ArrayList<>();
@@ -393,6 +400,8 @@ final class NativePageAccounts extends NativePage {
     }
 
     private void render(JSONArray quotas) {
+        // 签到记录只落盘不进程内缓存，每轮渲染读一次即可
+        diskCheckinRecs = Checkins.diskRecords(host);
         rebuildKeepingScroll(() -> {
             content.setOrientation(LinearLayout.VERTICAL);
             try {
@@ -431,9 +440,15 @@ final class NativePageAccounts extends NativePage {
                 list.add(q);
             }
 
-            addSafe(content, "accounts-summary", () -> summaryBar(quotas, byProvider.size()));
-            addSafe(content, "accounts-tools", () -> expandAllBar(byProvider));
-            for (Map.Entry<String, List<JSONObject>> e : byProvider.entrySet()) {
+            // 按用户长按拖动保存的顺序重排（没保存过的按接口原序排在后面）
+            final Map<String, List<JSONObject>> ordered = applyProviderOrder(byProvider);
+            quotaByProvider = ordered;
+            // 长按卡片可拖动换位置
+            content.setOnDragListener(new CardDragListener());
+
+            addSafe(content, "accounts-summary", () -> summaryBar(quotas, ordered.size()));
+            addSafe(content, "accounts-tools", () -> expandAllBar(ordered));
+            for (Map.Entry<String, List<JSONObject>> e : ordered.entrySet()) {
                 final String pid = e.getKey();
                 final List<JSONObject> list = e.getValue();
                 addSafe(content, "accounts-pg " + pid, () -> providerGroup(pid, list));
@@ -441,7 +456,7 @@ final class NativePageAccounts extends NativePage {
 
             lastProviderKeys.clear();
             lastAccountKeys.clear();
-            for (Map.Entry<String, List<JSONObject>> e : byProvider.entrySet()) {
+            for (Map.Entry<String, List<JSONObject>> e : ordered.entrySet()) {
                 lastProviderKeys.add("prov:" + e.getKey());
                 for (JSONObject q : e.getValue()) {
                     lastAccountKeys.add(accountKey(q));
@@ -596,12 +611,19 @@ final class NativePageAccounts extends NativePage {
             String name = vendor.startsWith("plugin:")
                     ? NativeData.pretty(vendor.substring("plugin:".length()))
                     : vendorTitle(vendor);
+            // 账号级单独关掉的个数（网页每个账号自己那行开关）
+            final String vendorKey = vendor;
+            int offN = Checkins.offAccountCount(checkinState, vendorKey,
+                    quotasFor(vendorKey));
+
             android.widget.Switch swv = new android.widget.Switch(host);
             swv.setText(name);
             swv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(14.5f));
-            swv.setTextColor(ui.col(M3.ON_SURFACE));
+            swv.setTextColor(ui.col(offN > 0 ? M3.TERTIARY : M3.ON_SURFACE));
             swv.setChecked(on);
             swv.setPadding(0, ui.dp(10), 0, ui.dp(10));
+            swv.setLineSpacing(ui.dp(1), 1f);
+            swv.setTag(offN);
             live.put(vendor, swv);
             swv.setOnCheckedChangeListener((b, checked) -> {
                 swv.setEnabled(false);
@@ -623,6 +645,13 @@ final class NativePageAccounts extends NativePage {
                 });
             });
             list.addView(swv);
+            if (offN > 0) {
+                // 账号级单独关掉的提示：Switch 多行不可靠，另起一行小字
+                TextView offTip = ui.text(offN + " 个账号已单独关闭（在网页供应商详情里改）",
+                        11, M3.TERTIARY, false);
+                offTip.setPadding(ui.dp(4), 0, 0, ui.dp(8));
+                list.addView(offTip);
+            }
         }
         sc.addView(list);
         box.addView(sc, new LinearLayout.LayoutParams(
@@ -655,17 +684,49 @@ final class NativePageAccounts extends NativePage {
                 return false;
             }
         }
-        // 账号级：任何一个在册账号 on=false 就是没开全
-        org.json.JSONArray arr = state.optJSONArray("checkinAccounts");
-        if (arr != null) {
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject a = NativeData.at(arr, i);
-                if (a != null && !NativeData.flag(a, "on")) {
-                    return false;
-                }
+        // 账号级：只有「当前真实存在的账号」被关掉才算没开全。
+        // checkinOff 是累积数组，删掉的账号会留残留（WorkBuddy 曾残留 10 条），
+        // 所以必须拿 quotas 里的 checkinKey 求交集，不能只看数组非空。
+        for (Map.Entry<String, List<JSONObject>> e : quotaByProvider.entrySet()) {
+            if (Checkins.offAccountCount(state, e.getKey(), e.getValue()) > 0) {
+                return false;
             }
         }
         return true;
+    }
+
+    /**
+     * 签到弹窗里的 vendor key（"workbuddy" 或 "plugin:dumate"）→ 对应的额度条目。
+     * 找不到返回 null（offAccountCount 会退回按前缀计数）。
+     */
+    private List<JSONObject> quotasFor(String vendorKey) {
+        if (vendorKey == null || quotaByProvider.isEmpty()) {
+            return null;
+        }
+        List<JSONObject> l = quotaByProvider.get(vendorKey);
+        if (l != null) {
+            return l;
+        }
+        if (vendorKey.startsWith("plugin:")) {
+            return quotaByProvider.get(vendorKey.substring("plugin:".length()));
+        }
+        return null;
+    }
+
+    /**
+     * 这个 outcome 是不是「不可签」（不是「未签」）。
+     *
+     * <p>对齐上游 app.js 的 checkinRow 分支：
+     * <ul>
+     *   <li>{@code inactive} —— 现在没有签到活动（ZCode 免费计划就报这个）</li>
+     *   <li>{@code ineligible} —— 账号不符合条件</li>
+     *   <li>{@code captcha} —— 要验证码，magpie 不解</li>
+     *   <li>{@code own-app} —— 得去厂商自己的 App 里签</li>
+     * </ul>
+     */
+    private static boolean isNotCheckinable(String outcome) {
+        return "inactive".equals(outcome) || "ineligible".equals(outcome)
+                || "captcha".equals(outcome) || "own-app".equals(outcome);
     }
 
     /** 这个插件 provider id 是不是内置四家某个变体（弹层里不重复列）。 */
@@ -697,11 +758,11 @@ final class NativePageAccounts extends NativePage {
         row.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
 
         // 统一精致的胶囊：主操作(刷新模型)用强调色，次操作(全部模型/展开)用描边款
-        LinearLayout refreshModels = ui.actionButton(R.drawable.ic_rotate_cw, "刷新模型", 0);
+        LinearLayout refreshModels = ui.actionButton(R.drawable.ic_rotate_cw, "刷新模型", 0, false, Pastel.SKY);
         refreshModels.setOnClickListener(v -> refreshModels());
         row.addView(refreshModels);
 
-        LinearLayout allModels = ui.actionButton(R.drawable.ic_layout_dashboard, "全部模型", 0);
+        LinearLayout allModels = ui.actionButton(R.drawable.ic_layout_dashboard, "全部模型", 0, false, Pastel.VIOLET);
         LinearLayout.LayoutParams mlp = ui.wrap();
         mlp.leftMargin = ui.dp(8);
         allModels.setOnClickListener(v -> showAllModels());
@@ -720,7 +781,7 @@ final class NativePageAccounts extends NativePage {
         }
         final boolean exp = anyExpanded;
         LinearLayout toggle = ui.actionButton(R.drawable.ic_arrow_down_to_line,
-                exp ? "全部收起" : "全部展开", 0);
+                exp ? "全部收起" : "全部展开", 0, false, Pastel.MINT);
         toggle.setOnClickListener(v -> {
             // 两层都要动：只收 prov: 层的话账号卡还是展开的，看着没反应
             for (Map.Entry<String, List<JSONObject>> e : byProvider.entrySet()) {
@@ -788,7 +849,7 @@ final class NativePageAccounts extends NativePage {
     private void buildAllModelsSheet(JSONObject o) {
         android.app.Dialog dialog = new android.app.Dialog(host, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
-        GradientDrawable bg = ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 28);
+        GradientDrawable bg = ui.round(ui.pageBg(), 28);
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
@@ -996,8 +1057,196 @@ final class NativePageAccounts extends NativePage {
     // 一级：供应商
     // ------------------------------------------------------------------
 
+    /** 按 Prefs 里保存的顺序重排；保存里没有的保持接口原序排在后面。 */
+    private Map<String, List<JSONObject>> applyProviderOrder(
+            Map<String, List<JSONObject>> in) {
+        String saved = Prefs.providerOrder(host);
+        if (saved == null || saved.trim().isEmpty()) {
+            return in;
+        }
+        java.util.List<String> order = new java.util.ArrayList<>();
+        for (String x : saved.split(",")) {
+            String k = x.trim();
+            if (!k.isEmpty()) {
+                order.add(k);
+            }
+        }
+        Map<String, List<JSONObject>> out = new LinkedHashMap<>();
+        for (String pid : order) {
+            List<JSONObject> l = in.get(pid);
+            if (l != null) {
+                out.put(pid, l);
+            }
+        }
+        for (Map.Entry<String, List<JSONObject>> e : in.entrySet()) {
+            if (!out.containsKey(e.getKey())) {
+                out.put(e.getKey(), e.getValue());
+            }
+        }
+        return out;
+    }
+
+    /** 拖动排序手柄：竖排三条短线，28dp 方形触摸区。 */
+    private View dragHandle(final String id) {
+        LinearLayout h = new LinearLayout(host);
+        h.setOrientation(LinearLayout.VERTICAL);
+        h.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 3; i++) {
+            View line = new View(host);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(ui.col(M3.ON_SURFACE_VARIANT));
+            g.setCornerRadius(ui.dp(1));
+            line.setBackground(g);
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(ui.dp(13), ui.dp(2));
+            if (i > 0) {
+                lp.topMargin = ui.dp(3);
+            }
+            h.addView(line, lp);
+        }
+        h.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                v.setPressed(true);
+                beginDrag(v, id);
+            }
+            return true;   // 消费：手柄不参与滚动，也不触发卡片折叠
+        });
+        return h;
+    }
+
+    private LinearLayout.LayoutParams handleLp() {
+        LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(ui.dp(28), ui.dp(34));
+        lp.leftMargin = ui.dp(4);
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        return lp;
+    }
+
+    /** 真正开始拖动：给卡片挂上影子并提示，松手由 CardDragListener 存顺序。 */
+    private void beginDrag(View v, String id) {
+        draggingProvider = id;
+        // 清掉按下态：拖动期间卡片不该一直保持灰色高亮
+        v.setPressed(false);
+        try {
+            android.content.ClipData data =
+                    android.content.ClipData.newPlainText("prov", id);
+            View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
+            v.startDragAndDrop(data, shadow, null, 0);
+            host.toastPublic("拖动卡片到新位置，松手保存顺序");
+        } catch (Throwable t) {
+            draggingProvider = null;
+        }
+    }
+
+    /** 拖动中被提起的那张卡片（provider id）。 */
+    private String draggingProvider;
+
+    /**
+     * 长按供应商卡片 → 拖着换位置。
+     *
+     * <p>只交换「供应商卡片」彼此的位置，summary / 工具条 / 页脚不动：
+     * 判断 child 的 tag 是不是 "prov:" 开头。松手后把当前顺序存进 Prefs，
+     * 下次进页面（以及刷新）都按这个顺序画。
+     */
+    private final class CardDragListener implements View.OnDragListener {
+        @Override
+        public boolean onDrag(View v, android.view.DragEvent e) {
+            switch (e.getAction()) {
+                case android.view.DragEvent.ACTION_DRAG_STARTED:
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_LOCATION: {
+                    if (draggingProvider == null) {
+                        return true;
+                    }
+                    View hit = cardAt(e.getY());
+                    if (hit == null) {
+                        return true;
+                    }
+                    Object tag = hit.getTag();
+                    String hitId = (tag instanceof String && ((String) tag).startsWith("prov:"))
+                            ? ((String) tag).substring(5) : null;
+                    if (hitId == null || hitId.equals(draggingProvider)) {
+                        return true;
+                    }
+                    View mine = cardById(draggingProvider);
+                    if (mine == null) {
+                        return true;
+                    }
+                    swapViews(mine, hit);
+                    return true;
+                }
+                case android.view.DragEvent.ACTION_DRAG_ENDED:
+                    draggingProvider = null;
+                    saveCurrentOrder();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+    }
+
+    /** 拖动位置 y 落在哪张供应商卡片上。 */
+    private View cardAt(float y) {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View c = content.getChildAt(i);
+            Object tag = c.getTag();
+            if (!(tag instanceof String) || !((String) tag).startsWith("prov:")) {
+                continue;
+            }
+            float top = c.getTop();
+            float bottom = c.getBottom();
+            if (y >= top && y <= bottom) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private View cardById(String pid) {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View c = content.getChildAt(i);
+            if (("prov:" + pid).equals(c.getTag())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    /** 交换两个 view 在父容器里的位置（ViewGroup 没有现成的 swap）。 */
+    private void swapViews(View a, View b) {
+        int ia = content.indexOfChild(a);
+        int ib = content.indexOfChild(b);
+        if (ia < 0 || ib < 0 || ia == ib) {
+            return;
+        }
+        content.removeViewAt(Math.max(ia, ib));
+        content.removeViewAt(Math.min(ia, ib));
+        int first = Math.min(ia, ib);
+        content.addView(ia < ib ? b : a, first);
+        content.addView(ia < ib ? a : b, first + 1);
+    }
+
+    /** 把当前卡片顺序写进 Prefs（只记 provider id）。 */
+    private void saveCurrentOrder() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < content.getChildCount(); i++) {
+            Object tag = content.getChildAt(i).getTag();
+            if (tag instanceof String && ((String) tag).startsWith("prov:")) {
+                if (sb.length() > 0) {
+                    sb.append(',');
+                }
+                sb.append(((String) tag).substring(5));
+            }
+        }
+        if (sb.length() > 0) {
+            Prefs.setProviderOrder(host, sb.toString());
+        }
+    }
+
     private View providerGroup(String providerId, List<JSONObject> list) {
         LinearLayout wrap = ui.column();
+        // 供长按拖动识别（CardDragListener 只搬带这个 tag 的子 view）
+        wrap.setTag("prov:" + providerId);
         String key = "prov:" + providerId;
         boolean expanded = Collapse.expanded(host, key, false);
 
@@ -1010,17 +1259,21 @@ final class NativePageAccounts extends NativePage {
             }
         }
 
-        // ---- 供应商标题行（一级卡片，带合计）----
-        LinearLayout header = ui.row();
-        GradientDrawable hbg = ui.glowStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 18,
-                ui.col(M3.OUTLINE_VARIANT), 1);
+        // ---- 供应商标题卡（一级卡片：标题行 + 底部总使用进度条）----
+        // 外层用 column：进度条要贴在卡片底部（和概览页「账号额度」一致），
+        // 标题行本身仍是横向 row，结构不变，折叠/点击都挂在 header 上。
+        LinearLayout header = ui.column();
+        GradientDrawable hbg = ui.card(22);
         ui.clickable(header, hbg);
         if (ui.style.elevationDp > 0) {
             header.setElevation(ui.dp(ui.style.elevationDp));
         } else {
             header.setElevation(0);
         }
-        header.setPadding(ui.dp(14), ui.dp(13), ui.dp(12), ui.dp(13));
+        LinearLayout headerRow = ui.row();
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(ui.dp(14), ui.dp(13), ui.dp(12), ui.dp(13));
+        header.addView(headerRow, ui.matchWrap(0));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
@@ -1028,39 +1281,35 @@ final class NativePageAccounts extends NativePage {
 
         TextView arrow = ui.text("", 13, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
-        header.addView(arrow, new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
+        headerRow.addView(arrow, new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
 
         // 供应商图标：magpie 那套 logo（打包成 PNG），没有就画首字母圆底
-        header.addView(providerIcon(providerId, list, 34), iconLp(34, 6, 0));
+        headerRow.addView(providerIcon(providerId, list, 34), iconLp(34, 6, 0));
 
         LinearLayout titleBox = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(10);
-        header.addView(titleBox, tlp);
+        headerRow.addView(titleBox, tlp);
 
         TextView title = ui.text(name, 15, M3.ON_SURFACE, true);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(title);
 
-        // 这一家合计：余额（共享账户去重）/ 额度总量 / 最紧剩余
-        TextView total = ui.text(QuotaAgg.totalLine(list), 11.5f,
-                M3.ON_SURFACE_VARIANT, false);
-        total.setSingleLine(true);
-        total.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        total.setLayoutParams(ui.matchWrap(3));
-        titleBox.addView(total);
+        // 这一家合计**不放在标题列里**：标题列被签到胶囊和拖动手柄挤窄，
+        // 单行 + ellipsize 会把「2 个账号 · 总积分 2046.51 / 9995 积分」
+        // 截成「2 个账号 · 总积分 2046.…」。改成下面独占一整行的 quotaLine。
 
         if (offProviders.containsKey(providerId)) {
             LinearLayout.LayoutParams olp = ui.wrap();
             olp.rightMargin = ui.dp(4);
-            header.addView(ui.pill("已关闭", M3.ERROR_CONTAINER, M3.ON_ERROR_CONTAINER), olp);
+            headerRow.addView(ui.pill("已关闭", M3.ERROR_CONTAINER, M3.ON_ERROR_CONTAINER), olp);
         }
 
         // 签到按钮：这家有可签账号时出现。今天未签=主色「签到」，已签=灰「已签到」。
         // 点了立即调上游手动签到，完成（含结果提示）后刷新本页。
-        addCheckinButton(header, providerId);
+        addCheckinButton(headerRow, providerId, list);
 
         // ---- 二级：账号列表（缩进，一眼能看出是这家的子项）----
         LinearLayout body = ui.column();
@@ -1069,6 +1318,47 @@ final class NativePageAccounts extends NativePage {
         }
 
         Collapse.wire(host, header, new Collapse.Unit(arrow, body, null, expanded), key);
+
+        // 拖动手柄（右侧 ≡）：只有按住它才能拖动卡片排序。
+        //
+        // 为什么不做「长按卡片 2 秒」：ScrollView 会在判定滚动后抢走事件，
+        // 子 View 再也收不到 MOVE/UP。于是「手指按住卡片下滑、但列表已经到顶
+        // 滚不动」这种情形无法和「真要长按」区分——scrollY 不变、isPressed
+        // 还是 true，2 秒后照样误触发。手柄是一个独立的 28dp 触摸区，
+        // 滑动列表时手指不会落在它上面，从根上消除误触。
+        final String dragId = providerId;
+        headerRow.addView(dragHandle(dragId), handleLp());
+
+        // 总使用进度条：**条走剩余**（剩余越多越满），颜色按剩余分四档，
+        // 耗尽时缩成一个红点。和概览页「账号额度」卡同一个 ui.quotaBar(remaining)。
+        // 这家合计独占一行（可换行到两行），用标题下方的空白，不再被挤掉
+        LinearLayout quotaBox = ui.column();
+        LinearLayout.LayoutParams qlp = ui.matchWrap(0);
+        qlp.leftMargin = ui.dp(14);
+        qlp.rightMargin = ui.dp(14);
+        quotaBox.setLayoutParams(qlp);
+        TextView total = ui.text(QuotaAgg.totalLine(list), 11.5f,
+                M3.ON_SURFACE_VARIANT, false);
+        total.setMaxLines(2);
+        total.setLineSpacing(ui.dp(1), 1f);
+        total.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        quotaBox.addView(total);
+        header.addView(quotaBox);
+
+        // 用 headlineLeft（剩余百分比）：无上限的供应商（只有「余额 400 积分」
+        // 这种）返回 -1，这时不画条——画满条会让人误以为额度充足。
+        double leftPct = QuotaAgg.headlineLeft(list);
+        if (leftPct >= 0) {
+            LinearLayout barBox = ui.column();
+            LinearLayout.LayoutParams blp = ui.matchWrap(0);
+            blp.leftMargin = ui.dp(14);
+            blp.rightMargin = ui.dp(14);
+            blp.bottomMargin = ui.dp(11);
+            barBox.setLayoutParams(blp);
+            barBox.addView(ui.quotaBar(leftPct));
+            header.addView(barBox);
+        }
+
         wrap.addView(header);
         wrap.addView(body);
         return wrap;
@@ -1083,17 +1373,86 @@ final class NativePageAccounts extends NativePage {
      * （插件型 /api/usage/plugin-checkin）。结果 toast：成功带签到结果条数，
      * 失败带原因（captcha/own-app 这些特殊情况上游在 msg 里说）。
      */
-    private void addCheckinButton(LinearLayout header, String providerId) {
+    private void addCheckinButton(LinearLayout header, String providerId,
+                                  List<JSONObject> list) {
         if (checkinState == null) {
             return;
         }
-        if (!Checkins.hasAccounts(checkinState, providerId)) {
+        // 签到状态的正主：/api/usage/quotas 每个账号的 checkin 字段
+        // （网页供应商详情里那句「今日已签到 +100，连续 28 天」就是它）。
+        // /api/state 的 workbuddyCheckins 之类的数组内核根本不下发，
+        // 落盘 plugin-checkin.json 只作兜底。
+        String today = Checkins.todayBeijing();
+        int total = 0;
+        int doneCount = 0;
+        int notApplicable = 0;
+        boolean anyRecord = false;
+        if (list != null) {
+            for (JSONObject q : list) {
+                if (q == null) {
+                    continue;
+                }
+                JSONObject c = q.optJSONObject("checkin");
+                if (c == null) {
+                    continue;
+                }
+                anyRecord = true;
+                total++;
+                String day = NativeData.str(c, "day", "");
+                String outcome = NativeData.str(c, "outcome", "");
+                // 不可签的状态：这些不是「今天还没签」，而是这家根本没有可签的活动。
+                // 例：ZCode 的 outcome=inactive + msg「no ZCode gift plan to claim」。
+                if (isNotCheckinable(outcome)) {
+                    notApplicable++;
+                    continue;
+                }
+                // 已签判定：day 是今天 且 outcome 不是 failed。
+                // **不看 again** —— again 只说「上游口径不确定、稍后再问」，
+                // 不代表没签。Loomy 就是 outcome=done + again=true + msg
+                //「每日赠送积分已刷新」，按旧逻辑会被判成未签。
+                if (today.equals(day) && !"failed".equals(outcome)) {
+                    doneCount++;
+                }
+            }
+        }
+        // 这家到底有没有签到能力：以 quotas 里的 checkinBy / checkinKey 为准。
+        // WorkBuddy AI 这类供应商虽然 vendorOf 归到 workbuddy，但它自己没有
+        // 签到插件，不该显示签到按钮（否则会继承 workbuddy 的记录误报已签）。
+        boolean capable = false;
+        if (list != null) {
+            for (JSONObject q : list) {
+                if (q == null) {
+                    continue;
+                }
+                if (!NativeData.str(q, "checkinBy", "").isEmpty()
+                        || !NativeData.str(q, "checkinKey", "").isEmpty()) {
+                    capable = true;
+                    break;
+                }
+            }
+        }
+        if (!capable) {
             return;
         }
-        String status = Checkins.statusOf(checkinState, providerId);
+        // 有记录但全部是「不可签」（inactive/ineligible/captcha/own-app）→ 不显示按钮，
+        // 点了也不会成功，显示个可点的「签到」只会误导。
+        if (anyRecord && notApplicable >= total) {
+            return;
+        }
+        String status;
+        if (anyRecord) {
+            status = doneCount > 0 ? "done" : "due";
+        } else {
+            status = Checkins.diskStatus(diskCheckinRecs, providerId);
+            if (status == null) {
+                status = Checkins.statusOf(checkinState, providerId);
+            }
+        }
         if ("none".equals(status)) {
             return;
         }
+        final int fTotal = total;
+        final int fDone = doneCount;
         if (checkinBusy.contains(providerId)) {
             TextView busy = ui.pill("签到中…", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE_VARIANT);
             LinearLayout.LayoutParams blp = ui.wrap();
@@ -1103,7 +1462,10 @@ final class NativePageAccounts extends NativePage {
         }
         if ("done".equals(status)) {
             // 已签到：灰胶囊 + 绿点
-            TextView done = ui.pill("已签到", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE_VARIANT);
+            String doneLabel = (fTotal > 0 && fDone > 0 && fDone < fTotal)
+                    ? ("已签 " + fDone + "/" + fTotal) : "已签到";
+            TextView done = ui.pillColor(doneLabel,
+                    Pastel.fill(host, Pastel.MINT, 0x1E), Pastel.fg(host, Pastel.MINT));
             done.setGravity(Gravity.CENTER_VERTICAL);
             GradientDrawable dotOk = new GradientDrawable();
             dotOk.setShape(GradientDrawable.OVAL);
@@ -1123,7 +1485,10 @@ final class NativePageAccounts extends NativePage {
             header.addView(doneRow, dlp);
             return;
         }
-        TextView btn = ui.pill("签到", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
+        // 签到＝待完成的动作，用薄荷绿（和「更新/安装」同一语义），
+        // 不再用主色蓝——现在全站是粉彩体系，一块蓝色很突兀。
+        TextView btn = ui.pillColor("签到",
+                Pastel.fill(host, Pastel.MINT, 0x4A), Pastel.fg(host, Pastel.MINT));
         LinearLayout.LayoutParams lp = ui.wrap();
         lp.rightMargin = ui.dp(4);
         btn.setOnClickListener(v -> {
@@ -1488,10 +1853,20 @@ final class NativePageAccounts extends NativePage {
             }
         }
         if (!balance.isEmpty() || totalLimit > 0) {
-            StringBuilder cap = new StringBuilder("余额 / 总额度　");
-            cap.append(balance.isEmpty() ? "—" : balance);
-            if (totalLimit > 0) {
-                cap.append(" / ").append(shortCount(totalLimit));
+            // 有些供应商（WorkBuddy 这类）根本不报 balance，只有额度窗口。
+            // 以前写成「余额 / 总额度　— / 10550 积分」，那个破折号看着像读失败；
+            // 没有余额就只写总额度。
+            StringBuilder cap = new StringBuilder();
+            if (!balance.isEmpty()) {
+                cap.append("余额 / 总额度　").append(balance);
+                if (totalLimit > 0) {
+                    cap.append(" / ").append(shortCount(totalLimit));
+                    if (!totalUnit.isEmpty()) {
+                        cap.append(' ').append(totalUnit);
+                    }
+                }
+            } else {
+                cap.append("总额度　").append(shortCount(totalLimit));
                 if (!totalUnit.isEmpty()) {
                     cap.append(' ').append(totalUnit);
                 }
@@ -1782,12 +2157,11 @@ final class NativePageAccounts extends NativePage {
         box.addView(head);
 
         if (!unlimited) {
-            // 条走「已用」：字上写剩余，条上画已用（越满越危险），
-            // 颜色仍按剩余判定（快完了变红）。
+            // 条走剩余：剩余越多越满，0 时缩成红点
             double usedPct = limit > 0
                     ? Math.max(0, Math.min(100, amount * 100.0 / limit))
                     : Math.max(0, Math.min(100, used));
-            box.addView(ui.quotaBar(usedPct, remaining));
+            box.addView(ui.quotaBar(remaining));
         }
 
         StringBuilder sub = new StringBuilder();

@@ -200,11 +200,12 @@ final class TraceLog {
     private void addTab(String label, final String day) {
         boolean on = (day == null && selected == null)
                 || (day != null && day.equals(selected));
-        TextView t = ui.text(label, 11.5f,
-                on ? M3.ON_SECONDARY_CONTAINER : M3.ON_SURFACE_VARIANT, true);
+        TextView t = on
+                ? ui.textColor(label, 11.5f, Pastel.fg(host, Pastel.SKY), true)
+                : ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(ui.dp(11), ui.dp(6), ui.dp(11), ui.dp(6));
-        t.setBackground(on ? ui.round(ui.col(M3.SECONDARY_CONTAINER), 999) : null);
+        t.setBackground(on ? ui.round(Pastel.fill(host, Pastel.SKY, 0x42), 999) : null);
         t.setOnClickListener(v -> {
             if (day == null ? selected == null : day.equals(selected)) {
                 return;
@@ -402,7 +403,7 @@ final class TraceLog {
         }
         box.addView(line);
 
-        // 点一行看上下文窗口（网页上也是点开的）
+        // 点一行看上下文窗口（网页上也是点开的；请求条不挂内联展开器）
         box.setClickable(true);
         box.setFocusable(true);
         box.setOnClickListener(v -> {

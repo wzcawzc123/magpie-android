@@ -44,6 +44,18 @@ public final class ShellUpdater {
         return REPO;
     }
 
+    /**
+     * 当前 APK 是否「内置 bun」变体：APK 里带了 libmagpiebun.so 且已解到 nativeLibraryDir。
+     * 内置版只能更新到内置版（Release tag 以 -bun 结尾），否则会被升级成普通版、bun 又没了。
+     */
+    static boolean bundledBun(Context ctx) {
+        try {
+            return GatewayService.nativeLib(ctx, "libmagpiebun.so") != null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 内置镜像前缀（空串 = GitHub 官方直连）。用户可在设置页手动添加更多。 */
     public static final String[] MIRROR_PREFIXES = {
             "",
@@ -183,16 +195,14 @@ public final class ShellUpdater {
     }
 
     /**
-     * 第一级：GitHub Releases API（可带镜像前缀）。
-     *
-     * <p>稳定版拿 {@code /releases/latest}（不含 prerelease）；测试版拿
-     * {@code /releases?per_page=1}（列表第一项，含 prerelease）。
-     * 失败不静默：返回 {@link Attempt}，{@code error} 里写明 HTTP 码/超时/解析失败。
+     * 第一级：GitHub Releases API（可带镜像前缀）。用 {@code /releases?per_page=30} 拿列表，
+     * 按**变体**挑：内置版只认 tag 以 {@code -bun} 结尾的；普通版跳过 {@code -bun}（否则内置版
+     * 发文后普通版会被误升级）。稳定版跳过 prerelease。失败不静默：返回 Attempt 写明原因。
      */
     private static Attempt fetchApi(Context ctx, String prefix, String label) {
-        String api = Prefs.shellStableChannel(ctx)
-                ? "https://api.github.com/repos/" + OWNER + "/" + REPO + "/releases/latest"
-                : "https://api.github.com/repos/" + OWNER + "/" + REPO + "/releases?per_page=1";
+        boolean bun = bundledBun(ctx);
+        boolean stable = Prefs.shellStableChannel(ctx);
+        String api = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/releases?per_page=30";
         String url = withPrefix(prefix, api);
         HttpURLConnection c = null;
         try {
@@ -211,29 +221,44 @@ public final class ShellUpdater {
                 return new Attempt(null, label + detail);
             }
             String body = readAll(c.getInputStream());
-            JSONObject j;
-            if (!Prefs.shellStableChannel(ctx)) {
-                // 测试版：返回的是数组，取第一个
-                JSONArray arr = new JSONArray(body);
-                if (arr.length() == 0) {
-                    return new Attempt(new Result("", "", "", "仓库还没有 Release"), null);
-                }
-                j = arr.optJSONObject(0);
+            JSONArray arr;
+            try {
+                arr = new JSONArray(body);
+            } catch (Exception e) {
+                return new Attempt(null, label + " 解析失败（不是 Release 数组）");
+            }
+            if (arr.length() == 0) {
+                return new Attempt(new Result("", "", "", "仓库还没有 Release"), null);
+            }
+            JSONObject chosen = null;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject j = arr.optJSONObject(i);
                 if (j == null) {
-                    return new Attempt(null, label + " 解析失败（空数组项）");
+                    continue;
                 }
-            } else {
-                j = new JSONObject(body);
+                String tag = j.optString("tag_name", "");
+                if (isBunTag(tag) != bun) {
+                    continue; // 变体必须匹配
+                }
+                if (stable && j.optBoolean("prerelease")) {
+                    continue;
+                }
+                chosen = j;
+                break;
             }
-            String tag = j.optString("tag_name", "");
-            String page = j.optString("html_url", releasesPage());
+            if (chosen == null) {
+                return new Attempt(null, label + " 没有"
+                        + (bun ? "内置版（-bun）" : "普通版") + " Release");
+            }
+            String tag = chosen.optString("tag_name", "");
+            String page = chosen.optString("html_url", releasesPage());
             String dl = "";
-            JSONArray assets = j.optJSONArray("assets");
+            JSONArray assets = chosen.optJSONArray("assets");
             if (assets != null) {
-                // 有内核的老用户优先下壳子包（不重复下 99M 内核）；全新/清空的下整包。
-                dl = pickApkAsset(assets, GatewayService.kernelInstalled(ctx));
+                dl = bun ? pickBunAsset(assets)
+                        : pickApkAsset(assets, GatewayService.kernelInstalled(ctx));
             }
-            return new Attempt(new Result(stripV(tag), page, dl, null), null);
+            return new Attempt(new Result(versionOfTag(tag), page, dl, null), null);
         } catch (Exception e) {
             return new Attempt(null, label + " " + describe(e));
         } finally {
@@ -264,6 +289,9 @@ public final class ShellUpdater {
             String low = name.toLowerCase(java.util.Locale.US);
             if (!low.endsWith(".apk")) {
                 continue;
+            }
+            if (low.endsWith("-bun.apk")) {
+                continue; // 普通版绝不拿内置版资产
             }
             String url = a.optString("browser_download_url", "");
             if (firstApk.isEmpty()) {
@@ -297,6 +325,21 @@ public final class ShellUpdater {
         return firstApk;
     }
 
+    /** 内置版：挑 {@code -bun.apk} 资产（第一个）；没有返回 ""。 */
+    private static String pickBunAsset(JSONArray assets) {
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.optJSONObject(i);
+            if (a == null) {
+                continue;
+            }
+            String low = a.optString("name", "").toLowerCase(java.util.Locale.US);
+            if (low.endsWith("-bun.apk")) {
+                return a.optString("browser_download_url", "");
+            }
+        }
+        return "";
+    }
+
     /**
      * 第二级：从 releases.atom 读最新 tag（可带镜像前缀）。
      *
@@ -321,30 +364,50 @@ public final class ShellUpdater {
                 return new Attempt(null, label + " " + code);
             }
             String body = readAll(c.getInputStream());
+            boolean bun = bundledBun(ctx);
             String marker = "Repository/";
-            int i = body.indexOf(marker);
-            if (i < 0) {
-                return new Attempt(null, label + " 解析失败（无 Repository 链接）");
+            int idx = 0;
+            String chosenTag = null;
+            while (true) {
+                int i = body.indexOf(marker, idx);
+                if (i < 0) {
+                    break;
+                }
+                int start = i + marker.length();
+                int end = body.indexOf('<', start);
+                if (end < 0) {
+                    break;
+                }
+                String tag = body.substring(start, end).trim();
+                idx = end;
+                if (!tag.startsWith("v")) {
+                    continue;
+                }
+                if (isBunTag(tag) != bun) {
+                    continue; // 变体必须匹配
+                }
+                chosenTag = tag;
+                break;
             }
-            int start = i + marker.length();
-            int end = body.indexOf('<', start);
-            if (end < 0) {
-                return new Attempt(null, label + " 解析失败（tag 截断）");
+            if (chosenTag == null) {
+                return new Attempt(null, label + " 没有"
+                        + (bun ? "内置版（-bun）" : "普通版") + " Release");
             }
-            String tag = body.substring(start, end).trim();
-            if (!tag.startsWith("v")) {
-                return new Attempt(null, label + " 解析失败（tag 格式异常）");
-            }
-            String ver = stripV(tag);
+            String ver = versionOfTag(chosenTag);
             String page = "https://github.com/" + OWNER + "/" + REPO
-                    + "/releases/tag/" + tag;
-            // atom 里没有 asset 列表，只能按发布脚本的命名约定拼：
-            // 有内核拼壳子包（-shell.apk），无内核拼完整包（.apk）。
-            String asset = GatewayService.kernelInstalled(ctx)
-                    ? REPO + "-" + ver + "-shell.apk"
-                    : REPO + "-" + ver + ".apk";
+                    + "/releases/tag/" + chosenTag;
+            // atom 里没有 asset 列表，只能按发布脚本命名约定拼：
+            // 内置版拼 -bun.apk；普通版有内核拼壳子包、无内核拼整包。
+            String asset;
+            if (bun) {
+                asset = REPO + "-" + ver + "-bun.apk";
+            } else {
+                asset = GatewayService.kernelInstalled(ctx)
+                        ? REPO + "-" + ver + "-shell.apk"
+                        : REPO + "-" + ver + ".apk";
+            }
             String dl = "https://github.com/" + OWNER + "/" + REPO
-                    + "/releases/download/" + tag + "/" + asset;
+                    + "/releases/download/" + chosenTag + "/" + asset;
             return new Attempt(new Result(ver, page, dl, null), null);
         } catch (Exception e) {
             return new Attempt(null, label + " " + describe(e));
@@ -376,6 +439,20 @@ public final class ShellUpdater {
         String t = tag.trim();
         return t.length() > 1 && (t.charAt(0) == 'v' || t.charAt(0) == 'V')
                 && Character.isDigit(t.charAt(1)) ? t.substring(1) : t;
+    }
+
+    /** tag 是不是内置版（以 -bun 结尾，忽略大小写）。 */
+    static boolean isBunTag(String tag) {
+        return tag != null && tag.trim().toLowerCase(java.util.Locale.US).endsWith("-bun");
+    }
+
+    /** tag → 纯版本号：去 v 前缀、去 -bun 后缀（用于和 versionName 比较）。 */
+    static String versionOfTag(String tag) {
+        String t = stripV(tag);
+        if (t.toLowerCase(java.util.Locale.US).endsWith("-bun")) {
+            t = t.substring(0, t.length() - 4).trim();
+        }
+        return t;
     }
 
     /** 把镜像/反代前缀拼到一个完整 URL 前面；prefix 空则原样返回；prefix 不以 / 结尾时自动补一个。 */

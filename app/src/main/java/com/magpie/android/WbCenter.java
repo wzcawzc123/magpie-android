@@ -45,7 +45,7 @@ final class WbCenter {
         final Dialog dlg = new Dialog(act, R.style.Theme_Magpie_Sheet);
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ui.col(M3.SURFACE));
+        root.setBackgroundColor(ui.pageBg());
 
         // ---------- 顶栏 ----------
         LinearLayout header = ui.row();
@@ -144,9 +144,7 @@ final class WbCenter {
 
         // ---- 三列汇总 ----
         LinearLayout stat = ui.row();
-        GradientDrawable sbg = new GradientDrawable();
-        sbg.setColor(ui.col(M3.SURFACE_CONTAINER_LOW));
-        sbg.setCornerRadius(ui.dp(18));
+        GradientDrawable sbg = ui.card(18);
         stat.setBackground(sbg);
         stat.setPadding(ui.dp(6), ui.dp(14), ui.dp(6), ui.dp(14));
         tvIn = addStat(act, ui, stat, "今日收到");

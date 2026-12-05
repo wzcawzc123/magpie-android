@@ -265,14 +265,10 @@ final class NativePageUsage extends NativePage {
         double cost = NativeData.dec(usage, "cost");
         double hit = NativeData.cacheHit(usage, usage);
 
-        LinearLayout head = ui.row();
-        head.addView(ui.text(NativeData.periodName(period), 15, M3.ON_SURFACE, true),
-                ui.weight(1));
         String since = NativeData.str(usage, "since", "");
-        if (!since.isEmpty()) {
-            head.addView(ui.text("自 " + NativeData.stamp(since), 11,
-                    M3.ON_SURFACE_VARIANT, false));
-        }
+        LinearLayout head = Pastel.sectionHeader(host, ui, R.drawable.ic_gauge,
+                NativeData.periodName(period), Pastel.SKY,
+                since.isEmpty() ? null : "自 " + NativeData.stamp(since));
         card.addView(head);
 
         LinearLayout row1 = ui.row();
@@ -327,8 +323,8 @@ final class NativePageUsage extends NativePage {
         JSONArray models = NativeData.arr(usage, "models");
 
         LinearLayout head = ui.row();
-        head.addView(ui.text("模型排行", 15, M3.ON_SURFACE, true), ui.weight(1));
-        head.addView(ui.text(models.length() + " 个", 11, M3.ON_SURFACE_VARIANT, false));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_chart_column,
+                "模型排行", Pastel.SAND, models.length() + " 个"), ui.weight(1));
         card.addView(head);
 
         if (models.length() == 0) {
@@ -410,7 +406,8 @@ final class NativePageUsage extends NativePage {
         JSONArray agents = NativeData.arr(usage, "agents");
 
         LinearLayout head = ui.row();
-        head.addView(ui.text("谁在用", 15, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_circle_user_round,
+                "谁在用", Pastel.LAVENDER, null), ui.weight(1));
         head.addView(ui.text(agents.length() + " 个", 11, M3.ON_SURFACE_VARIANT, false));
         card.addView(head);
 
@@ -445,7 +442,8 @@ final class NativePageUsage extends NativePage {
     private View requestsCard(JSONObject req, String why) {
         LinearLayout card = ui.cardWithMargin();
         LinearLayout head = ui.row();
-        head.addView(ui.text("最近请求", 15, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_clock,
+                "最近请求", Pastel.SKY, null), ui.weight(1));
         if (req != null) {
             head.addView(ui.text(String.valueOf(NativeData.num(req, "total")) + " 条",
                     11, M3.ON_SURFACE_VARIANT, false));

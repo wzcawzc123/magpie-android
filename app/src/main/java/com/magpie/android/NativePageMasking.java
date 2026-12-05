@@ -273,7 +273,8 @@ final class NativePageMasking extends NativePage {
 
         LinearLayout head = ui.row();
         LinearLayout titles = ui.column();
-        titles.addView(ui.text("用本地模型查找", 17, M3.ON_SURFACE, true));
+        titles.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_file_search,
+                "用本地模型查找", Pastel.VIOLET, null));
         TextView sub = ui.text("规则认不出的名字、地址和密码，由跑在本机的模型找出来",
                 12.5f, M3.ON_SURFACE_VARIANT, false);
         sub.setLayoutParams(ui.matchWrap(4));
@@ -390,7 +391,7 @@ final class NativePageMasking extends NativePage {
         boolean dl = m.optBoolean("downloading", false);
 
         LinearLayout row = ui.row();
-        GradientDrawable rb = ui.glowStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 16,
+        GradientDrawable rb = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(selected ? M3.PRIMARY : M3.OUTLINE_VARIANT), 1);
         ui.glowCard(row, rb);
         row.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));
@@ -485,7 +486,8 @@ final class NativePageMasking extends NativePage {
 
         LinearLayout head = ui.row();
         LinearLayout titles = ui.column();
-        titles.addView(ui.text("没让厂商看到的", 17, M3.ON_SURFACE, true));
+        titles.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_shield_check,
+                "没让厂商看到的", Pastel.MINT, null));
         TextView sub = ui.text(on
                         ? "每个请求离开这台手机前在本机脱敏，回复里再换回原样"
                         : "脱敏现在是关的：请求原样发往厂商",
@@ -816,37 +818,38 @@ final class NativePageMasking extends NativePage {
         };
     }
 
-    /** 按天小柱图：末根（今天）高亮。 */
+    /**
+     * 按天柱图（参考健康 App 的睡眠图）：细竖条 + 薄荷绿渐变层次。
+     *
+     * <p>原来是自己用 LinearLayout 拼的灰柱子：只有「今天」一根上色，其余全是
+     * SURFACE_CONTAINER_HIGHEST 的浅灰，在一张白卡上几乎看不出数据形状。
+     * 改用统一的 {@link Ui.BarChart}——柱子按高度归一化、柱顶圆角、今天那根
+     * 用饱和色、其余用半透明的同色相，形状一眼可读，也和用量趋势是同一套。
+     */
     private View barRow(JSONArray daysArr) {
-        LinearLayout row = new LinearLayout(ui.ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.BOTTOM);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(56));
-        lp.topMargin = ui.dp(14);
-        row.setLayoutParams(lp);
-
-        long max = 1;
-        float[] vals = new float[daysArr.length()];
-        for (int i = 0; i < daysArr.length(); i++) {
+        int n = daysArr.length();
+        float[] vals = new float[n];
+        String[] labels = new String[n];
+        for (int i = 0; i < n; i++) {
             JSONObject d = NativeData.at(daysArr, i);
-            long v = d == null ? 0 : NativeData.lng(d, "n");
-            vals[i] = v;
-            max = Math.max(max, v);
+            vals[i] = d == null ? 0 : NativeData.lng(d, "n");
+            String day = d == null ? "" : NativeData.str(d, "day", "");
+            if (day.length() >= 10) {
+                String[] p = day.substring(5, 10).split("-");
+                labels[i] = p[0] + "/" + p[1];
+            } else {
+                labels[i] = "";
+            }
         }
-        for (int i = 0; i < daysArr.length(); i++) {
-            View bar = new View(ui.ctx);
-            GradientDrawable gd = new GradientDrawable();
-            gd.setCornerRadius(ui.dp(2));
-            gd.setColor(i == daysArr.length() - 1
-                    ? ui.col(M3.PRIMARY) : ui.col(M3.SURFACE_CONTAINER_HIGHEST));
-            bar.setBackground(gd);
-            int h = Math.max(ui.dp(2), Math.round(ui.dp(52) * vals[i] / max));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, h, 1f);
-            blp.rightMargin = ui.dp(2);
-            row.addView(bar, blp);
-        }
-        return row;
+        Ui.BarChart chart = ui.barChart();
+        // 柱子：薄荷绿实色；空/零值用同色相的淡底；标签跟主题
+        chart.style(Pastel.fg(host, Pastel.MINT),
+                Pastel.fill(host, Pastel.MINT, 0x2E),
+                ui.col(M3.ON_SURFACE_VARIANT));
+        chart.setData(vals, labels, true);
+        LinearLayout.LayoutParams lp = ui.matchWrap(10);
+        chart.setLayoutParams(lp);
+        return chart;
     }
 
     private String firstDayLabel(JSONArray daysArr) {
@@ -1012,7 +1015,7 @@ final class NativePageMasking extends NativePage {
         // 卡片式底部弹层（统一走 Ui.dialogBg 同款样式，不用系统 setItems 白板）
         android.app.Dialog dlg = new android.app.Dialog(host, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
-        GradientDrawable bg = ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 28);
+        GradientDrawable bg = ui.round(ui.pageBg(), 28);
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
@@ -1032,7 +1035,7 @@ final class NativePageMasking extends NativePage {
                     selected ? M3.PRIMARY : M3.ON_SURFACE, selected);
             row.setPadding(ui.dp(12), ui.dp(13), ui.dp(12), ui.dp(13));
             GradientDrawable rbg = ui.roundStroke(
-                    selected ? ui.col(M3.PRIMARY_CONTAINER) : ui.col(M3.SURFACE_CONTAINER_LOW),
+                    selected ? ui.col(M3.PRIMARY_CONTAINER) : ui.pageBg(),
                     14, ui.col(M3.OUTLINE_VARIANT), 1);
             ui.clickable(row, rbg);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -1275,7 +1278,7 @@ final class NativePageMasking extends NativePage {
     /** 一条请求小卡：时间 · agent → 厂商 · 数量；模型 + 类型摘要。 */
     private View recordRow(JSONObject r) {
         LinearLayout card = ui.column();
-        GradientDrawable bg = ui.glowStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 16,
+        GradientDrawable bg = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.glowCard(card, bg);
         card.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
@@ -1468,7 +1471,7 @@ final class NativePageMasking extends NativePage {
         }
         android.app.Dialog dlg = new android.app.Dialog(host, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
-        GradientDrawable bg = ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 28);
+        GradientDrawable bg = ui.round(ui.pageBg(), 28);
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
@@ -1553,7 +1556,7 @@ final class NativePageMasking extends NativePage {
         boolean masterOn = Prefs.maskMaster(host);
         android.app.Dialog dlg = new android.app.Dialog(host, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
-        GradientDrawable bg = ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 28);
+        GradientDrawable bg = ui.round(ui.pageBg(), 28);
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
@@ -1753,7 +1756,7 @@ final class NativePageMasking extends NativePage {
     private View toggleRow(String title, String sub, boolean on,
                            java.util.function.Consumer<Boolean> onChange) {
         LinearLayout row = ui.row();
-        GradientDrawable rb = ui.glowStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 16,
+        GradientDrawable rb = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.glowCard(row, rb);
         row.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));

@@ -172,7 +172,11 @@ final class M3 {
     }
 
     /** 玻璃：四张独立卡、主色发光描边、大圆角、柔和阴影。 */
-    static final Style STYLE_GLASS = new Style(24f, 18f, 1.5f, true, 8, 30f, false, false);
+    // accentBorder=true 决定「四张独立小卡」的布局（Ui.design = accentBorder），
+    // borderWidth=0 让 cardBg 走发丝边分支（不再是主色发光描边）。
+    // 两者必须分开：之前为了改描边把 accentBorder 一起设成 false，
+    // 结果玻璃主题退化成「一整张大卡」，和原版主题长得一样。
+    static final Style STYLE_GLASS = new Style(22f, 16f, 0f, true, 2, 30f, false, false);
     /** 原版：一整张大卡 + 分割线，就是最早那版的样子。 */
     static final Style STYLE_ORIGINAL = new Style(20f, 14f, 1f, false, 0, 28f, true, true);
     /** 终端：纯黑、4dp 硬角、等宽、无任何装饰。 */
@@ -247,6 +251,19 @@ final class M3 {
      * 当前是否深色：优先看用户设的主题模式。
      * 0=跟随系统，1=深色，2=浅色。
      */
+    /**
+     * 页面底色（给没有 Ui 实例的 Activity 用）。
+     *
+     * <p>浅色取 {@code SURFACE_CONTAINER_LOW}（比纯白低一档），卡片再用纯白，
+     * 层次靠明度而不是描边；深色直接取 {@code SURFACE}。
+     */
+    static int pageBg(Context ctx, int[] c) {
+        if (dark(ctx)) {
+            return c[SURFACE];
+        }
+        return c[SURFACE_CONTAINER_HIGH];
+    }
+
     static boolean dark(Context ctx) {
         int mode = Prefs.themeMode(ctx);
         if (mode == 1) {

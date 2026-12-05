@@ -79,7 +79,7 @@ final class AddProviderSheet {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ui.col(M3.SURFACE_CONTAINER_LOW));
+        bg.setColor(ui.pageBg());
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);

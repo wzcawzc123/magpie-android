@@ -55,6 +55,35 @@ final class FileManager {
         return GatewayService.homeDir(ctx);
     }
 
+    /**
+     * 能往上走到的最高一级：App 私有数据根 {@code /data/user/0/包名}。
+     *
+     * <p>原来上限是 {@link #root}（filesDir/home），到 home 就没有「上级目录」了，
+     * 看不到 files/ 以外的东西（databases、shared_prefs、lib 这些）。提到 dataDir
+     * 之后能从 home 一路往上翻到整个私有目录，再往上（files 的父级之外）仍然拦住，
+     * 不会走到 /data/user/0 或 /data/data 去。
+     */
+    static File ceiling(Context ctx) {
+        try {
+            File d = ctx.getDataDir();
+            if (d != null && d.isDirectory()) {
+                return d;
+            }
+        } catch (Throwable ignored) {
+        }
+        return root(ctx);
+    }
+
+    /** a 是否在 base 之下（按路径段比较，避免 /a/bbc 误匹配 /a/b）。 */
+    private static boolean under(File base, File a) {
+        if (base == null || a == null) {
+            return false;
+        }
+        String b = canonical(base).getAbsolutePath();
+        String x = canonical(a).getAbsolutePath();
+        return x.equals(b) || x.startsWith(b + File.separator);
+    }
+
     // ==================================================================
     // 打开管理器
     // ==================================================================
@@ -90,7 +119,7 @@ final class FileManager {
     private static AlertDialog build(final Activity act, final Ui ui, final File dir,
                                      final boolean reuse) {
         final File cur = canonical(dir);
-        final String rootPath = root(act).getAbsolutePath();
+        final File ceil = ceiling(act);
 
         ScrollView scroll = new ScrollView(act);
         scroll.setVerticalScrollBarEnabled(false);
@@ -102,7 +131,7 @@ final class FileManager {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // 当前路径
-        TextView path = ui.mono(displayPath(cur), 11.5f, M3.ON_SURFACE_VARIANT);
+        TextView path = ui.mono(displayPath(act, cur), 11.5f, M3.ON_SURFACE_VARIANT);
         path.setSingleLine(false);
         path.setPadding(0, 0, 0, ui.dp(10));
         box.addView(path);
@@ -168,8 +197,8 @@ final class FileManager {
 
         // 上级目录（不越过 HOME 根）
         File parent = cur.getParentFile();
-        if (parent != null && cur.getAbsolutePath().startsWith(rootPath)
-                && parent.getAbsolutePath().startsWith(rootPath)) {
+        // 上限到 dataDir：home → files → 包名根，都能一路往上；再往上就拦住
+        if (parent != null && under(ceil, cur) && under(ceil, parent)) {
             box.addView(row(act, ui, "⬆ 上级目录", null, () -> reopen(act, ui, parent), true));
         }
 
@@ -208,7 +237,7 @@ final class FileManager {
         // 「关闭/返回上级」做成 view 内自绘底栏（不用 AlertDialog 按钮体系：
         // MIUI 上占位按钮反复出幺蛾子——1.8.16 消失、1.8.17 空白，自绘的想怎么画怎么画）。
         // 两态：根目录=真关闭；子目录=返回上一级，文案跟着变。
-        boolean atRoot = cur.getAbsolutePath().equals(rootPath);
+        boolean atRoot = !under(ceil, cur.getParentFile());
         TextView bottomBtn = ui.pill(atRoot ? "关闭" : "↑ 返回上级",
                 M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
         bottomBtn.setPadding(ui.dp(22), ui.dp(11), ui.dp(22), ui.dp(11));
@@ -253,7 +282,7 @@ final class FileManager {
         // 卡片式底部弹层（与全 App 弹窗样式统一）
         android.app.Dialog dlg = new android.app.Dialog(act, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
-        GradientDrawable bg = ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 28);
+        GradientDrawable bg = ui.round(ui.pageBg(), 28);
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
@@ -271,7 +300,7 @@ final class FileManager {
             final Runnable run = runs[i];
             TextView row = ui.text(actions[i], 15, M3.ON_SURFACE, false);
             row.setPadding(ui.dp(12), ui.dp(13), ui.dp(12), ui.dp(13));
-            GradientDrawable rbg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW),
+            GradientDrawable rbg = ui.roundStroke(ui.pageBg(),
                     14, ui.col(M3.OUTLINE_VARIANT), 1);
             ui.clickable(row, rbg);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -401,10 +430,20 @@ final class FileManager {
         dlg.show();
     }
 
+    /** 这些目录一动，App 的配置/登录态就没了，删之前额外警告一次。 */
+    private static boolean isCritical(File f) {
+        String n = f.getName();
+        return "shared_prefs".equals(n) || "databases".equals(n)
+                || "files".equals(n) || "app_webview".equals(n);
+    }
+
     private static void confirmDelete(final Activity act, final Ui ui, final File f) {
+        String extra = isCritical(f)
+                ? "\n\n⚠️ 这是 App 的关键目录：删掉会丢失设置、账号登录态或插件数据。"
+                : "";
         new AlertDialog.Builder(act)
                 .setTitle("删除")
-                .setMessage("确定删除 " + f.getName() + " 吗？")
+                .setMessage("确定删除 " + f.getName() + " 吗？" + extra)
                 .setPositiveButton("删除", (d, w) -> {
                     PluginTools.deleteRecursive(f);
                     reopen(act, ui, f.getParentFile());
@@ -452,9 +491,25 @@ final class FileManager {
         }
     }
 
-    private static String displayPath(File f) {
-        // 绝对路径直接展示；HOME 是 filesDir/home，路径本来就不长
-        return f.getAbsolutePath();
+    /**
+     * 路径显示：把 App 私有根换成 {@code app:}，剩下的照原样。
+     *
+     * <p>能往上翻到 /data/user/0/包名 之后，整条绝对路径很长，窄屏会折行；
+     * 缩成 {@code app:/files/home} 既短又能看出层级。
+     */
+    private static String displayPath(Context ctx, File f) {
+        String p = f.getAbsolutePath();
+        try {
+            String base = canonical(ceiling(ctx)).getAbsolutePath();
+            if (p.equals(base)) {
+                return "app:";
+            }
+            if (p.startsWith(base + File.separator)) {
+                return "app:" + p.substring(base.length());
+            }
+        } catch (Throwable ignored) {
+        }
+        return p;
     }
 
     private static String humanSize(long bytes) {

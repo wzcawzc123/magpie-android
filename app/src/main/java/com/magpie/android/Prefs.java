@@ -143,6 +143,15 @@ public final class Prefs {
         return ctx.getApplicationContext().getSharedPreferences(NAME, Context.MODE_PRIVATE);
     }
 
+    /** 账号页供应商卡片的自定义顺序（逗号分隔的 provider id）。空=按默认顺序。 */
+    public static String providerOrder(Context ctx) {
+        return sp(ctx).getString("providerOrder", "");
+    }
+
+    public static void setProviderOrder(Context ctx, String order) {
+        sp(ctx).edit().putString("providerOrder", order == null ? "" : order).apply();
+    }
+
     public static String host(Context ctx) {
         return sp(ctx).getString(HOST, DEFAULT_HOST);
     }
@@ -595,8 +604,43 @@ public final class Prefs {
     public static final int TOP_ADDR = 1, TOP_PLUGIN = 2, TOP_LAN = 4,
             TOP_CONSOLE = 8, TOP_COMPACT = 16;
 
+    /**
+     * 顶栏元素位掩码。
+     *
+     * <p>默认：精简网关（只显示「网关」两个字）+ 插件 + 局域网。
+     *
+     * <p>**老用户也要迁移**：以前默认是 {@code 地址+插件+局域网 = 7}，只改默认值
+     * 对已经存过 mask 的人无效（他们看到的还是完整的 127.0.0.1:3425）。
+     * 所以这里做一次性迁移：只把「恰好等于旧默认值 7」的迁成新默认，
+     * 用户自己调过的其它组合一律不动。迁移后用 topbarMigrated 打标记，
+     * 之后就算用户手动设回 7 也不会再被覆盖。
+     */
     public static int topbarMask(Context ctx) {
-        return sp(ctx).getInt("topbarMask", TOP_ADDR | TOP_PLUGIN | TOP_LAN);
+        android.content.SharedPreferences p = sp(ctx);
+        int stored = p.getInt("topbarMask", -1);
+        if (stored < 0) {
+            return TOP_COMPACT | TOP_PLUGIN | TOP_LAN;   // 从没设过
+        }
+        boolean migrated = p.getBoolean("topbarMigrated", false);
+        if (!migrated) {
+            // 旧版本允许「网关地址」和「精简网关」同时开着（两个开关语义重叠），
+            // 结果 mask 里 ADDR|COMPACT 都有，顶栏显示的是完整地址（用户实测）。
+            // 迁移规则：只要开着精简，就去掉地址位；只有地址没有精简的，也换成精简。
+            int next = stored;
+            if ((next & TOP_COMPACT) != 0) {
+                next &= ~TOP_ADDR;
+            } else if ((next & TOP_ADDR) != 0) {
+                next = (next & ~TOP_ADDR) | TOP_COMPACT;
+            }
+            if (next != stored) {
+                p.edit().putInt("topbarMask", next)
+                        .putBoolean("topbarMigrated", true).apply();
+            } else {
+                p.edit().putBoolean("topbarMigrated", true).apply();
+            }
+            return next;
+        }
+        return stored;
     }
 
     public static boolean topbarOn(Context ctx, int bit) {
@@ -604,7 +648,9 @@ public final class Prefs {
     }
 
     public static void setTopbarMask(Context ctx, int mask) {
-        sp(ctx).edit().putInt("topbarMask", mask).apply();
+        // 打上迁移标记：用户手动设过之后，别再被默认值迁移覆盖
+        sp(ctx).edit().putInt("topbarMask", mask)
+                .putBoolean("topbarMigrated", true).apply();
     }
 
     public static void toggleTopbar(Context ctx, int bit) {

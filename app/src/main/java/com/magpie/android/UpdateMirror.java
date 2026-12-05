@@ -50,7 +50,7 @@ final class UpdateMirror {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+        bg.setColor(M3.pageBg(act, c));
         int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
         bg.setStroke(dp(act, 2), stroke);
         float r = dp(act, 28);
@@ -82,7 +82,7 @@ final class UpdateMirror {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             GradientDrawable rbg = new GradientDrawable();
-            rbg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+            rbg.setColor(M3.pageBg(act, c));
             rbg.setCornerRadius(dp(act, 14));
             rbg.setStroke(dp(act, 1), c[M3.OUTLINE_VARIANT]);
             row.setBackground(rbg);
@@ -149,7 +149,7 @@ final class UpdateMirror {
         customRow.setOrientation(LinearLayout.HORIZONTAL);
         customRow.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable cbg = new GradientDrawable();
-        cbg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+        cbg.setColor(M3.pageBg(act, c));
         cbg.setCornerRadius(dp(act, 14));
         cbg.setStroke(dp(act, 1), c[M3.OUTLINE_VARIANT]);
         customRow.setBackground(cbg);

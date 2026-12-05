@@ -556,7 +556,10 @@ public class MainActivity extends Activity {
                 b.setPositiveButton(android.R.string.ok, (d, w) -> result.confirm(input.getText().toString()));
                 b.setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel());
                 b.setOnCancelListener(d -> result.cancel());
-                b.show();
+                // 和全站弹窗统一：白底 + 发丝边 + 大圆角（系统默认是直角白框）
+                android.app.AlertDialog promptDlg = b.create();
+                Ui.style(MainActivity.this, promptDlg);
+                promptDlg.show();
                 return true;
             }
 
@@ -1282,7 +1285,7 @@ public class MainActivity extends Activity {
     private void styleDialog(AlertDialog dlg) {
         int[] c = M3.current(this);
         int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
-        GradientDrawable dbg = rounded(c[M3.SURFACE_CONTAINER_LOW], 28);
+        GradientDrawable dbg = rounded(M3.pageBg(this, c), 28);
         dbg.setStroke(Math.max(1, dp(2)), stroke);
         dlg.setOnShowListener(x -> {
             Window w = dlg.getWindow();

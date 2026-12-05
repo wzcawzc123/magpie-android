@@ -266,7 +266,7 @@ public class SettingsActivity extends Activity {
         int[] c = M3.current(this);
         int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
         GradientDrawable dbg = new GradientDrawable();
-        dbg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+        dbg.setColor(M3.pageBg(this, c));
         dbg.setCornerRadius(dp(28));
         dbg.setStroke(Math.max(1, dp(2)), stroke);
         dlg.setOnShowListener(x -> {
@@ -344,7 +344,7 @@ public class SettingsActivity extends Activity {
         for (int id : cards) {
             View card = findViewById(id);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+            bg.setColor(M3.pageBg(this, c));
             bg.setCornerRadius(dp(20));
             card.setBackground(bg);
         }

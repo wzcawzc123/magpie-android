@@ -45,6 +45,11 @@ bt_dir() {
 BT="$(bt_dir || true)"
 
 echo "==> 构建 $VERSION_NAME (code $VERSION_CODE)"
+# 发布务必显式注入真实发布 keystore 与口令；未设时会回退调试默认值（build 脚本会再警告）。
+if [ -z "${KS_PASS:-}" ] || [ -z "${KEYSTORE:-}" ]; then
+    echo "警告：未设置 KS_PASS/KEYSTORE，将回退到调试签名（不可用于正式发布）。" >&2
+    echo "      正式发布请：KEYSTORE=/path/release.jks KS_PASS=*** KEY_ALIAS=*** scripts/release.sh ..." >&2
+fi
 VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" sh scripts/build-apk-local.sh
 
 echo "==> 验签"
@@ -94,64 +99,23 @@ OWNER="$(git remote get-url origin | sed -E 's#.*github.com[/:]([^/]+)/.*#\1#')"
 REPO="$(git remote get-url origin | sed -E 's#.*github.com[/:][^/]+/([^/]+?)(\.git)?$#\1#')"
 [ -n "$OWNER" ] && [ -n "$REPO" ] || { echo "解析 owner/repo 失败" >&2; exit 1; }
 
-BODY="Magpie 的 Android 壳（非官方移植）。
+# Release 正文从外部文件读，不再写死在脚本里。
+# 优先用 RELEASE-<版本>.md（本版专属），其次 RELEASE.md（累计版），都没有就用兜底一句。
+BODY_FILE=""
+for f in "$ROOT/RELEASE-$VERSION_NAME.md" "$ROOT/RELEASE.md"; do
+    if [ -f "$f" ]; then BODY_FILE="$f"; break; fi
+done
+if [ -n "$BODY_FILE" ]; then
+    BODY="$(cat "$BODY_FILE")"
+    echo "==> Release 正文：$BODY_FILE（$(wc -c < "$BODY_FILE") 字节）"
+else
+    BODY="Magpie 的 Android 壳（非官方移植）。
 
 本版：$VERSION_NAME
 
-## 本次更新
-
-### 修复：通知栏一直「正在启动网关」
-
-系统重投递服务时，通知会被刷回启动文案却不再纠正。现在通知始终与网关真实状态对齐。
-
-### 修复：检查 App 更新失败
-
-GitHub API 匿名访问返回 403 后，自动回退到 releases.atom 继续查，不再报「GitHub 返回 403」；同时不再内置任何 token。
-
-### 修复：供应商余额进度条
-
-进度条改为按「聚合后的总额度已用」画，不再因为某个账号用光而整条标红。
-
-### 菜单精简
-
-移除「停止网关」和「重新加载网页」两个残留项。
-
-### 新增：文件管理器
-
-⋮ → 插件 → 文件管理器。
-
-- 浏览 magpie 私有 HOME 目录（filesDir/home）。
-- 从手机导入文件到任意子目录、新建文件夹、删除、重命名。
-- 长按/点文件可复制**壳内绝对路径**，方便给插件填路径。
-- 不经过 WebView 文件选择器，手机导入文件不再点不开。
-
-### 账号页：模型工具
-
-- 「添加供应商」入口换成两个按钮：
-  - **刷新模型**：手动向各家供应商重新拉一次模型表。
-  - **全部模型**：弹出面板，按供应商列出当前全部模型。
-- 每个模型显示：显示名、倍率、能力胶囊（免费 / 视觉 / 推理 / 生图 / 生视频）、模型 id。
-- **长按模型行复制完整引用**（供应商id/模型id），配合路由组的「模式」匹配用。
-
-### 局域网开关与 magpie 同步
-
-壳里的「允许局域网访问」现在会同步写 magpie 自己的「局域网共享」，不用再两边各点一次；反过来在网页里改，回到设置页也会同步回壳。
-
-### 通知栏地址修正
-
-开启局域网后，通知栏的网关地址不再显示 0.0.0.0，固定显示本机 127.0.0.1。
-
-### 菜单：复制网页登录链接
-
-⋮ → 其他 → 复制网页登录链接，粘到浏览器直接登进 magpie 后台，不再卡在「magpie web」登录页。
-
-## 安装
-下载本 Release 的 APK 直接安装。升级须用同一签名的 APK 覆盖安装；不要先卸载，否则本地配置、账号和数据会被清除。
-
-当前只提供 Android arm64 包，最低 Android 7.0（API 24）。
-
-## 说明
-本项目基于 magpie（MIT）制作，仅供学习交流；内核版权归 magpie 原作者所有，如涉及侵权请联系删除。"
+下载本 Release 的 APK 直接安装。升级须用同一签名的 APK 覆盖安装；不要先卸载，否则本地配置、账号和数据会被清除。"
+    echo "警告：没找到 RELEASE-<版本>.md 或 RELEASE.md，用兜底正文" >&2
+fi
 
 echo "==> 创建 Release"
 # JSON 必须先落文件再用 @ 传给 curl。

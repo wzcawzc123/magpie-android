@@ -130,7 +130,7 @@ public class UpdateSettingsActivity extends Activity {
         try {
             if (dlg.getWindow() != null) {
                 GradientDrawable bg = new GradientDrawable();
-                bg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+                bg.setColor(M3.pageBg(this, c));
                 bg.setCornerRadius(dp(24));
                 int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
                 bg.setStroke(Math.max(1, dp(1.5f)), stroke);
@@ -161,7 +161,7 @@ public class UpdateSettingsActivity extends Activity {
 
     /** M3：surface 底 + 卡片 + 文字 + 控件按令牌上色。 */
     private void applyTheme() {
-        findViewById(R.id.update_settings_root).setBackgroundColor(c[M3.SURFACE]);
+        findViewById(R.id.update_settings_root).setBackgroundColor(M3.pageBg(this, c));
         ((TextView) findViewById(R.id.update_settings_title)).setTextColor(c[M3.ON_SURFACE]);
 
         int[] cards = {R.id.card_core_channel, R.id.card_shell_channel,
@@ -169,7 +169,7 @@ public class UpdateSettingsActivity extends Activity {
         for (int id : cards) {
             View card = findViewById(id);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(c[M3.SURFACE_CONTAINER_LOW]);
+            bg.setColor(M3.pageBg(this, c));
             bg.setCornerRadius(dp(20));
             card.setBackground(bg);
         }

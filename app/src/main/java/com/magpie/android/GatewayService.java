@@ -118,6 +118,27 @@ public class GatewayService extends Service {
     }
 
     /**
+     * 从 {@code nativeLibraryDir} 取一个可执行文件（没有/不是 ELF 返回 null）。
+     * 仅「内置 bun」变体用：APK 里带 {@code lib/arm64-v8a/libmagpiebun.so} 且清单
+     * {@code extractNativeLibs=true} 时，系统安装会把它解到这个目录，运行时把路径作
+     * {@code MAGPIE_BUN} 传给内核，免去运行时下载 108M bun（国内常 403）。
+     */
+    static File nativeLib(Context ctx, String name) {
+        try {
+            String dir = ctx.getApplicationInfo().nativeLibraryDir;
+            if (dir == null || dir.length() == 0) {
+                return null;
+            }
+            File f = new File(dir, name);
+            if (f.isFile() && f.length() >= 4 && looksLikeElf(f)) {
+                return f;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /**
      * 已经装了可用内核？（ELF 存在且是合法 ELF）
      *
      * <p>壳更新用它决定下载哪种包：老用户（有内核）默认下「壳子包」-shell.apk（792K，
@@ -431,6 +452,12 @@ public class GatewayService extends Service {
         env.put("LANG", "C.UTF-8");
         env.put("LC_ALL", "C.UTF-8");
         env.put("TZ", java.util.TimeZone.getDefault().getID());
+        // 内置 bun 变体：APK 带了 libmagpiebun.so，系统解到 nativeLibraryDir，直接给内核用。
+        File bundledBun = nativeLib(ctx, "libmagpiebun.so");
+        if (bundledBun != null) {
+            env.put("MAGPIE_BUN", bundledBun.getAbsolutePath());
+            appendLog("bun 来自 nativeLibraryDir：" + bundledBun);
+        }
 
         Process p;
         try {

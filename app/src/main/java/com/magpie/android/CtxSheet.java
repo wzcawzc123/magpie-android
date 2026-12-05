@@ -96,11 +96,7 @@ final class CtxSheet {
     private CtxSheet() {
     }
 
-    /**
-     * 弹出一张上下文窗口详情。
-     *
-     * @param route 一条 trace/history 的 Route；没有 {@code prompt} 就提示「没有记录」
-     */
+    /** 弹窗版：保留（长按折叠标题等入口仍可用）。 */
     static void show(final Activity act, final Ui ui, final JSONObject route) {
         JSONObject prompt = NativeData.obj(route, "prompt");
         if (prompt == null) {
@@ -109,25 +105,36 @@ final class CtxSheet {
                     .setMessage("这条请求没有留下上下文记录（magpie 只在能读到请求体时才统计）。")
                     .setPositiveButton("知道了", null)
                     .create();
-                    styleDialog(act, ui, dlg);
+            styleDialog(act, ui, dlg);
             dlg.show();
             return;
         }
+        ScrollView scroll = new ScrollView(act);
+        scroll.addView(content(act, ui, route), new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dlg = new AlertDialog.Builder(act)
+                .setView(scroll)
+                .setPositiveButton("关闭", null)
+                .create();
+        styleDialog(act, ui, dlg);
+        dlg.show();
+    }
 
+    /** 纯内容（不含 ScrollView / Dialog / 标题栏），弹窗与内联展开共用。 */
+    static LinearLayout content(final Activity act, final Ui ui, final JSONObject route) {
+        JSONObject prompt = NativeData.obj(route, "prompt");
         final int window = NativeData.num(prompt, "window");
         final int tokens = NativeData.num(prompt, "tokens");
         final boolean counted = NativeData.flag(prompt, "counted");
         JSONArray parts = NativeData.arr(prompt, "parts");
 
         // ---- 外壳：可滚的竖布局 ----
-        ScrollView scroll = new ScrollView(act);
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(18);
         root.setPadding(pad, ui.dp(4), pad, pad);
-        scroll.addView(root, new ViewGroup.LayoutParams(
+        root.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         // ---- 标题行：上下文窗口 + 组 + 已计数 ----
         LinearLayout head = new LinearLayout(act);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -366,12 +373,7 @@ final class CtxSheet {
             }
         }
 
-        AlertDialog dlg = new AlertDialog.Builder(act)
-                .setView(scroll)
-                .setPositiveButton("关闭", null)
-                .create();
-        styleDialog(act, ui, dlg);
-        dlg.show();
+        return root;
     }
 
     /**

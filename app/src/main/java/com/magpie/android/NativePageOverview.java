@@ -222,7 +222,8 @@ final class NativePageOverview extends NativePage {
 
     private View quotaLoading(boolean stale) {
         LinearLayout card = ui.cardWithMargin();
-        card.addView(ui.text("账号额度", 15, M3.ON_SURFACE, true));
+        card.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_circle_user_round,
+                "账号额度", Pastel.LAVENDER, null));
         TextView t = ui.text(stale ? "正在重新读取额度…"
                         : "正在向各家供应商要额度，通常十几秒 —— 上面这些数字已经出来了，先看它们。",
                 12.5f, M3.ON_SURFACE_VARIANT, false);
@@ -288,6 +289,20 @@ final class NativePageOverview extends NativePage {
             {"all", "全部"},
     };
 
+    /** 每个周期一个固定色相，选中时用它上色（和底部栏、菜单卡片同一套语汇）。 */
+    private static final int[] PERIOD_HUES = {
+            Pastel.SKY, Pastel.TEAL, Pastel.MINT, Pastel.SAND, Pastel.VIOLET,
+    };
+
+    private int periodHue(String value) {
+        for (int i = 0; i < PERIODS.length; i++) {
+            if (PERIODS[i][0].equals(value)) {
+                return PERIOD_HUES[i];
+            }
+        }
+        return Pastel.TEAL;
+    }
+
     /**
      * 时间范围横条：一排胶囊，选中的那颗带底色。
      *
@@ -304,11 +319,14 @@ final class NativePageOverview extends NativePage {
             for (String[] opt : PERIODS) {
                 final String value = opt[0];
                 boolean on = value.equals(period);
-                TextView t = ui.text(opt[1], 13, on ? M3.PRIMARY : M3.ON_SURFACE_VARIANT, on);
+                int hue = periodHue(value);
+                TextView t = on
+                        ? ui.textColor(opt[1], 13, Pastel.fg(host, hue), on)
+                        : ui.text(opt[1], 13, M3.ON_SURFACE_VARIANT, on);
                 t.setGravity(Gravity.CENTER);
                 t.setPadding(0, ui.dp(8), 0, ui.dp(8));
-                // 选中时文字下画一条细短下划线（2dp 高，更精致）
-                t.setBackground(on ? underline(ui.col(M3.PRIMARY), ui.dp(16), ui.dp(2))
+                // 选中时文字下画一条同色相细短下划线（2dp 高）
+                t.setBackground(on ? underline(Pastel.fg(host, hue), ui.dp(16), ui.dp(2))
                         : null);
                 t.setOnClickListener(v -> {
                     if (!value.equals(period)) {
@@ -330,11 +348,13 @@ final class NativePageOverview extends NativePage {
         for (String[] opt : PERIODS) {
             final String value = opt[0];
             boolean on = value.equals(period);
-            TextView t = ui.text(opt[1], 12, on ? M3.ON_SECONDARY_CONTAINER
-                    : M3.ON_SURFACE_VARIANT, on);
+            int hue = periodHue(value);
+            TextView t = on
+                    ? ui.textColor(opt[1], 12, Pastel.fg(host, hue), on)
+                    : ui.text(opt[1], 12, M3.ON_SURFACE_VARIANT, on);
             t.setGravity(android.view.Gravity.CENTER);
             t.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
-            t.setBackground(on ? ui.round(ui.col(M3.SECONDARY_CONTAINER), 999) : null);
+            t.setBackground(on ? ui.round(Pastel.fill(host, hue, 0x4A), 999) : null);
             t.setOnClickListener(v -> {
                 if (value.equals(period)) {
                     return;
@@ -425,10 +445,9 @@ final class NativePageOverview extends NativePage {
                 splitLine(in, out, cacheRead, cacheWrite), M3.ON_SURFACE, 1f, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout right1 = ui.column();
-        right1.addView(cell("请求", NativeData.count(calls), null, null, null,
-                M3.ON_SURFACE, 1f, false),
-                wrap());
+        // 请求列：走同一套 cell()，↑↓ 作为「数字右侧角标」——就是老版本 designCell
+        // 的位置和做法（bigNum 自带 autoSize、角标 maxLines(2)）。
+        // 两列结构同构，大数字必然对齐；小屏/大字体也不会和别的元素重叠。
         StringBuilder reqNotes = new StringBuilder();
         if (errors == 0) {
             reqNotes.append("没有失败");
@@ -442,12 +461,29 @@ final class NativePageOverview extends NativePage {
         if (canceled > 0) {
             reqNotes.append("\n").append(canceled).append(" 次已取消");
         }
-        if (upBytes + downBytes > 0) {
-            reqNotes.append("\n↑ ").append(NativeData.bytes(upBytes))
-                    .append(" · ↓ ").append(NativeData.bytes(downBytes));
+        StringBuilder corner = new StringBuilder();
+        if (upBytes > 0) {
+            corner.append("↑ ").append(NativeData.bytes(upBytes));
         }
-        right1.addView(note(reqNotes.toString(), errors > 0 ? M3.ERROR : M3.ON_SURFACE_VARIANT));
-        row1.addView(right1, new LinearLayout.LayoutParams(0,
+        if (downBytes > 0) {
+            if (corner.length() > 0) {
+                corner.append('\n');
+            }
+            corner.append("↓ ").append(NativeData.bytes(downBytes));
+        }
+        LinearLayout reqCell = cell("请求", NativeData.count(calls),
+                reqNotes.toString(), corner.toString(), M3.ON_SURFACE);
+        if (errors > 0) {
+            // 有失败时把副文染红：cell 内部默认用 ON_SURFACE_VARIANT
+            int n = reqCell.getChildCount();
+            if (n > 0) {
+                View last = reqCell.getChildAt(n - 1);
+                if (last instanceof TextView) {
+                    ((TextView) last).setTextColor(ui.col(M3.ERROR));
+                }
+            }
+        }
+        row1.addView(reqCell, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(row1);
         card.addView(ui.divider());
@@ -466,7 +502,7 @@ final class NativePageOverview extends NativePage {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         LinearLayout hitCell = cell("缓存命中率", NativeData.percent(hit), null, null, null,
-                M3.ON_SURFACE, 1f, false);
+                M3.ON_SURFACE, 1f, true);
         if (unknownCalls > 0) {
             hitCell.addView(note(unknownCalls + " 个请求未计入：其服务商不统计缓存",
                     M3.ON_SURFACE_VARIANT));
@@ -827,20 +863,50 @@ final class NativePageOverview extends NativePage {
      */
     private LinearLayout cell(String title, String big, String unused1, String unused2,
                               String split, int value, float weight, boolean bold) {
+        return cell(title, big, split, null, value);
+    }
+
+    /**
+     * 数据格：标题 → 数字行（大数字 + 可选右侧角标）→ 副文。
+     *
+     * <p>**大数字一律走 {@link Ui#bigNum}**（老版本 designCell 的做法）：字号跟随主题，
+     * 内部带 autoSizeTextType 自动缩字号，`maxLines(1)`；角标 maxLines(2)、副文
+     * maxLines(3)+ellipsize。这样小屏、大字体、数字特别长（上百 M）都不会和
+     * 相邻元素重叠——手写固定 30sp 的 TextView 一到别的手机上就会撑破。
+     *
+     * <p>两列用同一个方法构建，「标题→数字行」结构完全同构，大数字必然在同一水平线上。
+     *
+     * @param corner 数字右侧角标（如 ↑/↓ 流量），null = 不加
+     */
+    private LinearLayout cell(String title, String big, CharSequence sub, String corner,
+                              int value) {
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(16), ui.dp(14), ui.dp(14), ui.dp(14));
-
-        TextView t = ui.text(title, 12, M3.ON_SURFACE_VARIANT, false);
-        box.addView(t);
+        box.addView(ui.text(title, 12, M3.ON_SURFACE_VARIANT, false));
 
         if (big != null) {
-            TextView v = ui.text(big, 30, value, bold);
-            LinearLayout.LayoutParams lp = ui.matchWrap(4);
-            v.setLayoutParams(lp);
-            box.addView(v);
+            LinearLayout numRow = ui.row();
+            numRow.setGravity(Gravity.CENTER_VERTICAL);
+            numRow.setClipChildren(true);
+            numRow.setClipToPadding(true);
+            TextView v = ui.bigNum(big);
+            if (value != M3.ON_SURFACE) {
+                v.setTextColor(ui.col(value));
+            }
+            numRow.addView(v, ui.weight(1));
+            if (corner != null && !corner.isEmpty()) {
+                TextView cv = ui.text(corner, 10.5f, M3.ON_SURFACE_VARIANT, false);
+                cv.setMaxLines(2);
+                cv.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                cv.setLineSpacing(ui.dp(1), 1f);
+                LinearLayout.LayoutParams clp = ui.wrap();
+                clp.leftMargin = ui.dp(6);
+                numRow.addView(cv, clp);
+            }
+            box.addView(numRow, ui.matchWrap(4));
         }
-        if (split != null && !split.isEmpty()) {
-            box.addView(note(split, M3.ON_SURFACE_VARIANT));
+        if (sub != null && sub.length() > 0) {
+            box.addView(note(sub.toString(), M3.ON_SURFACE_VARIANT));
         }
         return box;
     }
@@ -926,7 +992,8 @@ final class NativePageOverview extends NativePage {
         String bucket = NativeData.str(usage, "bucket", "hour");
 
         LinearLayout head = ui.row();
-        head.addView(ui.text("用量趋势", 15, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_chart_column,
+                "用量趋势", Pastel.SAND, null), ui.weight(1));
         head.addView(ui.text("hour".equals(bucket) ? "按小时" : "按天",
                 11.5f, M3.ON_SURFACE_VARIANT, false));
         card.addView(head);
@@ -961,10 +1028,15 @@ final class NativePageOverview extends NativePage {
             }
         }
 
-        // 设计稿那张：平滑曲线 + 渐变面积填充，比柱状图更贴近「开发者监控台」
-        Ui.AreaChart chart = ui.areaChart();
+        // 改成细竖条柱状图（参考健康 App 的心率图）：每根柱子独立、
+        // 高度按峰值归一化。用量是按小时/按天分桶的离散数据，柱状图不会像
+        // 平滑曲线那样伪造出中间段不存在的过渡。
+        Ui.BarChart chart = ui.barChart();
+        chart.style(Pastel.fg(host, Pastel.SAND),
+                ui.col(M3.SURFACE_CONTAINER_HIGHEST),
+                ui.col(M3.ON_SURFACE_VARIANT));
         chart.setLayoutParams(ui.matchWrap(12));
-        chart.setData(values, labels);
+        chart.setData(values, labels, true);
         card.addView(chart);
 
         LinearLayout foot = ui.row();
@@ -992,7 +1064,8 @@ final class NativePageOverview extends NativePage {
 
         LinearLayout head = ui.row();
         head.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(6));
-        head.addView(ui.text("账号额度", 13, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_circle_user_round,
+                "账号额度", Pastel.LAVENDER, null), ui.weight(1));
         head.addView(ui.text(quotas.length() + " 个账号", 11,
                 M3.ON_SURFACE_VARIANT, false));
         TextView arrow = ui.text("", 12, M3.ON_SURFACE_VARIANT, false);
@@ -1072,11 +1145,11 @@ final class NativePageOverview extends NativePage {
         total.setLayoutParams(ui.matchWrap(3));
         titleBox.addView(total);
 
-        // 合计后面挂一条进度条：条走「这家总已用」，颜色按「总剩余」判定
-        double usedPct = QuotaAgg.headlineUsed(list);
+        // 合计后面挂一条进度条：**条走剩余**（剩余越多越满），颜色按剩余分四档
+        double leftPct = QuotaAgg.headlineLeft(list);
         card.addView(head);
-        if (usedPct >= 0) {
-            card.addView(ui.quotaBar(usedPct, 100 - usedPct));
+        if (leftPct >= 0) {
+            card.addView(ui.quotaBar(leftPct));
         }
 
         // 二级：每个账号一行，缩进
@@ -1222,7 +1295,8 @@ final class NativePageOverview extends NativePage {
             double usedPct = limit > 0
                     ? Math.max(0, Math.min(100, amount * 100.0 / limit))
                     : Math.max(0, Math.min(100, used));
-            box.addView(ui.quotaBar(usedPct, remaining));
+            // 条走剩余：剩余越多越满，0 时缩成红点
+            box.addView(ui.quotaBar(remaining));
         }
 
         StringBuilder sub = new StringBuilder();
@@ -1305,7 +1379,8 @@ final class NativePageOverview extends NativePage {
     private View gatewayCard() {
         LinearLayout card = ui.cardWithMargin();
         LinearLayout head = ui.row();
-        head.addView(ui.text("网关", 15, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_server,
+                "网关", Pastel.SKY, null), ui.weight(1));
         boolean ready = host.gatewayReady;
         head.addView(ui.pill(ready ? "运行中" : "未就绪",
                 ready ? M3.TERTIARY_CONTAINER : M3.ERROR_CONTAINER,

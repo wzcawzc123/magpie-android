@@ -297,6 +297,68 @@ final class Checkins {
             {"qoder", "qoder-cn"},
     };
 
+    /**
+     * 这家有多少个账号被单独关掉了（settings.checkinOff 里 "vendor|account"）。
+     *
+     * <p>网页里每个账号自己还有一行「每日自动签到」开关，关掉就写进
+     * checkinOff。壳的弹窗原来只显示供应商级开关，账号级关掉了完全看不出来。
+     */
+    static int offAccountCount(JSONObject state, String vendor) {
+        return offAccountCount(state, vendor, null);
+    }
+
+    /**
+     * 这家有多少个**当前真实存在**的账号被单独关掉了。
+     *
+     * <p>settings.checkinOff 是历史累积的数组，删掉的账号留下的记录**不会
+     * 自动清理**。所以不能只按 vendor 前缀数条数——那会把早就删掉的账号
+     * 也算成「已关闭」（WorkBuddy 一度报「10 个账号已单独关闭」，实际只有
+     * 2 个账号且都开着）。正确做法是拿 quotas 里每个账号的 checkinKey
+     * （形如 {@code workbuddy|workbuddy#gms2eq}）去和 checkinOff 求交集。
+     *
+     * @param list 这家供应商的 quota 条目；为 null 时退回按前缀计数
+     */
+    static int offAccountCount(JSONObject state, String vendor,
+                               java.util.List<org.json.JSONObject> list) {
+        try {
+            JSONObject st = state.optJSONObject("settings");
+            JSONArray off = st == null ? null : st.optJSONArray("checkinOff");
+            if (off == null || off.length() == 0) {
+                return 0;
+            }
+            java.util.Set<String> offSet = new java.util.HashSet<String>();
+            for (int i = 0; i < off.length(); i++) {
+                String k = off.optString(i, "");
+                if (!k.isEmpty()) {
+                    offSet.add(k);
+                }
+            }
+            // 有真实账号清单：只数交集（口径最准，忽略已删账号的残留记录）
+            if (list != null && !list.isEmpty()) {
+                int n = 0;
+                for (org.json.JSONObject q : list) {
+                    String key = NativeData.str(q, "checkinKey", "");
+                    if (!key.isEmpty() && offSet.contains(key)) {
+                        n++;
+                    }
+                }
+                return n;
+            }
+            // 没有清单：退回按前缀计数（旧行为，可能含残留）
+            java.util.Set<String> pre = diskPrefixes(vendor);
+            int n = 0;
+            for (String k : offSet) {
+                int bar = k.indexOf('|');
+                if (bar > 0 && pre.contains(k.substring(0, bar))) {
+                    n++;
+                }
+            }
+            return n;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /** 设自动签到开关。返回 null=成功。内置四家会两层（供应商级+插件层）一起写。 */
     static String setSwitch(Context ctx, String vendor, boolean on, JSONObject[] stateOut) {
         try {
@@ -353,6 +415,15 @@ final class Checkins {
      * 卡片上就什么按钮都没有了）。
      */
     static boolean hasAccounts(JSONObject state, String providerId) {
+        return hasAccounts(state, providerId, null);
+    }
+
+    /**
+     * 带落盘记录的版本：插件型（dumate / loomy 这些）在 state 里没有
+     * checkinAccounts 记录，但 plugin-checkin.json 里有它们的签到记录，
+     * 说明确实能签 —— 这时也该给签到按钮。
+     */
+    static boolean hasAccounts(JSONObject state, String providerId, org.json.JSONObject diskRecs) {
         String vendor = vendorOf(providerId);
         JSONArray arr = state.optJSONArray("checkinAccounts");
         if (arr == null) {
@@ -376,7 +447,31 @@ final class Checkins {
             }
         }
         // 清单读空时的兜底：内置四家照样给签到按钮
-        return builtinApi(vendor) != null;
+        if (builtinApi(vendor) != null) {
+            return true;
+        }
+        // 插件型：落盘里有这家的记录 → 它确实有可签账号
+        return diskHasVendor(diskRecs, vendor);
+    }
+
+    /** 落盘记录里有没有这家 vendor 的任意一条。 */
+    private static boolean diskHasVendor(org.json.JSONObject recs, String vendor) {
+        if (recs == null) {
+            return false;
+        }
+        try {
+            java.util.Set<String> pre = diskPrefixes(vendor);
+            java.util.Iterator<String> it = recs.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                int bar = k.indexOf('|');
+                if (bar > 0 && pre.contains(k.substring(0, bar))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     // ---------- 从内核落盘的 plugin-checkin.json 判断（state 里没有签到记录数组） ----------
@@ -406,7 +501,7 @@ final class Checkins {
     }
 
     /** provider 可能对应的文件前缀（Trae 落盘用的是 trae-cn）。 */
-    private static java.util.Set<String> diskPrefixes(String providerId) {
+    static java.util.Set<String> diskPrefixes(String providerId) {
         java.util.Set<String> pre = new java.util.HashSet<String>();
         String vendor = vendorOf(providerId);
         pre.add(vendor);

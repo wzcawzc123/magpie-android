@@ -122,7 +122,7 @@ public class UpdateActivity extends Activity {
      *  filled / filled / outlined / text。 */
     private void applyTheme() {
         int[] c = M3.current(this);
-        findViewById(R.id.update_root).setBackgroundColor(c[M3.SURFACE]);
+        findViewById(R.id.update_root).setBackgroundColor(M3.pageBg(this, c));
 
         int[][] texts = {{R.id.label_current, M3.ON_SURFACE_VARIANT},
                 {R.id.label_latest, M3.ON_SURFACE_VARIANT},

@@ -76,8 +76,8 @@ final class LivePanel {
 
         LinearLayout head = ui.row();
         head.setPadding(ui.dp(20), ui.dp(14), ui.dp(20), ui.dp(2));
-        head.addView(ui.text("实时 · 网关正在做的决定", 14, M3.ON_SURFACE, true),
-                ui.weight(1));
+        head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_route,
+                "实时 · 网关正在做的决定", Pastel.TEAL, null), ui.weight(1));
         root.addView(head, wrapLp());
 
         // 顶部只保留标题；「请求/改道/错误」计数与提示语都移到面板底部（见 syncBody/renderEmpty）。
@@ -267,11 +267,31 @@ final class LivePanel {
         // 策略说明
         main.addView(policyNote(group));
         // Agent → magpie
-        main.addView(agentToMagpie(route, group));
+        java.util.LinkedHashMap<String, JSONObject> activeAgents = new java.util.LinkedHashMap<>();
+        for (Entry en : list) {
+            if (en.done) {
+                continue;
+            }
+            String ag = NativeData.str(en.route, "agent", "");
+            String key = ag.isEmpty() ? "?" : ag;
+            if (!activeAgents.containsKey(key)) {
+                activeAgents.put(key, en.route);
+            }
+        }
+        java.util.List<JSONObject> agentRoutes = new java.util.ArrayList<>(activeAgents.values());
+        if (agentRoutes.isEmpty()) {
+            agentRoutes.add(route);   // 没有活跃请求时保留「等待请求」占位单卡
+        }
+        main.addView(agentToMagpie(agentRoutes, group));
+        JSONArray triesTree = NativeData.arr(route, "tries");
+        main.addView(connector(lastAnsweredId(triesTree) != null,
+                NativeData.flag(route, "done"), NativeData.num(route, "status")));
         // 决策树（按 provider 分组）
         main.addView(decisionTree(route));
         // 底部决策解释
         main.addView(bottomExplain(route));
+        // 这条请求的上下文窗口：页面内展开
+        main.addView(CtxInline.inline((android.app.Activity) host, ui, route));
         // 底部计数：请求 / 改道 / 错误
         main.addView(bottomCounters());
 
@@ -346,8 +366,8 @@ final class LivePanel {
         return (routing == null || routing.isEmpty()) ? "路由" : routing;
     }
 
-    /** Agent 卡 → 箭头 → magpie 卡（带 routing 标签胶囊）。 */
-    private View agentToMagpie(JSONObject route, JSONObject group) {
+    /** 多个活跃 Agent 卡 竖排 → 各一条青色虚线 → 右侧一个 magpie 卡。 */
+    private View agentToMagpie(java.util.List<JSONObject> routes, JSONObject group) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -355,18 +375,29 @@ final class LivePanel {
         lp.setMargins(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(6));
         row.setLayoutParams(lp);
 
-        String agent = NativeData.str(route, "agent", "");
-        String model = NativeData.str(route, "model", "");
-        String who = (agent == null || agent.isEmpty()) ? "等待请求" : NativeData.pretty(agent);
-        row.addView(agentCard(who, model),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView arrow = ui.text("\u2192", 14, M3.OUTLINE, false);
-        arrow.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ui.dp(28), ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.gravity = Gravity.CENTER_VERTICAL;
-        row.addView(arrow, alp);
+        LinearLayout left = ui.column();
+        for (JSONObject r : routes) {
+            String agent = NativeData.str(r, "agent", "");
+            String model = NativeData.str(r, "model", "");
+            String who = (agent == null || agent.isEmpty()) ? "等待请求" : NativeData.pretty(agent);
+            LinearLayout lineRow = ui.row();
+            lineRow.setGravity(Gravity.CENTER_VERTICAL);
+            lineRow.addView(agentCard(who, model),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            RouteLines hl = new RouteLines(host, ui);
+            hl.setHorizontal(true);
+            hl.setDots(true);
+            hl.setLive(NativeData.flag(r, "done") ? false : true, false);
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(22));
+            hlp.gravity = Gravity.CENTER_VERTICAL;
+            hlp.leftMargin = ui.dp(2);
+            lineRow.addView(hl, hlp);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.bottomMargin = ui.dp(10);
+            left.addView(lineRow, rlp);
+        }
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
 
         LinearLayout mag = box(Prefs.browserHost(host) + ":" + GatewayService.gatewayPort(host),
                 "magpie", null, true, false);
@@ -376,16 +407,18 @@ final class LivePanel {
         LinearLayout.LayoutParams chlp = ui.wrap();
         chlp.topMargin = ui.dp(4);
         mag.addView(chip, chlp);
-        row.addView(mag, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(mag, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
         return row;
     }
 
     /** 网页样式的 Agent 卡：● 名称 + 模型（等宽小字），圆角居中，无抬头。 */
     private LinearLayout agentCard(String name, String model) {
         LinearLayout box = ui.column();
-        GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 14,
-                ui.col(M3.OUTLINE_VARIANT), 1f);
-        box.setBackground(bg);
+        // 和全站卡片统一：白底 + 发丝边 + 大圆角
+        box.setBackground(ui.card(16));
+        if (ui.style.elevationDp > 0) {
+            box.setElevation(ui.dp(2));
+        }
         box.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         box.setGravity(Gravity.CENTER_HORIZONTAL);
 
@@ -394,16 +427,23 @@ final class LivePanel {
         nameRow.addView(dot(M3.PRIMARY, 7));
         TextView n = ui.text(name, 13, M3.ON_SURFACE, true);
         n.setSingleLine(true);
-        n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nlp = ui.wrap();
         nlp.leftMargin = ui.dp(6);
         nameRow.addView(n, nlp);
         box.addView(nameRow);
 
         if (model != null && !model.isEmpty()) {
-            TextView m = ui.mono(model, 9.5f, M3.ON_SURFACE_VARIANT);
-            m.setSingleLine(true);
-            m.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            String shown = model;
+            int slash = model.indexOf('/');
+            if (model.length() > 24 && slash > 0) {
+                // 长模型名在 "/" 处折两行，前缀（provider）完整可见
+                shown = model.substring(0, slash + 1) + "\n" + model.substring(slash + 1);
+            }
+            TextView m = ui.mono(shown, 9.5f, M3.ON_SURFACE_VARIANT);
+            m.setSingleLine(false);
+            m.setMaxLines(2);
+            m.setEllipsize(android.text.TextUtils.TruncateAt.END);
             m.setGravity(Gravity.CENTER);
             m.setLayoutParams(ui.matchWrap(6));
             box.addView(m);
@@ -566,14 +606,15 @@ final class LivePanel {
         LinearLayout wrap = ui.column();
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wlp.bottomMargin = ui.dp(8);
+        wlp.bottomMargin = ui.dp(14);
         wrap.setLayoutParams(wlp);
 
         LinearLayout head = ui.row();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable hbg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 12,
-                ui.col(M3.OUTLINE_VARIANT), 1f);
-        ui.clickable(head, hbg);
+        ui.clickable(head, ui.card(16));
+        if (ui.style.elevationDp > 0) {
+            head.setElevation(ui.dp(2));
+        }
         head.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
 
         int icon = ProviderIcons.of(host, NativeData.str(w0, "icon", ""),
@@ -771,13 +812,16 @@ final class LivePanel {
 
         final LinearLayout card = ui.column();
         GradientDrawable bg = ui.roundStroke(
-                ui.col(picked ? M3.SURFACE : M3.SURFACE_CONTAINER_LOW), 12,
+                ui.col(picked ? M3.SURFACE : M3.SURFACE_CONTAINER_LOW), 16,
                 ui.col(picked ? M3.ON_SURFACE : M3.OUTLINE_VARIANT), picked ? 2f : 1f);
         card.setBackground(bg);
+        if (ui.style.elevationDp > 0) {
+            card.setElevation(ui.dp(2));
+        }
         card.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = ui.dp(6);
+        lp.bottomMargin = ui.dp(14);
         card.setLayoutParams(lp);
 
         LinearLayout row = ui.row();
@@ -863,6 +907,8 @@ final class LivePanel {
         card.addView(info);
 
         final JSONObject mine = route;
+        // 页面内展开的上下文窗口（网页那种），不是弹窗
+        card.addView(CtxInline.inline((android.app.Activity) host, ui, mine));
         ui.clickable(card, bg);
         card.setOnClickListener(v -> {
             if (mine != null) {
@@ -1098,15 +1144,20 @@ final class LivePanel {
         int req = lastTotals == null ? 0 : NativeData.num(lastTotals, "requests");
         int rer = lastTotals == null ? 0 : NativeData.num(lastTotals, "rerouted");
         int err = lastTotals == null ? 0 : NativeData.num(lastTotals, "errors");
-        row.addView(counterCell2("请求", req, M3.ON_SURFACE), ui.weight(1));
-        row.addView(counterCell2("改道", rer, M3.ON_SURFACE), ui.weight(1));
-        row.addView(counterCell2("错误", err, M3.ERROR), ui.weight(1));
+        row.addView(counterCell2("请求", req, Pastel.fg(host, Pastel.SKY)), ui.weight(1));
+        row.addView(counterCell2("改道", rer, Pastel.fg(host, Pastel.SAND)), ui.weight(1));
+        // err==0 时用 ui.col() 把令牌转成颜色值——counterCell2 收的是 ARGB，
+        // 直接传 M3.ON_SURFACE_VARIANT(下标19) 会被当成 0x13 的近乎全透明色，数字就看不见了。
+        row.addView(counterCell2("错误", err,
+                err > 0 ? Pastel.fg(host, Pastel.ROSE) : ui.col(M3.ON_SURFACE_VARIANT)),
+                ui.weight(1));
         return row;
     }
 
-    private LinearLayout counterCell2(String label, int value, int valueRole) {
+    /** 统计格：数值用直接给的颜色（不走令牌下标，避免 c[大数] 越界）。 */
+    private LinearLayout counterCell2(String label, int value, int argb) {
         LinearLayout box = ui.column();
-        TextView v = ui.text(String.valueOf(value), 22, valueRole, true);
+        TextView v = ui.textColor(String.valueOf(value), 22, argb, true);
         v.setFontFeatureSettings("tnum");
         box.addView(v);
         box.addView(ui.text(label, 11, M3.ON_SURFACE_VARIANT, false));
@@ -1197,8 +1248,8 @@ final class LivePanel {
         RouteLines v = new RouteLines(host, ui);
         v.setLive(live, done && status >= 400);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(24));
-        lp.setMargins(ui.dp(16), 0, ui.dp(16), 0);
+                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(40));
+        lp.setMargins(ui.dp(20), ui.dp(2), ui.dp(20), ui.dp(2));
         v.setLayoutParams(lp);
         return v;
     }
@@ -1269,13 +1320,16 @@ final class LivePanel {
         JSONObject w = same.get(0);
         LinearLayout card = ui.column();
         GradientDrawable bg = ui.roundStroke(
-                ui.col(picked ? M3.SURFACE : M3.SURFACE_CONTAINER_LOW), 12,
+                ui.col(picked ? M3.SURFACE : M3.SURFACE_CONTAINER_LOW), 16,
                 ui.col(picked ? M3.ON_SURFACE : M3.OUTLINE_VARIANT), picked ? 2f : 1f);
         card.setBackground(bg);
+        if (ui.style.elevationDp > 0) {
+            card.setElevation(ui.dp(2));
+        }
         card.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = ui.dp(6);
+        lp.bottomMargin = ui.dp(14);
         card.setLayoutParams(lp);
 
         LinearLayout row = ui.row();
@@ -1404,6 +1458,7 @@ final class LivePanel {
         // 用**这张卡自己**那条 route，而不是全局的「最新一条」——
         // 两个请求连着来时，点旧卡会打开新请求的上下文。
         final JSONObject mine = routeOfCard;
+        card.addView(CtxInline.inline((android.app.Activity) host, ui, mine));
         ui.clickable(card, bg);
         card.setOnClickListener(v -> {
             if (mine != null) {
@@ -1543,25 +1598,42 @@ final class LivePanel {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final Ui ui;
+        private boolean horizontal = false;
+        private boolean dots = false;
 
         RouteLines(android.content.Context ctx, Ui ui) {
             super(ctx);
             this.ui = ui;
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(ui.dp(1.6f));
+            paint.setStrokeWidth(ui.dp(1.8f));
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setColor(ui.col(M3.OUTLINE_VARIANT));
+            // 网页那种青色虚线，默认就画出来（淡一点），活跃/失败再变色
+            paint.setColor(0xCC7DD3C0);
+            float dash = ui.dp(5);
+            paint.setPathEffect(new android.graphics.DashPathEffect(
+                    new float[]{dash, dash * 0.85f}, 0));
+        }
+
+        void setHorizontal(boolean h) {
+            this.horizontal = h;
+            invalidate();
+        }
+
+        void setDots(boolean d) {
+            this.dots = d;
+            invalidate();
         }
 
         void setLive(boolean live, boolean failed) {
-            if (!live) {
-                paint.setColor(ui.col(M3.OUTLINE_VARIANT));
-                paint.setPathEffect(null);
+            float dash = ui.dp(5);
+            paint.setPathEffect(new android.graphics.DashPathEffect(
+                    new float[]{dash, dash * 0.85f}, 0));
+            if (failed) {
+                paint.setColor(0xFFE24B4B);
+            } else if (live) {
+                paint.setColor(0xFF7DD3C0);
             } else {
-                paint.setColor(failed ? ui.col(M3.ERROR) : 0xFF34A853);
-                float dash = ui.dp(5);
-                paint.setPathEffect(new android.graphics.DashPathEffect(
-                        new float[]{dash, dash * 0.9f}, 0));
+                paint.setColor(0x997DD3C0);
             }
             invalidate();
         }
@@ -1569,16 +1641,30 @@ final class LivePanel {
         @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight();
-            float fromX = w * 0.72f;
-            float toX = w * 0.10f;
             path.reset();
-            path.moveTo(fromX, 0);
-            path.lineTo(fromX, h * 0.5f);
-            path.quadTo(fromX, h * 0.82f, toX, h * 0.82f);
-            path.lineTo(toX, h);
+            if (horizontal) {
+                float y = h * 0.5f;
+                path.moveTo(0, y);
+                path.quadTo(w * 0.35f, y - h * 0.25f, w * 0.5f, y);
+                path.quadTo(w * 0.65f, y + h * 0.25f, w, y);
+            } else {
+                float fromX = w * 0.72f;
+                float toX = w * 0.12f;
+                path.moveTo(fromX, 0);
+                path.lineTo(fromX, h * 0.45f);
+                path.quadTo(fromX, h * 0.8f, toX, h * 0.8f);
+                path.lineTo(toX, h);
+            }
             canvas.drawPath(path, paint);
+            if (dots) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(paint.getColor());
+                canvas.drawCircle(w * 0.97f, h * 0.5f, ui.dp(2.6f), p);
+            }
         }
     }
+
     /** 垂直 LinearLayout 的子项必须显式给 WRAP_CONTENT，否则会和别的子项平分整屏高度。 */
     private LinearLayout.LayoutParams wrapLp() {
         return new LinearLayout.LayoutParams(

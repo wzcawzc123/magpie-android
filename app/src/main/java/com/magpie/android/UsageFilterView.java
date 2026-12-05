@@ -34,6 +34,20 @@ final class UsageFilterView {
             {"all", "全部"},
     };
 
+    /** 每个周期一个固定色相（今天蓝 / 24h 青 / 7天绿 / 30天金 / 全部紫）。 */
+    private static final int[] PERIOD_HUES = {
+            Pastel.SKY, Pastel.TEAL, Pastel.MINT, Pastel.SAND, Pastel.VIOLET,
+    };
+
+    private static int periodHue(String value) {
+        for (int i = 0; i < PERIODS.length; i++) {
+            if (PERIODS[i][0].equals(value)) {
+                return PERIOD_HUES[i];
+            }
+        }
+        return Pastel.TEAL;
+    }
+
     private UsageFilterView() {
     }
 
@@ -52,15 +66,19 @@ final class UsageFilterView {
         for (String[] opt : PERIODS) {
             final String value = opt[0];
             boolean on = value.equals(current);
-            TextView t = ui.text(opt[1], 12.5f,
-                    on ? M3.ON_PRIMARY : M3.ON_SURFACE_VARIANT, true);
+            int hue = periodHue(value);
+            // 注意：ui.text 第三参是「令牌下标」不是颜色值，彩色要用 textColor
+            TextView t = on
+                    ? ui.textColor(opt[1], 12.5f, Pastel.fg(host, hue), true)
+                    : ui.text(opt[1], 12.5f, M3.ON_SURFACE_VARIANT, true);
             t.setGravity(Gravity.CENTER);
             t.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
             if (on) {
-                t.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
+                // 选中：该周期色相的 22% 淡底，文字用饱和色
+                t.setBackground(ui.round(Pastel.fill(host, hue, 0x56), 999));
             } else {
                 t.setBackground(ui.roundStroke(android.graphics.Color.TRANSPARENT, 999,
-                        ui.col(M3.OUTLINE), 1f));
+                        ui.col(M3.OUTLINE_VARIANT), 1f));
             }
             t.setOnClickListener(v -> {
                 if (!value.equals(current) && onPick != null) {
@@ -116,13 +134,24 @@ final class UsageFilterView {
                                  final String allLabel, String currentValue,
                                  final List<String> options, final Consumer<String> onPick) {
         String display = (currentValue == null || currentValue.isEmpty()) ? allLabel : currentValue;
+        boolean isProvider = "选择供应商".equals(title);
+        int hue = isProvider ? Pastel.LAVENDER : Pastel.VIOLET;
         TextView b = ui.text(display + "  \u25BE", 12.5f, M3.ON_SURFACE, false);
         b.setSingleLine(true);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setPadding(ui.dp(12), ui.dp(8), ui.dp(10), ui.dp(8));
-        b.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_HIGH), 12,
-                ui.col(M3.OUTLINE_VARIANT), 1f));
+        b.setBackground(ui.round(Pastel.fill(host, hue, 0x42), 12));
+        // 左侧图标：供应商=人像，模型=方块，同色相
+        android.graphics.drawable.Drawable ic = host.getDrawable(
+                isProvider ? R.drawable.ic_circle_user_round : R.drawable.ic_package);
+        if (ic != null) {
+            int sz = ui.dp(14);
+            ic.setBounds(0, 0, sz, sz);
+            ic.setColorFilter(Pastel.fgFilter(host, hue));
+            b.setCompoundDrawables(ic, null, null, null);
+            b.setCompoundDrawablePadding(ui.dp(5));
+        }
         final String curVal = currentValue == null ? "" : currentValue;
         b.setOnClickListener(v -> showOptions(host, ui, title, allLabel, options, curVal, onPick));
         return b;
@@ -131,6 +160,17 @@ final class UsageFilterView {
     /** 统一卡片式弹窗：标题 + 可滚动的选项卡片，选中项高亮（PRIMARY_CONTAINER）并打 ✓。 */
     static void showOptions(final Activity host, final Ui ui, String title, String allLabel,
                             List<String> options, String currentValue, final Consumer<String> onPick) {
+        showOptions(host, ui, title, allLabel, options, currentValue, onPick, Pastel.TEAL);
+    }
+
+    /**
+     * 带色相的选择弹窗：选中项用该色相的淡底 + 饱和字 + 同色 ✓。
+     *
+     * @param hue 由调用方按语义给（供应商=薰衣草、模型=紫罗兰）
+     */
+    static void showOptions(final Activity host, final Ui ui, String title, String allLabel,
+                            List<String> options, String currentValue,
+                            final Consumer<String> onPick, int hue) {
         final List<String> values = new ArrayList<>();
         final List<String> labels = new ArrayList<>();
         values.add("");
@@ -171,14 +211,21 @@ final class UsageFilterView {
             LinearLayout item = new LinearLayout(host);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
-            GradientDrawable bg = ui.roundStroke(
-                    ui.col(on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_LOW), 12,
-                    ui.col(M3.OUTLINE_VARIANT), 1f);
+            // 选中：该色相 16% 淡底、无描边；未选中：白底 + 发丝边
+            GradientDrawable bg;
+            if (on) {
+                bg = ui.round(Pastel.fill(host, hue, 0x29), 14);
+            } else {
+                int hair = M3.dark(host) ? ui.col(M3.OUTLINE_VARIANT)
+                        : ((ui.col(M3.ON_SURFACE) & 0x00FFFFFF) | 0x1F000000);
+                bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 14, hair, 1f);
+            }
             ui.clickable(item, bg);
-            item.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+            item.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
 
-            TextView label = ui.text(labels.get(i), 13,
-                    on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE, on);
+            TextView label = on
+                    ? ui.textColor(labels.get(i), 13, Pastel.fg(host, hue), true)
+                    : ui.text(labels.get(i), 13, M3.ON_SURFACE, false);
             label.setSingleLine(true);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(label, new LinearLayout.LayoutParams(

@@ -215,6 +215,92 @@ final class Ui {
         return iv;
     }
 
+    /**
+     * 页面底色。
+     *
+     * <p>浅色主题用 {@code SURFACE_CONTAINER_LOW}（比纯白低 4 个色调），卡片才用纯白，
+     * 这样「卡片浮在页面上」靠明度就能看出来，不需要给每张卡片描边。
+     * 深色主题相反：{@code SURFACE} 已经够暗，卡片用 {@code SURFACE_CONTAINER_HIGH} 提亮。
+     */
+    int pageBg() {
+        if (M3.dark(ctx)) {
+            return c[M3.SURFACE];   // 深色方向正确，保持
+        }
+        // 浅色：中性 containerHigh(27) 打底（方案B #EEF0F3），不叠主色相，
+        // 保持纯净中性灰；白卡 + 15% 发丝线 + 阴影，边界一眼可辨。
+        return c[M3.SURFACE_CONTAINER_HIGH];
+    }
+
+    /**
+     * 卡片底（统一规格）。
+     *
+     * <p>浅色主题：近白底（SURFACE_CONTAINER_LOWEST）+ 不描边，靠「比页面亮」
+     * 形成层次；深色主题：页面本身已经很暗，卡片再亮也没对比，所以用高一档的
+     * 容器色 + 一圈极淡描边。两种主题都不堆阴影，避免一屏十几个卡片的投影糊成一片。
+     *
+     * @param radiusDp 圆角，卡片建议 22、大面板 28
+     */
+    GradientDrawable card(float radiusDp) {
+        int fill = M3.dark(ctx) ? c[M3.SURFACE_CONTAINER_HIGH]
+                : c[M3.SURFACE_CONTAINER_LOWEST];
+        // 深色：中性发丝线；浅色：8% 的 on-surface，几乎看不见但保证边缘分开
+        int hair = M3.dark(ctx) ? c[M3.OUTLINE_VARIANT]
+                : ((c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000);
+        return roundStroke(fill, radiusDp, hair, 1);
+    }
+
+    /**
+     * 给顶栏胶囊套上粉彩色：淡色底 + 左侧同色相图标，文字保持深色保证可读。
+     *
+     * <p>文字不染色——胶囊里是地址、状态这类要读的内容，染成彩色会牺牲对比度；
+     * 色相只放在图标和底上，足够形成识别。
+     *
+     * @param iconRes 左侧图标（0 = 不加）
+     * @param hue     {@link Pastel} 的色相常量
+     */
+    void pastelPill(android.widget.TextView tv, int iconRes, int hue) {
+        tv.setBackground(round(Pastel.fill(ctx, hue, 0x42), 999));
+        tv.setTextColor(c[M3.ON_SURFACE]);
+        if (iconRes != 0) {
+            android.graphics.drawable.Drawable d = ctx.getDrawable(iconRes);
+            if (d != null) {
+                int s = dp(13);
+                d.setBounds(0, 0, s, s);
+                d.setColorFilter(Pastel.fgFilter(ctx, hue));
+                tv.setCompoundDrawables(d, null, null, null);
+                tv.setCompoundDrawablePadding(dp(4));
+            }
+        }
+    }
+
+    /**
+     * 柔和纵向渐变填充：顶部提亮 18%、底部压暗 6%。
+     *
+     * <p>和纯色胶囊的区别在「有厚度感但不刺眼」——参考图里的马卡龙按钮
+     * 就是这种极浅的同色渐变，纯色会显得像色块。
+     */
+    GradientDrawable softFill(int color, float radiusDp) {
+        int top = blend(color, 0xFFFFFFFF, 0.18f);
+        int bottom = blend(color, 0xFF000000, 0.06f);
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+        d.setCornerRadius(dp(radiusDp));
+        d.setGradientType(GradientDrawable.LINEAR_GRADIENT);
+        return d;
+    }
+
+    /** 按比例把 a 混向 b（ratio=0 得到 a，1 得到 b），保留 a 的 alpha。 */
+    static int blend(int a, int b, float ratio) {
+        float r = Math.max(0f, Math.min(1f, ratio));
+        int aa = (a >>> 24) & 0xFF;
+        int ar = (a >>> 16) & 0xFF, ag = (a >>> 8) & 0xFF, ab = a & 0xFF;
+        int br = (b >>> 16) & 0xFF, bg = (b >>> 8) & 0xFF, bb = b & 0xFF;
+        int cr = Math.round(ar + (br - ar) * r);
+        int cg = Math.round(ag + (bg - ag) * r);
+        int cb = Math.round(ab + (bb - ab) * r);
+        return (aa << 24) | (cr << 16) | (cg << 8) | cb;
+    }
+
     GradientDrawable round(int color, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -246,9 +332,40 @@ final class Ui {
      * 描边 + 24dp 大圆角。所有 AlertDialog 的背景都走这里，保证弹窗和
      * 页面卡片长得像一家人。
      */
+    /**
+     * 给任意 AlertDialog 套统一白卡外观（静态版，给没有 Ui 实例的工具类用）。
+     *
+     * <p>幂等：内部用 setOnShowListener，所以必须在 show() 之前调用；
+     * 重复调用只会覆盖同一个监听。
+     */
+    static void style(android.content.Context ctx, android.app.AlertDialog dlg) {
+        if (ctx == null || dlg == null) {
+            return;
+        }
+        final Ui ui = new Ui(ctx);
+        dlg.setOnShowListener(d -> {
+            try {
+                if (dlg.getWindow() != null) {
+                    dlg.getWindow().setBackgroundDrawable(ui.dialogBg());
+                    dlg.getWindow().setDimAmount(0.5f);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    /**
+     * 弹窗底：和卡片同一套（白底 + 15% 发丝边 + div 大圆角）。
+     *
+     * <p>以前是 SURFACE_CONTAINER_LOW(#F7F8FA) + 中性描边，在浅灰页面底上
+     * 几乎和背景同色，弹窗像浮不起来（用户反馈「弹窗和主题不搭」）。
+     */
     GradientDrawable dialogBg() {
-        return glowStroke(c[M3.SURFACE_CONTAINER_LOW], style.cardRadius,
-                c[M3.OUTLINE_VARIANT], 1f);
+        int fill = M3.dark(ctx) ? c[M3.SURFACE_CONTAINER_HIGH]
+                : c[M3.SURFACE_CONTAINER_LOWEST];
+        int hair = M3.dark(ctx) ? c[M3.OUTLINE_VARIANT]
+                : ((c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000);
+        return roundStroke(fill, style.cardRadius, hair, 1f);
     }
 
     /** 弹窗文字按钮统一底：透明底 + 主色细描边胶囊（点起来像一颗卡）。 */
@@ -273,15 +390,26 @@ final class Ui {
 
     /** 卡片底：surface container low + 1dp outline variant 描边。 */
     GradientDrawable cardBg() {
-        if (design) {
-            // 经典：卡片用玻璃底 + 青色发光描边，描边加粗，圆角更大更软。
-            // 描边用主色的低透明版本，视觉上像发光的边缘。
-            int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
-            return roundStroke(c[M3.SURFACE_CONTAINER_LOW], style.cardRadius,
-                    stroke, style.borderWidth);
+        // 卡片填充：浅色主题比页面亮一档（页面 SURFACE_CONTAINER_LOW、卡片 LOWEST
+        // = 纯白），深色主题比页面亮一档（页面 SURFACE、卡片 CONTAINER_HIGH）。
+        // 这样层次来自明度而不是描边，一屏十几张卡片也不会糊成一片线框。
+        int fill = M3.dark(ctx) ? c[M3.SURFACE_CONTAINER_HIGH]
+                : c[M3.SURFACE_CONTAINER_LOWEST];
+        if (style.borderWidth <= 0) {
+            // 柔和主题：纯白填充 + 一圈极淡的发丝描边。
+            // 为什么还要描边：动态取色的页面底和纯白卡片在不同屏幕/亮度下
+            // 对比度差很多，只靠明度会出现「卡片和背景糊一起」（用户实测反馈）。
+            // 8% 的 on-surface 几乎看不见线，但能保证边缘始终分得开。
+            int hair = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000;
+            return roundStroke(fill, style.cardRadius, hair, 1);
         }
-        // 紧凑：中性发丝线，靠三档底色（页面/卡片/卡内块）分层，不靠阴影。
-        return roundStroke(c[M3.SURFACE_CONTAINER_LOW], style.cardRadius,
+        if (design) {
+            // 玻璃：主色低透明描边，边缘像在发光
+            int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
+            return roundStroke(fill, style.cardRadius, stroke, style.borderWidth);
+        }
+        // 其它：中性发丝线
+        return roundStroke(fill, style.cardRadius,
                 c[M3.OUTLINE_VARIANT], style.borderWidth);
     }
 
@@ -509,9 +637,13 @@ final class Ui {
         t.setText(s == null ? "" : s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, fixed ? spPxFixed(sp) : spPx(sp));
         t.setTextColor(argb);
-        if (bold) {
-            t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
-        }
+        // 不要写 setTypeface(t.getTypeface(), BOLD)：getTypeface() 首次返回 null，
+        // setTypeface(null, BOLD) 在部分 ROM（含 MIUI）上不会真的加粗，
+        // 表现就是「同一行里一个大数字粗、另一个细」（用户实测反馈）。
+        // 显式用 DEFAULT_BOLD，保证所有粗体字重一致。
+        t.setTypeface(bold
+                ? android.graphics.Typeface.DEFAULT_BOLD
+                : android.graphics.Typeface.DEFAULT);
         t.setIncludeFontPadding(false);
         return t;
     }
@@ -623,6 +755,18 @@ final class Ui {
     }
 
     LinearLayout actionButton(int iconRes, String text, int variant, boolean small) {
+        return actionButton(iconRes, text, variant, small, -1);
+    }
+
+    /**
+     * 带色相的动作按钮：variant 0 时用它自己的粉彩色（而不是统一主色）。
+     *
+     * <p>为什么需要：账号页那三个按钮（刷新/全部模型/全部展开）并排时如果
+     * 全是同一个主色，看起来像一块色带；各自一个色相既好看也能靠颜色区分。
+     *
+     * @param hue {@link Pastel} 色相；-1 = 用原来的主色
+     */
+    LinearLayout actionButton(int iconRes, String text, int variant, boolean small, int hue) {
         LinearLayout b = new LinearLayout(ctx);
         b.setOrientation(LinearLayout.HORIZONTAL);
         b.setGravity(Gravity.CENTER_VERTICAL);
@@ -632,9 +776,28 @@ final class Ui {
         GradientDrawable bg;
         int fg;
         if (variant == 0) {
-            // 主操作：浅蓝底 + 主色文字。以前用 SECONDARY_CONTAINER，
+            // 主操作：浅底 + 主色文字。以前用 SECONDARY_CONTAINER，
             // 浅色主题下是浅灰蓝，看着像禁用态（用户反馈「刷新模型一直灰色」）。
-            bg = round(c[M3.PRIMARY_CONTAINER], 999);
+            if (hue >= 0) {
+                // 有指定色相：该色相的淡底 + 饱和文字
+                bg = round(Pastel.fill(ctx, hue, 0x4A), 999);
+                b.setBackground(bg);
+                if (iconRes != 0) {
+                    android.widget.ImageView ic = icon(iconRes, M3.ON_SURFACE, small ? 14 : 15);
+                    ic.setColorFilter(Pastel.fgFilter(ctx, hue));
+                    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
+                    ilp.rightMargin = dp(5);
+                    b.addView(ic, ilp);
+                }
+                TextView tt = textColor(text, small ? 12f : 12.5f,
+                        Pastel.fg(ctx, hue), true);
+                tt.setSingleLine(true);
+                b.addView(tt);
+                return b;
+            }
+            bg = softFill(c[M3.PRIMARY_CONTAINER], 999);
             fg = M3.ON_PRIMARY_CONTAINER;
         } else if (variant == 2) {
             bg = round(c[M3.PRIMARY], 999);
@@ -664,6 +827,20 @@ final class Ui {
             b.setEnabled(enabled);
             b.setAlpha(enabled ? 1f : 0.5f);
         }
+    }
+
+    /**
+     * 彩色胶囊：底和字都直接给 ARGB（不走令牌）。
+     *
+     * <p>用于需要色相区分的状态标签（签到、已签到这类），和 Pastel 体系配套。
+     */
+    TextView pillColor(String s, int bgArgb, int fgArgb) {
+        TextView t = textColor(s, 13, fgArgb, true);
+        t.setBackground(round(bgArgb, 999));
+        int px = dp(16), py = dp(8);
+        t.setPadding(px, py, px, py);
+        t.setGravity(Gravity.CENTER);
+        return t;
     }
 
     TextView pill(String s, int bgRole, int fgRole) {
@@ -793,27 +970,72 @@ final class Ui {
         wrapBox.setOrientation(LinearLayout.VERTICAL);
         wrapBox.setLayoutParams(matchWrap(8));
 
+        // 只剩 0% 时不留一条空槽，直接给一个红圆点：比「一条灰槽」
+        // 更能表达「这条额度已经用完了」。
+        if (remainingPct <= 0 && fillPct <= 0) {
+            View dot = new View(ctx);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setShape(GradientDrawable.OVAL);
+            gd.setColor(c[M3.ERROR]);
+            dot.setBackground(gd);
+            int sz = dp(7);
+            wrapBox.addView(dot, new LinearLayout.LayoutParams(sz, sz));
+            return wrapBox;
+        }
         ProgressBar pb = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
         pb.setMax(1000);
         pb.setProgress((int) Math.round(Math.max(0, Math.min(1, fillPct / 100.0)) * 1000));
-        int tint = quotaColor(remainingPct);
-        pb.setProgressTintList(ColorStateList.valueOf(tint));
-        pb.setProgressBackgroundTintList(ColorStateList.valueOf(c[M3.SURFACE_CONTAINER_HIGHEST]));
+        pb.setProgressTintList(ColorStateList.valueOf(quotaColor(remainingPct)));
+        // 轨道底交给外层容器画（见下），这里保持透明，否则会盖住边框
+        pb.setProgressBackgroundTintList(ColorStateList.valueOf(0x00000000));
         pb.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(7)));
-        wrapBox.addView(pb);
+
+        // 轨道：浅底 + 1dp 发丝边。
+        // 只用 SURFACE_CONTAINER_HIGHEST 的话，在白卡上几乎和卡片同色，
+        // 看不出「这条进度条到哪儿是满」——加一圈 15% 的描边就有明确的槽位。
+        LinearLayout track = new LinearLayout(ctx);
+        GradientDrawable tg = new GradientDrawable();
+        tg.setCornerRadius(dp(5));
+        tg.setColor(c[M3.SURFACE_CONTAINER_HIGH]);
+        tg.setStroke(Math.max(1, dp(1)),
+                (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000);
+        track.setBackground(tg);
+        track.setPadding(dp(1), dp(1), dp(1), dp(1));
+        track.addView(pb);
+        wrapBox.addView(track);
         return wrapBox;
     }
 
+    /**
+     * 额度条颜色：按**剩余百分比**分四档。
+     *
+     * <pre>
+     *   ≥75%  深绿（充足）
+     *  50~75% 黄绿（还行）
+     *  25~50% 琥珀（注意）
+     *   1~25% 橙红（快没了）
+     *      0  红（已耗尽，条会缩成一个红点）
+     * </pre>
+     *
+     * 为什么中间两档要用 blend 而不是固定色：主题色是动态的，写死的黄/橙
+     * 在某些主题下会和绿撞色；从 TERTIARY→QUOTA_WARN→ERROR 之间插值，
+     * 任何主题下都能得到连续的「绿→黄→红」过渡。
+     */
     int quotaColor(double remaining) {
-        // 余量语义：充足绿 / <20% 预警黄 / 耗尽红
         if (remaining <= 0) {
-            return c[M3.ERROR];
+            return c[M3.ERROR];              // 耗尽：红
         }
-        if (remaining < 20) {
-            return c[M3.QUOTA_WARN];
+        int green = c[M3.TERTIARY];
+        int warn = c[M3.QUOTA_WARN];
+        if (remaining < 30) {
+            // 1~30%：深黄（比黄更偏橙，和下一档拉开区别）
+            return blend(warn, c[M3.ERROR], 0.42f);
         }
-        return c[M3.TERTIARY];
+        if (remaining < 60) {
+            return warn;                     // 30~60%：黄
+        }
+        return green;                        // 60~100%：绿
     }
 
     // ------------------------------------------------------------------

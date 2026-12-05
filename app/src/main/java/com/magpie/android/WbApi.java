@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -523,6 +524,102 @@ final class WbApi {
             return r.getJSONObject("data").optJSONArray("Packages");
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // token 续期（绕开 magpie「不续期就判 lapsed」的检查）
+    // ------------------------------------------------------------------
+
+    /**
+     * 用 refresh token 换一对新 token。
+     *
+     * <p>端点与头都是 WorkBuddy 插件自己在用的那套（实测可用）：
+     * {@code POST /v2/plugin/auth/token/refresh} + {@code X-Refresh-Token}。
+     * 不能用 {@link #request}，那条路径带的是 Bearer access token，用途不同。
+     *
+     * @return 响应里的 {@code data}（含 accessToken/refreshToken/expiresIn），失败返回 null
+     */
+    static JSONObject refreshTokens(Context ctx, String key) {
+        JSONObject a = authFor(ctx, key);
+        if (a == null) {
+            return null;
+        }
+        String refresh = a.optString("refresh", "");
+        if (refresh.isEmpty()) {
+            return null;
+        }
+        HttpURLConnection c = null;
+        try {
+            URL u = new URL(BASE + "/v2/plugin/auth/token/refresh");
+            c = (HttpURLConnection) u.openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(20000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "WorkBuddy/5.9.3");
+            c.setRequestProperty("X-Refresh-Token", refresh);
+            c.setRequestProperty("X-Auth-Refresh-Source", "plugin");
+            c.setRequestProperty("X-Domain",
+                    a.optString("domain", "www.workbuddy.cn"));
+            OutputStream o = c.getOutputStream();
+            try {
+                o.write(new byte[0]);
+            } finally {
+                o.close();
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String txt = in == null ? "" : readAll(in);
+            if (code >= 400 || txt.isEmpty()) {
+                AppTrace.add("wb", "refresh HTTP " + code);
+                return null;
+            }
+            JSONObject o2 = new JSONObject(txt);
+            return o2.optJSONObject("data");
+        } catch (Throwable t) {
+            AppTrace.add("wb", "refresh 失败 " + t.getClass().getSimpleName());
+            return null;
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    /**
+     * 原子写回 plugin-auth.json。
+     *
+     * <p>先写同目录临时文件再 rename：magpie 内核可能同时在读这个文件，
+     * 直接覆盖会让它读到半截 JSON（解析失败 → 把账号当没登录）。
+     */
+    static boolean saveAuth(Context ctx, JSONObject all) {
+        File dir = GatewayService.dataDir(ctx);
+        File f = new File(dir, "plugin-auth.json");
+        File tmp = new File(dir, "plugin-auth.json.tmp-" + System.nanoTime());
+        FileOutputStream o = null;
+        try {
+            o = new FileOutputStream(tmp);
+            o.write(all.toString().getBytes("UTF-8"));
+            o.close();
+            o = null;
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            AppTrace.add("wb", "写凭据失败 " + t.getClass().getSimpleName());
+            if (o != null) {
+                try {
+                    o.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            tmp.delete();
+            return false;
         }
     }
 }

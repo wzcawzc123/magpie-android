@@ -19,6 +19,10 @@
 #   历史：1.8.4=184 … 1.8.36=18036 用的是旧的 1xx 规则；1.8.36 起实际用 18xxx 规则。
 #   不显式传 VERSION_CODE 时，本脚本按 VERSION_NAME 自动推导；patch>999 直接报错。
 #   不要修改已发布历史 tag 的 versionCode。
+#
+# 内置 bun 变体（BUNDLE_BUN=1）：把 bun 以 STORED 塞进 lib/arm64-v8a/libmagpiebun.so，产物名加 -bun，
+#   targetSdk 仍为 28、内核仍走 assets/files 老路（不动 W^X 相关）。**用户硬规则：没说发布内置版，
+#   就不需要发布、也不用编译内置版**——内置版是按需构建，平时只出普通包（默认 BUNDLE_BUN=0）。
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -123,6 +127,24 @@ else
     OUT_SUFFIX=""
 fi
 
+# BUNDLE_BUN=1：打「内置 bun」版——把 bun 以 STORED 塞进 lib/arm64-v8a/libmagpiebun.so，
+# 首次装完即可装插件（不用运行时从 GitHub 下 108M bun，国内常 403）。产物名加 -bun。
+# 依赖：bun 官方 android-aarch64 构建（ET_DYN），默认 /tmp/bun-1.4.5，可用 BUN_BIN 指定；
+#       也可从设备 /data/data/com.magpie.android/files/magpie/data/cache/bun/1.4.5/magpie-bun 导出。
+# 用户硬规则：没说发布内置版，就不需要发布也不用编译内置版——按需构建，平时只出普通包。
+BUN_BIN="${BUN_BIN:-/tmp/bun-1.4.5}"
+if [ "${BUNDLE_BUN:-0}" = "1" ]; then
+    if [ "${SKIP_KERNEL:-0}" = "1" ]; then
+        die "BUNDLE_BUN=1 与 SKIP_KERNEL=1 互斥（内置版必须是含内核整包）"
+    fi
+    if [ ! -f "$BUN_BIN" ]; then
+        die "BUNDLE_BUN=1 但找不到 bun：$BUN_BIN（用 BUN_BIN 指定，或从设备 cache/bun/1.4.5/magpie-bun 导出）"
+    fi
+    export BUN_BIN
+    OUT_SUFFIX="-bun"
+    echo "→ BUNDLE_BUN=1：内置 bun（$BUN_BIN），产物名加 -bun 后缀"
+fi
+
 # --- 资源 -----------------------------------------------------------
 
 BUILD="$ROOT/build-local"
@@ -131,8 +153,15 @@ mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$OUT_DIR"
 
 # AGP 8 不允许 AndroidManifest 里写 package（用 namespace），但 aapt2 要；
 # 构建时复制一份补上，源文件保持干净。
-sed "s|<manifest |<manifest package=\"$APP_ID\" |" \
-    app/src/main/AndroidManifest.xml > "$BUILD/AndroidManifest.xml"
+if [ "${BUNDLE_BUN:-0}" = "1" ]; then
+    # 内置 bun 需要 extractNativeLibs=true，安装时系统才会把 .so 解到 nativeLibraryDir
+    sed "s|<manifest |<manifest package=\"$APP_ID\" |" app/src/main/AndroidManifest.xml \
+        | sed 's|<application|<application android:extractNativeLibs="true"|' \
+        > "$BUILD/AndroidManifest.xml"
+else
+    sed "s|<manifest |<manifest package=\"$APP_ID\" |" \
+        app/src/main/AndroidManifest.xml > "$BUILD/AndroidManifest.xml"
+fi
 
 echo "→ aapt2 compile"
 "$AAPT2" compile --dir app/src/main/res -o "$BUILD/res.zip"
@@ -181,7 +210,7 @@ echo "→ d8"
 
 echo "→ 打包"
 python3 - "$BUILD" "$ROOT" <<'PY'
-import os, sys, zipfile
+import os, sys, zipfile, shutil
 
 build, root = sys.argv[1], sys.argv[2]
 base = os.path.join(build, 'base.apk')
@@ -201,6 +230,11 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
     # 随 APK 保留上游 magpie 的 MIT 版权与许可声明。
     with open(os.path.join(root, 'app/src/main/assets/MAGPIE_LICENSE.txt'), 'rb') as f:
         zout.writestr(zipfile.ZipInfo('assets/MAGPIE_LICENSE.txt', (2026, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_DEFLATED)
+    # 图标许可（Lucide / ISC）—— 再分发时保留版权声明是许可要求
+    icons_lic = os.path.join(root, 'app/src/main/assets/ICONS_LICENSE.txt')
+    if os.path.exists(icons_lic):
+        with open(icons_lic, 'rb') as f:
+            zout.writestr(zipfile.ZipInfo('assets/ICONS_LICENSE.txt', (2026, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_DEFLATED)
     # 二进制：不压缩，首启是拷贝而不是解压（aaptOptions noCompress "bin" 同义）
     # SKIP_KERNEL=1（壳子包）时不写内核——手机上已装的内核不会被覆盖
     skip_kernel = os.environ.get('SKIP_KERNEL', '0') == '1'
@@ -211,6 +245,19 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
             zout.writestr(zipfile.ZipInfo('assets/bin/magpie.bin', (2026, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_STORED)
     else:
         print('    （壳子包：不含内核）')
+    # 内置 bun 变体：bun 以 STORED 放进 lib/arm64-v8a/libmagpiebun.so
+    # （配合提取 extractNativeLibs=true 安装时解到 nativeLibraryDir，运行期 MAGPIE_BUN 指过去）
+    if os.environ.get('BUNDLE_BUN', '0') == '1':
+        bun = os.environ.get('BUN_BIN', '')
+        if not bun or not os.path.exists(bun):
+            raise SystemExit('BUNDLE_BUN=1 但 BUN_BIN 不存在: ' + repr(bun))
+        zi = zipfile.ZipInfo('lib/arm64-v8a/libmagpiebun.so', date_time=(2026, 1, 1, 0, 0, 0))
+        zi.compress_type = zipfile.ZIP_STORED
+        zi.external_attr = 0o644 << 16
+        zi.file_size = os.path.getsize(bun)
+        with open(bun, 'rb') as f, zout.open(zi, 'w') as dst:
+            shutil.copyfileobj(f, dst, 1 << 20)
+        print('    lib/arm64-v8a/libmagpiebun.so', os.path.getsize(bun), 'bytes (bundled)')
 print('   ', out, os.path.getsize(out), 'bytes')
 PY
 
