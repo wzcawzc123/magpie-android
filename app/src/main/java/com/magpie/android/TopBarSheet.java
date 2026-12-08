@@ -137,6 +137,18 @@ final class TopBarSheet {
             @Override
             public void onClick(View v) {
                 boolean willTurnOn = !Prefs.topbarOn(act, bit);
+                if (willTurnOn) {
+                    int cur = Prefs.topbarMask(act);
+                    boolean gatewayBit = bit == Prefs.TOP_ADDR || bit == Prefs.TOP_COMPACT;
+                    boolean newSlot = gatewayBit
+                            ? (cur & (Prefs.TOP_ADDR | Prefs.TOP_COMPACT)) == 0
+                            : (cur & bit) == 0;
+                    if (newSlot && Prefs.topbarVisibleCount(cur) >= 3) {
+                        android.widget.Toast.makeText(act, "顶栏最多显示 3 个，请先关掉一个",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                }
                 int mask = Prefs.topbarMask(act) ^ bit;   // 翻转自己
                 if (exclusiveBit != 0) {
                     if (willTurnOn) {

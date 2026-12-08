@@ -35,14 +35,33 @@ QQ 群：**magpie手机移植版**（1053848850）
 
 > 本项目不是 yetone/magpie 官方发布，也不代表上游作者提供技术支持。只建议从本仓库的 Releases 下载 APK，并核对 Release 页面给出的 SHA-256。
 >
+
+### 三种安装包怎么选
+
+每个版本会发多个包，按你的情况选一个就行：
+
+| 包名 | 大小 | 内核 | 插件运行时（bun） | 适合谁 |
+|---|---|---|---|---|
+| `magpie-android-X.Y.Z.apk`（**完整版**） | 约 99 MB | 内置 | **运行时自动下载**（约 108 MB） | 网络正常、能访问 GitHub 的绝大多数人 |
+| `magpie-android-X.Y.Z-bun.apk`（**内置版**） | 约 207 MB | 内置 | **已打包进 APK，装完即可用** | **装插件一直失败 / 卡在下载 / 提示 bun 错误的人** |
+| `magpie-android-X.Y.Z-shell.apk`（**轻量包**） | 约 0.9 MB | **不含**，复用手机里已有的内核 | 运行时下载 | 已经装过完整版、只想升级 App 的老用户 |
+
+几点说明：
+
+- **三个包签名相同、包名相同**，互相覆盖安装即可，不要先卸载（卸载会清掉本地配置、账号和数据）。
+- **轻量包**只适合「手机上已经有 magpie 内核」的情况。全新安装请用完整版或内置版，否则没有内核跑不起来。
+- **内置版和完整版的更新是分开的**：内置版只会更新到内置版，不会把你换回完整版（否则 bun 又没了）。在 App 里「检查 App 更新」会自动按你装的版本找对应的包。
+- 为什么会有内置版：magpie 的插件依赖一个 108 MB 的 JS 运行时 `bun`，完整版是运行时再去 GitHub 下载。国内访问 `api.github.com` 常被拒（403），就会卡住。内置版把它直接打进包里，代价是包大 108 MB。
+- 蓝奏云只提供完整版和轻量包（内置版 207 MB 超过单文件 100 MB 限制），内置版请从 GitHub Releases 下载。
+
 ## 上游官方仓库 [yetone/magpie](https://github.com/yetone/magpie)
 
 ## 它是什么
 
 Magpie 是一个本地 AI 网关：你可以在一个地址上管理供应商、账号、模型和路由，再让本机或局域网里的客户端按 OpenAI / Anthropic / Gemini 等 API 格式调用。
 
-这个仓库做的是 **Android 运行壳**：前台服务直接在手机应用私有目录运行 `magpie serve`。
-外壳界面是**原生绘制**的，不套 WebView——打开 App 就能直接看用量、账号、路由，不用等网页加载。
+这个仓库做的是 **Android 版 App**：前台服务直接在手机应用私有目录运行 `magpie serve`。
+App 界面是**原生绘制**的，不套 WebView——打开 App 就能直接看用量、账号、路由，不用等网页加载。
 默认 API 地址是：
 
 ```text
@@ -70,7 +89,7 @@ magpie
 - **完整网页界面仍然保留**：右上角 ⋮ →「打开控制后台」。插件安装、隐私脱敏、同步备份等深度功能用它。
 - **App 内更新内核**：从官方更新源下载 Android arm64 内核，提供断点续传、SHA-256 校验、运行前验证与回滚；内核更新不需要重装 APK。
 - **局域网接入**：顶栏「局域网」胶囊可查看并复制局域网 Base URL 与网关密钥；远端客户端仍必须携带已启用的网关密钥。
-- **Material 3 外壳**：TonalSpot / SPEC 2025 配色、八种种子色、Android 12+ 动态取色。
+- **Material 3 界面**：TonalSpot / SPEC 2025 配色、八种种子色、Android 12+ 动态取色。
 - **数字单位可切换**：K / M / B ↔ 万 / 亿。
 - **后台零唤醒**：切到后台后停止所有长轮询与定时器，返回时自动恢复。
 - **Android DNS 适配**：为静态 Go 内核提供本地 HTTP CONNECT 代理，避免 Android 环境中 `/etc/resolv.conf` 缺失造成的域名解析问题。
@@ -90,7 +109,7 @@ magpie
 2. 打开 App，等待顶部状态显示「运行中」；
 3. 在「账号」页添加供应商或登录账号（订阅类账号的登录仍在网页里做：⋮ → 打开控制后台）；
 4. 在需要调用模型的客户端中填入 `http://127.0.0.1:3425/v1`；
-5. 如需跨设备使用：先在壳的设置开启「允许局域网访问」，再到 magpie 网页的「网关 → 局域网共享」开启共享并确认网关密钥；顶栏「局域网」可复制给另一台设备使用的 Base URL 与密钥。
+5. 如需跨设备使用：先在 App 的设置开启「允许局域网访问」，再到 magpie 网页的「网关 → 局域网共享」开启共享并确认网关密钥；顶栏「局域网」可复制给另一台设备使用的 Base URL 与密钥。
 
 ## 更新说明
 
@@ -99,9 +118,9 @@ magpie
 | 更新对象 | 入口 | 是否需要重装 APK |
 | --- | --- | --- |
 | **magpie 内核** | App 右上角菜单 →「检查 magpie 更新」 | 不需要；仅替换应用私有目录中的内核二进制 |
-| **Android 外壳** | 更新页 →「检查 App 更新」或 [GitHub Releases](https://github.com/yqing004-boop/magpie-android/releases/latest) | 需要下载新版 APK 并覆盖安装 |
+| **Android App** | 更新页 →「检查 App 更新」或 [GitHub Releases](https://github.com/yqing004-boop/magpie-android/releases/latest) | 需要下载新版 APK 并覆盖安装 |
 
-内核更新会进行下载进度、断点续传、SHA-256、版本冒烟测试与备份回滚。外壳升级必须保持同一签名，才能在不卸载的情况下保留数据。
+内核更新会进行下载进度、断点续传、SHA-256、版本冒烟测试与备份回滚。App 升级必须保持同一签名，才能在不卸载的情况下保留数据。
 
 ## 工作原理
 
@@ -131,7 +150,7 @@ sh scripts/build-apk-local.sh
 ## 来源、许可证与反馈
 
 - magpie 核心与内嵌 Web UI 来自 [yetone/magpie](https://github.com/yetone/magpie)，版权归上游作者所有，使用 MIT License；APK 内保留上游 MIT 许可证全文。
-- 本项目是独立、非官方的 Android 外壳；第三方工具和二进制遵循各自许可证，详见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+- 本项目是独立、非官方的 Android 版；第三方工具和二进制遵循各自许可证，详见 [第三方声明](THIRD_PARTY_NOTICES.md)。
 - 问题反馈请发 [GitHub Issues](https://github.com/yqing004-boop/magpie-android/issues)。
 - **侵权联系删除**：如认为本仓库内容或 APK 涉及版权、商标或其他权益问题，请通过 GitHub Issue 联系维护者并说明权利归属及涉及内容；收到后会核实并及时处理。
 

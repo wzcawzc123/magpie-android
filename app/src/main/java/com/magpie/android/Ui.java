@@ -1181,6 +1181,144 @@ final class Ui {
         private final android.graphics.Path area = new android.graphics.Path();
         private int accent, grid, text, surface;
         private float density;
+        private int selectedIndex = -1;
+        private OnPointTap onPointTap;
+        private float downX, downY, touchY;
+        private boolean moved;
+        private int tooltipIndex = -1;
+        private TooltipSource tooltipSource;
+        private java.util.function.IntFunction<String> headerForIndex;
+        private final android.os.Handler touchHandler =
+                new android.os.Handler(android.os.Looper.getMainLooper());
+        private Runnable showTooltipRunnable;
+        private android.widget.PopupWindow tooltipPopup;
+        private android.view.View tooltipView;
+
+        /** 浮层一行：彩色点 + 名称 + 值 + 小字副标题。 */
+        public static final class Row {
+            public final int color;
+            public final String name;
+            public final String value;
+            public final String sub;
+
+            public Row(int color, String name, String value, String sub) {
+                this.color = color;
+                this.name = name;
+                this.value = value;
+                this.sub = sub;
+            }
+        }
+
+        public interface TooltipSource {
+            java.util.List<Row> rowsFor(int index);
+        }
+
+        void setTooltipSource(TooltipSource l) {
+            this.tooltipSource = l;
+            invalidate();
+        }
+
+        void setHeaderText(java.util.function.IntFunction<String> headerForIndex) {
+            this.headerForIndex = headerForIndex;
+            invalidate();
+        }
+
+        public interface OnPointTap {
+            void onTap(int index);
+        }
+
+        void setOnPointTap(OnPointTap l) {
+            this.onPointTap = l;
+        }
+
+        void setSelectedIndex(int index) {
+            this.selectedIndex = index;
+            invalidate();
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    downX = e.getX();
+                    downY = e.getY();
+                    touchY = e.getY();
+                    moved = false;
+                    // 按住 120ms 才显示浮层；短促轻点不弹
+                    showTooltipRunnable = () -> {
+                        if (!moved && values.length > 0) {
+                            tooltipIndex = nearestIndex(downX);
+                            selectedIndex = tooltipIndex;
+                            invalidate();
+                            showTooltipPopup();
+                        }
+                    };
+                    touchHandler.postDelayed(showTooltipRunnable, 120);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float slop = android.view.ViewConfiguration.get(getContext())
+                            .getScaledTouchSlop();
+                    if (Math.abs(e.getX() - downX) > slop
+                            || Math.abs(e.getY() - downY) > slop) {
+                        moved = true;
+                        cancelTooltip();
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(false);
+                        }
+                    } else if (tooltipPopup != null && tooltipPopup.isShowing()) {
+                        // 按住后左右滑：切换 bucket 并更新浮窗
+                        int ni = nearestIndex(e.getX());
+                        if (ni >= 0 && ni != tooltipIndex) {
+                            tooltipIndex = ni;
+                            selectedIndex = ni;
+                            touchY = e.getY();
+                            invalidate();
+                            showTooltipPopup();
+                        }
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    moved = true;
+                    cancelTooltip();
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    cancelTooltip();
+                    return true;
+                default:
+                    return super.onTouchEvent(e);
+            }
+        }
+
+        private void cancelTooltip() {
+            closeTooltipPopup();
+            if (showTooltipRunnable != null) {
+                touchHandler.removeCallbacks(showTooltipRunnable);
+                showTooltipRunnable = null;
+            }
+            if (tooltipIndex != -1 || selectedIndex != -1) {
+                tooltipIndex = -1;
+                selectedIndex = -1;
+                invalidate();
+            }
+        }
+
+        private int nearestIndex(float x) {
+            int n = values.length;
+            if (n <= 0) {
+                return -1;
+            }
+            float padL = 26 * density, padR = 8 * density;
+            float cw = getWidth() - padL - padR;
+            if (cw <= 0) {
+                return -1;
+            }
+            if (n == 1) {
+                return 0;
+            }
+            float step = cw / (n - 1);
+            int idx = Math.round((x - padL) / step);
+            return Math.max(0, Math.min(n - 1, idx));
+        }
 
         AreaChart(Context ctx) {
             super(ctx);
@@ -1291,6 +1429,20 @@ final class Ui {
             // ---- 曲线 ----
             canvas.drawPath(line, linePaint);
 
+            // ---- 选中态：竖线 + 高亮点 ----
+            if (selectedIndex >= 0 && selectedIndex < n) {
+                Paint sel = new Paint(Paint.ANTI_ALIAS_FLAG);
+                sel.setStyle(Paint.Style.STROKE);
+                sel.setStrokeWidth(1.5f * density);
+                sel.setColor((accent & 0x00FFFFFF) | 0x66000000);
+                canvas.drawLine(xs[selectedIndex], padT, xs[selectedIndex], padT + ch, sel);
+                dotPaint.setColor(accent);
+                canvas.drawCircle(xs[selectedIndex], ys[selectedIndex], 4.5f * density, dotPaint);
+                dotPaint.setColor(surface);
+                canvas.drawCircle(xs[selectedIndex], ys[selectedIndex], 1.8f * density, dotPaint);
+                dotPaint.setColor(accent);
+            }
+
             // ---- 末端高亮点 ----
             if (n > 0) {
                 canvas.drawCircle(xs[n - 1], ys[n - 1], 3.5f * density, dotPaint);
@@ -1311,6 +1463,342 @@ final class Ui {
                     canvas.drawText(labels[i], cx, h - 4 * density, textPaint);
                 }
                 textPaint.setTextAlign(Paint.Align.RIGHT);
+            }
+        }
+
+        /** 用 PopupWindow 悬浮显示卡片（可浮到图表外），彻底避开手指。 */
+        private void showTooltipPopup() {
+            if (tooltipIndex < 0 || tooltipSource == null) {
+                return;
+            }
+            java.util.List<Row> rows;
+            try {
+                rows = tooltipSource.rowsFor(tooltipIndex);
+            } catch (Throwable t) {
+                rows = null;
+            }
+            String header = null;
+            try {
+                if (headerForIndex != null) {
+                    header = headerForIndex.apply(tooltipIndex);
+                }
+            } catch (Throwable ignored) {
+            }
+            if (header != null && header.matches("\\d{1,2}")) {
+                header = header + ":00";
+            }
+            if ((rows == null || rows.isEmpty()) && (header == null || header.isEmpty())) {
+                return;
+            }
+            if (rows == null) {
+                rows = new java.util.ArrayList<>();
+            }
+            tooltipView = buildTooltipView(header, rows);
+            int wSpec = android.view.View.MeasureSpec.makeMeasureSpec(
+                    getWidth() - (int) (8 * density), android.view.View.MeasureSpec.AT_MOST);
+            int hSpec = android.view.View.MeasureSpec.makeMeasureSpec(0,
+                    android.view.View.MeasureSpec.UNSPECIFIED);
+            tooltipView.measure(wSpec, hSpec);
+            int cw = tooltipView.getMeasuredWidth();
+            int chh = tooltipView.getMeasuredHeight();
+
+            int[] loc = new int[2];
+            getLocationOnScreen(loc);
+            int n = values.length;
+            float padL = 26 * density, padR = 8 * density;
+            float cwChart = getWidth() - padL - padR;
+            float px = padL + (n > 1 ? cwChart * tooltipIndex / (n - 1f) : cwChart / 2f);
+            int screenTouchY = loc[1] + (int) touchY;
+            int screenX = loc[0] + (int) px - cw / 2;
+            int minX = loc[0] + (int) (4 * density);
+            int maxX = loc[0] + getWidth() - cw - (int) (4 * density);
+            screenX = Math.max(minX, Math.min(maxX, screenX));
+            // y 的边界用「屏幕可见区」，不是图表区域——允许浮窗画到图表外（盖住上方卡片）
+            android.graphics.Rect vis = new android.graphics.Rect();
+            getWindowVisibleDisplayFrame(vis);
+            int topLimit = vis.top + (int) (4 * density);
+            int bottomLimit = vis.bottom - (int) (4 * density);
+            int y = screenTouchY - chh - (int) (24 * density);
+            if (y < topLimit) {
+                y = screenTouchY + (int) (24 * density);   // 上方不够 → 放下方
+            }
+            if (y + chh > bottomLimit) {
+                y = bottomLimit - chh;
+            }
+            if (y < topLimit) {
+                y = topLimit;
+            }
+            if (tooltipPopup == null) {
+                tooltipPopup = new android.widget.PopupWindow(tooltipView, cw, chh);
+                tooltipPopup.setBackgroundDrawable(null);
+                tooltipPopup.setOutsideTouchable(false);
+                tooltipPopup.setFocusable(false);
+                tooltipPopup.setTouchable(false);
+                tooltipPopup.setAnimationStyle(0);
+                try {
+                    tooltipPopup.setElevation(8 * density);
+                } catch (Throwable ignored) {
+                }
+            } else {
+                tooltipPopup.setContentView(tooltipView);
+                tooltipPopup.setWidth(cw);
+                tooltipPopup.setHeight(chh);
+            }
+            try {
+                if (tooltipPopup.isShowing()) {
+                    tooltipPopup.update(screenX, y, cw, chh);
+                } else {
+                    tooltipPopup.showAtLocation(this,
+                            android.view.Gravity.NO_GRAVITY, screenX, y);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private void closeTooltipPopup() {
+            try {
+                if (tooltipPopup != null && tooltipPopup.isShowing()) {
+                    tooltipPopup.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
+            tooltipPopup = null;
+            tooltipView = null;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            closeTooltipPopup();
+            super.onDetachedFromWindow();
+        }
+
+        /** 构造浮窗卡片视图（时间 / 各模型 / 合计），全用当前 paint 颜色。 */
+        private android.view.View buildTooltipView(String header, java.util.List<Row> rows) {
+            android.widget.LinearLayout box = new android.widget.LinearLayout(getContext());
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            int pad = (int) (10 * density);
+            box.setPadding(pad, pad, pad, pad);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(surface);
+            bg.setCornerRadius(10 * density);
+            bg.setStroke(Math.max(1, (int) density), grid);
+            box.setBackground(bg);
+
+            if (header != null && !header.isEmpty()) {
+                android.widget.TextView ht = new android.widget.TextView(getContext());
+                ht.setText(header);
+                ht.setTextColor(text);
+                ht.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                ht.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                ht.setPadding(0, 0, 0, (int) (4 * density));
+                box.addView(ht);
+            }
+            if (rows.isEmpty()) {
+                android.widget.TextView et = new android.widget.TextView(getContext());
+                et.setText("暂无明细");
+                et.setTextColor(text);
+                et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f);
+                box.addView(et);
+                return box;
+            }
+            android.widget.LinearLayout lastRow = null;
+            for (Row r : rows) {
+                android.widget.LinearLayout row = new android.widget.LinearLayout(getContext());
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(0, (int) (3 * density), 0, (int) (3 * density));
+
+                android.view.View dot = new android.view.View(getContext());
+                GradientDrawable dd = new GradientDrawable();
+                dd.setShape(GradientDrawable.OVAL);
+                dd.setColor(r.color == 0 ? accent : r.color);
+                dot.setBackground(dd);
+                android.widget.LinearLayout.LayoutParams dlp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                (int) (8 * density), (int) (8 * density));
+                dlp.rightMargin = (int) (7 * density);
+                row.addView(dot, dlp);
+
+                android.widget.LinearLayout texts =
+                        new android.widget.LinearLayout(getContext());
+                texts.setOrientation(android.widget.LinearLayout.VERTICAL);
+                android.widget.LinearLayout.LayoutParams tlp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                row.addView(texts, tlp);
+                android.widget.TextView nm = new android.widget.TextView(getContext());
+                nm.setText(r.name == null ? "" : r.name);
+                nm.setTextColor(text);
+                nm.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                texts.addView(nm);
+                if (r.sub != null && !r.sub.isEmpty()) {
+                    android.widget.TextView sb = new android.widget.TextView(getContext());
+                    sb.setText(r.sub);
+                    sb.setTextColor(text);
+                    sb.setAlpha(0.7f);
+                    sb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9f);
+                    texts.addView(sb);
+                }
+                android.widget.TextView val = new android.widget.TextView(getContext());
+                val.setText(r.value == null ? "" : r.value);
+                val.setTextColor(accent);
+                val.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                val.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                android.widget.LinearLayout.LayoutParams vlp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                vlp.leftMargin = (int) (10 * density);
+                row.addView(val, vlp);
+                box.addView(row);
+                lastRow = row;
+            }
+            android.view.View divider = new android.view.View(getContext());
+            GradientDrawable dg = new GradientDrawable();
+            dg.setColor(grid);
+            divider.setBackground(dg);
+            android.widget.LinearLayout.LayoutParams dglp =
+                    new android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, (int) density));
+            dglp.topMargin = (int) (4 * density);
+            dglp.bottomMargin = (int) (2 * density);
+            box.addView(divider, dglp);
+            return box;
+        }
+
+        /** 在被按点上方画一张小卡片（圆角 10dp + 底色 + 1dp 描边），左右 clamp 不出界。 */
+        private void drawTooltip(Canvas canvas, float px, float py,
+                                 float padL, float padR, float padT, float ch, float w,
+                                 float touchY, float totalH) {
+            java.util.List<Row> rows;
+            try {
+                rows = tooltipSource.rowsFor(tooltipIndex);
+            } catch (Throwable t) {
+                rows = null;
+            }
+            String header = null;
+            try {
+                if (headerForIndex != null) {
+                    header = headerForIndex.apply(tooltipIndex);
+                }
+            } catch (Throwable ignored) {
+            }
+            // 按小时：header 只有 "14" 时补成 "14:00"
+            if (header != null && header.matches("\\d{1,2}")) {
+                header = header + ":00";
+            }
+            if ((rows == null || rows.isEmpty()) && (header == null || header.isEmpty())) {
+                return;
+            }
+            if (rows == null) {
+                rows = new java.util.ArrayList<>();
+            }
+            Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            tp.setColor(text);
+            tp.setTextSize(10.5f * density);
+            tp.setTextAlign(Paint.Align.LEFT);
+            Paint vp = new Paint(tp);
+            vp.setColor(accent);
+            vp.setFakeBoldText(true);
+            vp.setTextAlign(Paint.Align.RIGHT);
+            Paint sp = new Paint(tp);
+            sp.setTextSize(8.5f * density);
+            sp.setColor(text);
+            sp.setAlpha(0xCC);
+
+            int maxRows = Math.min(rows.size(), 7);
+            float padIn = 7 * density;
+            float rowH = 15 * density;
+            float subH = 11 * density;
+            float cardW = 0;
+            float[] nameW = new float[maxRows];
+            float[] subW = new float[maxRows];
+            float[] valW = new float[maxRows];
+            for (int i = 0; i < maxRows; i++) {
+                Row r = rows.get(i);
+                nameW[i] = tp.measureText(r.name == null ? "" : r.name);
+                subW[i] = r.sub == null ? 0 : sp.measureText(r.sub);
+                valW[i] = vp.measureText(r.value == null ? "" : r.value);
+                float rw = 8 * density + 6 * density
+                        + Math.max(nameW[i], subW[i]) + 12 * density + valW[i];
+                cardW = Math.max(cardW, rw);
+            }
+            if (header != null && !header.isEmpty()) {
+                Paint hp = new Paint(tp);
+                hp.setFakeBoldText(true);
+                hp.setTextSize(11f * density);
+                cardW = Math.max(cardW, hp.measureText(header) + 8 * density + 6 * density);
+            }
+            cardW += padIn * 2;
+            float maxW = w - padL - padR;
+            cardW = Math.min(cardW, maxW);
+            float cardH = padIn * 2;
+            if (header != null && !header.isEmpty()) {
+                cardH += 16 * density;
+            }
+            if (rows.isEmpty()) {
+                cardH += 15 * density;
+            }
+            for (int i = 0; i < maxRows; i++) {
+                boolean hasSub = rows.get(i).sub != null && !rows.get(i).sub.isEmpty();
+                cardH += rowH + (hasSub ? subH : 0);
+            }
+            float left = px - cardW / 2f;
+            left = Math.max(padL, Math.min(w - padR - cardW, left));
+            // 手指在上半部 → 卡片画下半部（距底8dp）；在下半部 → 画上半部（距顶8dp）
+            float top;
+            if (touchY < totalH / 2f) {
+                top = totalH - 8 * density - cardH;
+                if (top < touchY + 40 * density) {
+                    top = touchY + 40 * density;
+                }
+                top = Math.min(top, totalH - 8 * density - cardH);
+            } else {
+                top = 8 * density;
+                if (top + cardH > touchY - 40 * density) {
+                    top = touchY - 40 * density - cardH;
+                }
+                top = Math.max(top, 8 * density);
+            }
+            top = Math.max(top, 2 * density);
+            android.graphics.RectF rect = new android.graphics.RectF(
+                    left, top, left + cardW, top + cardH);
+            Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            cardPaint.setStyle(Paint.Style.FILL);
+            cardPaint.setColor(surface);
+            canvas.drawRoundRect(rect, 10 * density, 10 * density, cardPaint);
+            Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(1 * density);
+            strokePaint.setColor(grid);
+            canvas.drawRoundRect(rect, 10 * density, 10 * density, strokePaint);
+
+            float y = top + padIn + 11 * density;
+            if (header != null && !header.isEmpty()) {
+                Paint hp = new Paint(tp);
+                hp.setFakeBoldText(true);
+                hp.setTextSize(11f * density);
+                canvas.drawText(header, left + padIn, y, hp);
+                y += 16 * density;
+            }
+            if (rows.isEmpty()) {
+                canvas.drawText("暂无明细", left + padIn, y, sp);
+            }
+            for (int i = 0; i < maxRows; i++) {
+                Row r = rows.get(i);
+                float x = left + padIn;
+                Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+                dot.setColor(r.color == 0 ? accent : r.color);
+                canvas.drawCircle(x + 4 * density, y - 3.5f * density, 3.5f * density, dot);
+                float tx = x + 8 * density + 6 * density;
+                canvas.drawText(r.name == null ? "" : r.name, tx, y, tp);
+                float rightX = left + cardW - padIn;
+                canvas.drawText(r.value == null ? "" : r.value, rightX, y, vp);
+                boolean hasSub = r.sub != null && !r.sub.isEmpty();
+                if (hasSub) {
+                    canvas.drawText(r.sub, tx, y + subH, sp);
+                }
+                y += rowH + (hasSub ? subH : 0);
             }
         }
 

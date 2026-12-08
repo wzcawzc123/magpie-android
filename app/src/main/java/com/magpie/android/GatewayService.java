@@ -1081,10 +1081,156 @@ public class GatewayService extends Service {
     /** 幂等标记：已含这段就说明补过。 */
     private static final String AGY_MARK = "android_${cpu}";
 
+    // ---- 源控 AI（magpie-yuankongai）：browser-login.mjs 在 Android 上没有 Chromium 会直接失败。
+    //      改为等「壳内 WebView 网页登录」把 token 写到 HOME/magpie-browser-login-token.txt，读完即删。
+    //      ★关键：插件读 uid 是 auth.metadata.userId，必须走 verifyToken 拿 metadata，不能自己拼 auth。
+    private static final String YK_FILE =
+            "data/plugins/node_modules/magpie-yuankongai/src/browser-login.mjs";
+    // v2：helper 改为「先写请求文件再等 token」，mark 换新，保证老包（v1 已打）升级时能重写。
+    private static final String YK_MARK = "MAGPIE_ANDROID_PASTE_TOKEN2";
+    private static final String YK_HELPER_MARK = "MAGPIE_ANDROID_PASTE_TOKEN_HELPER2";
+    /** v1 的 helper 注释标记（升级时用来把旧的整段 helper 删掉）。 */
+    private static final String YK_V1_HELPER_MARK = "MAGPIE_ANDROID_PASTE_TOKEN_HELPER";
+    private static final String YK_ANCHOR =
+            "  const executable = executablePath || browserCandidates({ browserEnv, environment, platformName })[0]\n"
+                    + "  if (!executable) {\n"
+                    + "    const hint = browserEnv ? `装 Chrome / Edge，或设置 ${browserEnv}。` : \"装 Chrome / Edge 再试。\"\n"
+                    + "    return { type: \"failed\", error: `没有找到 Chromium 浏览器。${hint}` }\n"
+                    + "  }";
+    /** v1 的替换段原文：老包升级时用它反向还原成 {@link #YK_ANCHOR}，好让 v2 补丁重新命中。 */
+    private static final String YK_V1_REPLACEMENT =
+            "  const executable = executablePath || browserCandidates({ browserEnv, environment, platformName })[0]\n"
+                    + "  if (!executable) {\n"
+                    + "    /* MAGPIE_ANDROID_PASTE_TOKEN */\n"
+                    + "    const raw = await waitPastedToken(signal)\n"
+                    + "    let stored = {}\n"
+                    + "    try { stored = JSON.parse(raw) } catch { return { type: \"failed\", error: \"登录 token 格式不正确\" } }\n"
+                    + "    const tok = String(stored.token ?? \"\").trim()\n"
+                    + "    if (!tok) return { type: \"failed\", error: \"没有读到 token，请在 App 里重新点登录\" }\n"
+                    + "    const verification = await verifyToken(tok, { signal, storage: stored })\n"
+                    + "    if (!verification?.ok) return { type: \"failed\", error: String(verification?.message ?? \"token 校验失败\") }\n"
+                    + "    return { type: \"success\", access: tok, account: verification.account, metadata: verification.metadata ?? {} }\n"
+                    + "  }";
+    private static final String YK_REPLACEMENT =
+            "  const executable = executablePath || browserCandidates({ browserEnv, environment, platformName })[0]\n"
+                    + "  if (!executable) {\n"
+                    + "    /* MAGPIE_ANDROID_PASTE_TOKEN2 */\n"
+                    + "    const raw = await waitPastedToken(signal, loginUrl, providerName)\n"
+                    + "    let stored = {}\n"
+                    + "    try { stored = JSON.parse(raw) } catch { return { type: \"failed\", error: \"登录 token 格式不正确\" } }\n"
+                    + "    const tok = String(stored.token ?? \"\").trim()\n"
+                    + "    if (!tok) return { type: \"failed\", error: \"没有读到 token，请在 App 里重新点登录\" }\n"
+                    + "    const verification = await verifyToken(tok, { signal, storage: stored })\n"
+                    + "    if (!verification?.ok) return { type: \"failed\", error: String(verification?.message ?? \"token 校验失败\") }\n"
+                    + "    return { type: \"success\", access: tok, account: verification.account, metadata: verification.metadata ?? {} }\n"
+                    + "  }";
+    private static final String YK_HELPER = "\n\n/* MAGPIE_ANDROID_PASTE_TOKEN_HELPER2 */\n"
+            + "// 壳把网页登录拿到的 token 写在 HOME/magpie-browser-login-token.txt，读完即删。\n"
+            + "async function waitPastedToken(signal, loginUrl, providerName) {\n"
+            + "  const fs = await import(\"node:fs/promises\")\n"
+            + "  const os = await import(\"node:os\")\n"
+            + "  const path = await import(\"node:path\")\n"
+            + "  const home = os.homedir()\n"
+            + "  const reqFile = path.join(home, \"magpie-browser-login-request.json\")\n"
+            + "  const tokFile = path.join(home, \"magpie-browser-login-token.txt\")\n"
+            + "  // provider：按登录页 host 判断，壳据此决定抓 localStorage 还是 cookie\n"
+            + "  const u = String(loginUrl || \"\")\n"
+            + "  const provider = u.includes(\"e2sci\") ? \"e2sci\" : u.includes(\"chatexcel\") ? \"chatexcel\" : \"e2sci\"\n"
+            + "  await fs.writeFile(reqFile, JSON.stringify({ provider, url: u }), \"utf8\").catch(() => {})\n"
+            + "  const started = Date.now()\n"
+            + "  while (Date.now() - started < 10 * 60_000) {\n"
+            + "    if (signal && signal.aborted) throw new Error(\"登录已取消\")\n"
+            + "    try {\n"
+            + "      const raw = (await fs.readFile(tokFile, \"utf8\")).trim()\n"
+            + "      if (raw) { await fs.unlink(tokFile).catch(() => {}); return raw }\n"
+            + "    } catch {}\n"
+            + "    await new Promise((r) => setTimeout(r, 500))\n"
+            + "  }\n"
+            + "  throw new Error(\"等待 App 内网页登录超时（10 分钟）。请重新点一次登录。\")\n"
+            + "}\n";
+
+    // ---- MClaw（@magpie-community/opencode-mclaw-auth）：browser.mjs 无 Chromium 时 requireBrowser 抛错。
+    //      不改 requireBrowser 的「返回可执行路径」语义，只做两处：
+    //      (a) assertBrowserSigninPrerequisites 在无浏览器/无图形界面时不再抛，返回 null 让流程继续；
+    //      (b) startBrowserHarvest 在 openMclawBrowser 失败时，改走壳内 WebView 网页登录拿 Cookie。
+    //      凭据是 Cookie `authorization`（域 .yun.139.com），壳抓到后写 magpie-browser-login-token.json。
+    private static final String MC_FILE =
+            "data/plugins/node_modules/@magpie-community/opencode-mclaw-auth/browser.mjs";
+    private static final String MC_MARK = "MAGPIE_MCLAW_WEBLOGIN";
+    private static final String MC_HELPER_MARK = "MAGPIE_MCLAW_WEBLOGIN_HELPER";
+    private static final String MC_ANCHOR =
+            "export async function assertBrowserSigninPrerequisites({ platform = process.platform, env = process.env, candidates } = {}) {\n"
+                    + "  if (platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY) {\n"
+                    + "    throw new Error('当前 Linux 会话没有图形界面（未设置 DISPLAY / WAYLAND_DISPLAY），MClaw 的浏览器登录无法弹出窗口；请在有图形界面的本地会话里运行 magpie。')\n"
+                    + "  }\n"
+                    + "  return requireBrowser({ platform, env, candidates })\n"
+                    + "}";
+    private static final String MC_REPLACEMENT =
+            "export async function assertBrowserSigninPrerequisites({ platform = process.platform, env = process.env, candidates } = {}) {\n"
+                    + "  /* MAGPIE_MCLAW_WEBLOGIN */\n"
+                    + "  try {\n"
+                    + "    return await requireBrowser({ platform, env, candidates })\n"
+                    + "  } catch (e) {\n"
+                    + "    // Android 无 Chromium / 无图形界面：这里不失败，交给 startBrowserHarvest 走壳内 WebView 登录\n"
+                    + "    return null\n"
+                    + "  }\n"
+                    + "}";
+    private static final String MC_HELPER = "\n\n/* MAGPIE_MCLAW_WEBLOGIN_HELPER */\n"
+            + "async function waitWebLoginCookie() {\n"
+            + "  const fs = await import(\"node:fs/promises\")\n"
+            + "  const os = await import(\"node:os\")\n"
+            + "  const path = await import(\"node:path\")\n"
+            + "  const home = os.homedir()\n"
+            + "  const reqFile = path.join(home, \"magpie-browser-login-request.json\")\n"
+            + "  const tokFile = path.join(home, \"magpie-browser-login-token.json\")\n"
+            + "  await fs.writeFile(reqFile, JSON.stringify({ provider: \"mclaw\", url: \"https://yun.139.com/\" }), \"utf8\").catch(() => {})\n"
+            + "  const started = Date.now()\n"
+            + "  while (Date.now() - started < 10 * 60_000) {\n"
+            + "    try {\n"
+            + "      const raw = (await fs.readFile(tokFile, \"utf8\")).trim()\n"
+            + "      if (raw) {\n"
+            + "        await fs.unlink(tokFile).catch(() => {})\n"
+            + "        let o = {}\n"
+            + "        try { o = JSON.parse(raw) } catch { o = { token: raw } }\n"
+            + "        const v = String(o.token ?? \"\").trim()\n"
+            + "        const exp = Number(o.expires) > 0 ? Number(o.expires) : 0\n"
+            + "        if (v) return { name: \"authorization\", value: v, expiresMs: exp }\n"
+            + "      }\n"
+            + "    } catch {}\n"
+            + "    await new Promise((r) => setTimeout(r, 500))\n"
+            + "  }\n"
+            + "  throw new Error(\"等待 App 内网页登录超时（10 分钟）。请重新点一次登录。\")\n"
+            + "}\n";
+    private static final String MC_START_MARK = "MAGPIE_MCLAW_WEBLOGIN_START";
+    private static final String MC_START_HELPER_MARK = "MAGPIE_MCLAW_WEBLOGIN_START_HELPER";
+    private static final String MC_START_ANCHOR =
+            "      const { browser, page, profilePath: used, release } = await openMclawBrowser({\n"
+                    + "        headless: false, startUrl: 'https://yun.139.com/', profilePath,\n"
+                    + "      })";
+    private static final String MC_START_REPLACEMENT =
+            "      /* MAGPIE_MCLAW_WEBLOGIN_START (MAGPIE_MCLAW_WEBLOGIN_START_HELPER) */\n"
+                    + "      let __mclawOpened\n"
+                    + "      try {\n"
+                    + "        __mclawOpened = await openMclawBrowser({\n"
+                    + "          headless: false, startUrl: 'https://yun.139.com/', profilePath,\n"
+                    + "        })\n"
+                    + "      } catch (e) {\n"
+                    + "        const cookie = await waitWebLoginCookie()\n"
+                    + "        resolved = true\n"
+                    + "        return { cookie, profilePath, release: async () => {}, close: async () => {} }\n"
+                    + "      }\n"
+                    + "      const { browser, page, profilePath: used, release } = __mclawOpened";
+
     /** 已知需要 Android 适配的插件。加新插件就往这里加一条。 */
     private static final Patch[] PATCHES = {
             new Patch("magpie-marvis", MARVIS_FILE, MARVIS_MARK, MARVIS_HELPER_MARK,
                     MARVIS_ANCHOR, MARVIS_REPLACEMENT, MARVIS_HELPER),
+            new Patch("magpie-yuankongai", YK_FILE, YK_MARK, YK_HELPER_MARK,
+                    YK_ANCHOR, YK_REPLACEMENT, YK_HELPER),
+            new Patch("magpie-mclaw-weblogin", MC_FILE, MC_MARK, MC_HELPER_MARK,
+                    MC_ANCHOR, MC_REPLACEMENT, MC_HELPER),
+            new Patch("magpie-mclaw-weblogin-start", MC_FILE, MC_START_MARK, MC_START_HELPER_MARK,
+                    MC_START_ANCHOR, MC_START_REPLACEMENT, ""),
     };
 
     /** 补丁出问题时留给 UI 的一句话（一次性，读完即清）。 */
@@ -1098,11 +1244,47 @@ public class GatewayService extends Service {
 
     /** 每次启动网关前跑一遍：已经补过的跳过，插件更新后被覆盖的补回来。 */
     static void patchPlugins(Context ctx) {
+        // 老包升级：v1 的 YK 补丁只轮询 token、不写请求文件。先把 v1 段还原成原始 anchor，
+        // 好让下面换了新 mark 的 v2 Patch 能重新命中、写入「写请求文件」的新版本。
+        preYuankongV2(ctx);
         for (Patch p : PATCHES) {
             applyPatch(ctx, p);
         }
         // Antigravity 桥接插件的 install.mjs 装在版本化目录里，路径不固定，单独扫描补。
         patchAntigravityPlugin(ctx);
+    }
+
+    /**
+     * 老包升级：若 browser-login.mjs 是 v1 补丁（含旧 helper 注释、且没有 v2 helperMark），
+     * 把旧 helper 整段删掉、把 v1 替换段反向还原成 {@link #YK_ANCHOR}。之后正常 Patch（新 mark）
+     * 就会重新命中并写入带「写请求文件」的新版本。已是 v2 或没打过补丁则不动。
+     */
+    private static void preYuankongV2(Context ctx) {
+        try {
+            File f = new File(rootDir(ctx), YK_FILE);
+            if (!f.isFile()) {
+                return;
+            }
+            String src = readText(f);
+            if (src == null || src.contains(YK_HELPER_MARK)) {
+                return; // 已是 v2
+            }
+            if (!src.contains(YK_V1_HELPER_MARK)) {
+                return; // 没打过 v1，交给正常 Patch
+            }
+            String out = src;
+            int idx = out.indexOf("/* " + YK_V1_HELPER_MARK + " */");
+            if (idx > 0) {
+                out = out.substring(0, idx); // 旧 helper 追加在文件末尾，从此截掉
+            }
+            if (out.contains(YK_V1_REPLACEMENT)) {
+                out = out.replace(YK_V1_REPLACEMENT, YK_ANCHOR);
+            }
+            if (!out.equals(src) && writePatched(f, src, out)) {
+                appendLog("插件补丁升级：magpie-yuankongai v1 → 已还原，准备重打 v2（带请求文件）");
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void applyPatch(Context ctx, Patch p) {

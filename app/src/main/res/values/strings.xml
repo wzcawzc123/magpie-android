@@ -164,6 +164,8 @@
     <string name="lanzou_pwd_copied">密码 %1$s 已复制，正在打开蓝奏云</string>
     <string name="update_local_newer">当前版本比更新源更新（源上最新 %1$s），可手动安装源上的版本</string>
     <string name="update_change_source">更换更新源</string>
+    <string name="update_tip_on">内核更新提示：已开启（点击关闭）</string>
+    <string name="update_tip_off">内核更新提示：已关闭（点击开启）</string>
     <string name="update_test_source">测试当前更新源</string>
     <string name="update_test_result">更新源测试</string>
     <string name="update_testing">测试中…</string>

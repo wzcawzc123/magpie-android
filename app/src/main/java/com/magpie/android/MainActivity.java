@@ -72,7 +72,7 @@ import java.util.Set;
  * only polls a TCP port and loads an URL, so a newer magpie needs no change
  * to the wrapper.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements MenuSheet.Host {
 
     private static final String TAG = "MagpieActivity";
 
@@ -88,6 +88,8 @@ public class MainActivity extends Activity {
     private static final long AUTO_CHECK_EVERY = 24L * 60 * 60 * 1000;
 
     private WebView web;
+    /** 当前页面是否内部页（magpie 网页），用于 JS 桥只对内部页开放。 */
+    private volatile boolean lastInternal = false;
     private View overlay;
     private TextView statusTitle;
     private TextView statusBody;
@@ -284,6 +286,8 @@ public class MainActivity extends Activity {
         if (loaded && web != null) {
             ui.postDelayed(heartbeat, 15000);
         }
+        ui.removeCallbacks(loginRequestPoll);
+        ui.postDelayed(loginRequestPoll, 500);
         if (webReleased && web == null) {
             rebuildWeb(false);
             webReleased = false;
@@ -314,6 +318,23 @@ public class MainActivity extends Activity {
         }
     };
 
+    /** 每秒看插件是否请求壳开网页登录（HOME/magpie-browser-login-request.json）；前台才跑。 */
+    private final Runnable loginRequestPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (appInBackground) {
+                return;
+            }
+            String[] r = WebLoginActivity.takeLoginRequest(MainActivity.this);
+            if (r != null) {
+                startActivity(new Intent(MainActivity.this, WebLoginActivity.class)
+                        .putExtra(WebLoginActivity.EXTRA_PROVIDER, r[0])
+                        .putExtra(WebLoginActivity.EXTRA_URL, r[1]));
+            }
+            ui.postDelayed(this, 1000);
+        }
+    };
+
     /**
      * 通知点击在 singleTask Activity 已存在时走这里，而不是再创建一个窗口。
      * 只刷新壳状态；不重启网关、不重新 loadUrl，避免打断正在进行的页面操作。
@@ -335,6 +356,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         ui.removeCallbacks(heartbeat);
+        ui.removeCallbacks(loginRequestPoll);
         webReturnAt = System.currentTimeMillis();
     }
 
@@ -413,6 +435,28 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        // 网页里的「原生菜单」按钮 → 打开原生菜单（仅内部页可用，见 openNativeMenuFromWeb 二次校验）
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface
+            public void openNativeMenu() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        openNativeMenuFromWeb();
+                    }
+                });
+            }
+
+            @android.webkit.JavascriptInterface
+            public void openE2SciLogin() {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        openE2SciLoginFromWeb();
+                    }
+                });
+            }
+        }, "MagpieAndroid");
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
@@ -440,6 +484,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                lastInternal = isInternal(url);
                 if (isInternal(url)) {
                     hideOverlay();
                 }
@@ -500,6 +545,8 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 if (isInternal(url)) {
                     loaded = true;
+                    lastInternal = true;
+                    injectNativeMenuButton();
                     // 记住控制后台最后停留的完整地址（含 ?k=），供菜单「复制上次网页地址」用
                     try {
                         Prefs.setLastWebUrl(MainActivity.this,
@@ -784,6 +831,70 @@ public class MainActivity extends Activity {
         }
         int port = portOf(url);
         return port == GatewayService.webPort(this) || port == GatewayService.gatewayPort(this);
+    }
+
+    /** 在网页左上角 logo 右侧注入「原生菜单」按钮（单击弹原生菜单；幂等）。 */
+    private void injectNativeMenuButton() {
+        if (web == null) {
+            return;
+        }
+        String js = "(function(){if(document.getElementById('magpie-native-menu-btn'))return;"
+                + "var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;"
+                + "var b=document.createElement('div');b.id='magpie-native-menu-btn';b.textContent='\u539f\u751f\u83dc\u5355';"
+                + "b.style.cssText=['position:fixed','top:6px','left:72px','z-index:2147483647',"
+                + "'padding:5px 10px','border-radius:999px',"
+                + "'background:'+(d?'rgba(125,211,192,0.16)':'rgba(52,152,219,0.14)'),"
+                + "'color:'+(d?'#7DD3C0':'#2b7cb8'),"
+                + "'font-size:12px','font-weight:600','line-height:1.4',"
+                + "'border:1px solid '+(d?'rgba(125,211,192,0.45)':'rgba(52,152,219,0.35)'),"
+                + "'font-family:-apple-system,system-ui,sans-serif','cursor:pointer','user-select:none','-webkit-tap-highlight-color:transparent'].join(';');"
+                + "b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{MagpieAndroid.openNativeMenu();}catch(_){ }});"
+                + "document.body.appendChild(b);})();";
+        try {
+            web.evaluateJavascript(js, null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** JS 桥回调：只有当前是内部页时才打开原生菜单，否则忽略（安全二次校验）。 */
+    private void openNativeMenuFromWeb() {
+        try {
+            if (!lastInternal || web == null || !isInternal(web.getUrl())) {
+                return;
+            }
+            // 直接在网页上盖原生菜单，不跳回 NativeHome
+            MenuSheet.show(this, new Ui(this), this);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** MenuSheet.Host：优先把动作交给存活的 NativeHome 实例；没有就带 extra 拉起它执行。 */
+    @Override
+    public void onMenuAction(int group, int index, String title) {
+        try {
+            NativeHome cur = NativeHome.CURRENT == null ? null : NativeHome.CURRENT.get();
+            if (cur != null && !cur.isFinishing() && !cur.isDestroyed()) {
+                cur.runMenuAction(group, index, title);
+                return;
+            }
+            Intent i = new Intent(this, NativeHome.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            i.putExtra(NativeHome.EXTRA_RUN_MENU_ACTION, group * 1000 + index);
+            startActivity(i);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** JS 桥回调：内部页时直接打开 E2Sci 网页登录（MainActivity 不 finish，回来还在网页）。 */
+    private void openE2SciLoginFromWeb() {
+        try {
+            if (!lastInternal || web == null || !isInternal(web.getUrl())) {
+                return;
+            }
+            startActivity(new Intent(this, WebLoginActivity.class)
+                    .putExtra(WebLoginActivity.EXTRA_URL, WebLoginActivity.URL_E2SCI));
+        } catch (Throwable ignored) {
+        }
     }
 
     private static String schemeOf(String url) {

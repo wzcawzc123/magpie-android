@@ -58,6 +58,12 @@ import java.util.concurrent.Executors;
 public class NativeHome extends Activity {
 
     private static final String TAG = "MagpieNative";
+    /** 从网页「原生菜单」按钮进来时，直接弹菜单。 */
+    public static final String EXTRA_OPEN_MENU = "open_menu";
+    /** 从网页菜单委派过来时，用它带 group*1000+index 让本 Activity 执行某条菜单动作。 */
+    public static final String EXTRA_RUN_MENU_ACTION = "run_menu_action";
+    /** 当前存活的 NativeHome（weak），供网页宿主把菜单动作委派给活实例。 */
+    static java.lang.ref.WeakReference<NativeHome> CURRENT;
 
     static final int TAB_OVERVIEW = 0;
     static final int TAB_USAGE = 1;
@@ -142,6 +148,22 @@ public class NativeHome extends Activity {
                 currentPage().refresh(false);
             }
             uiHandler.postDelayed(this, AUTO_REFRESH);
+        }
+    };
+
+    /** 每秒看插件是否请求壳开网页登录（HOME/magpie-browser-login-request.json）；前台才跑。 */
+    private final Runnable loginRequestPoll = new Runnable() {
+        @Override
+        public void run() {
+            if (resumed) {
+                String[] r = WebLoginActivity.takeLoginRequest(NativeHome.this);
+                if (r != null) {
+                    startActivity(new Intent(NativeHome.this, WebLoginActivity.class)
+                            .putExtra(WebLoginActivity.EXTRA_PROVIDER, r[0])
+                            .putExtra(WebLoginActivity.EXTRA_URL, r[1]));
+                }
+                uiHandler.postDelayed(this, 1000);
+            }
         }
     };
 
@@ -231,6 +253,35 @@ public class NativeHome extends Activity {
 
         // 若这次重建来自切主题：新内容从透明淡入，把重建卡顿藏成一次渐变
         ThemeSwitch.fadeInIfPending(this);
+
+        // 从网页「原生菜单」按钮进来：等界面建好后弹菜单
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_MENU, false)) {
+            getIntent().removeExtra(EXTRA_OPEN_MENU);
+            uiHandler.postDelayed(this::showMenu, 350);
+        }
+        int runCode = getIntent() == null ? -1
+                : getIntent().getIntExtra(EXTRA_RUN_MENU_ACTION, -1);
+        if (runCode >= 0) {
+            getIntent().removeExtra(EXTRA_RUN_MENU_ACTION);
+            final int code = runCode;
+            uiHandler.postDelayed(() -> runMenuAction(code / 1000, code % 1000, ""), 400);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_MENU, false)) {
+            intent.removeExtra(EXTRA_OPEN_MENU);
+            uiHandler.postDelayed(this::showMenu, 250);
+        }
+        int runCode = intent == null ? -1 : intent.getIntExtra(EXTRA_RUN_MENU_ACTION, -1);
+        if (runCode >= 0) {
+            intent.removeExtra(EXTRA_RUN_MENU_ACTION);
+            final int code = runCode;
+            uiHandler.postDelayed(() -> runMenuAction(code / 1000, code % 1000, ""), 400);
+        }
     }
 
     /**
@@ -243,7 +294,9 @@ public class NativeHome extends Activity {
         if (since < 24L * 60 * 60 * 1000) {
             String known = Prefs.knownLatest(this);
             if (known != null && known.length() > 0) {
-                toast("magpie " + known + " 可以更新了（⋮ → 检查 magpie 更新）");
+                if (Prefs.kernelUpdateTip(this)) {
+                    toast("magpie " + known + " 可以更新了（⋮ → 检查 magpie 更新）");
+                }
             }
             return;
         }
@@ -258,7 +311,11 @@ public class NativeHome extends Activity {
                 Prefs.noteChecked(this, newer ? rel.version : "");
                 if (newer && !Updater.isRunning()) {
                     final String v = rel.version;
-                    post(() -> toast("magpie " + v + " 可以更新了（⋮ → 检查 magpie 更新）"));
+                    post(() -> {
+                        if (Prefs.kernelUpdateTip(this)) {
+                            toast("magpie " + v + " 可以更新了（⋮ → 检查 magpie 更新）");
+                        }
+                    });
                 }
             } catch (Exception e) {
                 Log.i(TAG, "静默检查更新没成功: " + e.getMessage());
@@ -276,6 +333,7 @@ public class NativeHome extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        CURRENT = new java.lang.ref.WeakReference<>(this);
         DiagServer.currentActivity = this; // 回前台重新登记（覆盖可能残留的旧 Activity）
         // 启动/回前台兜底：AppTask 在 onCreate 时可能尚未登记，这里再补一次「排除最近任务」
         uiHandler.postDelayed(() -> {
@@ -292,6 +350,8 @@ public class NativeHome extends Activity {
         uiHandler.removeCallbacks(autoRefresh);
         uiHandler.postDelayed(ticker, 400);
         uiHandler.postDelayed(autoRefresh, AUTO_REFRESH);
+        uiHandler.removeCallbacks(loginRequestPoll);
+        uiHandler.postDelayed(loginRequestPoll, 500);
         // 从设置页回来可能换了种子色/莫奈，令牌变了就整页重来
         int[] now = M3.current(this);
         if (now[M3.SURFACE] != ui.col(M3.SURFACE)) {
@@ -323,9 +383,14 @@ public class NativeHome extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        NativeHome cur = CURRENT == null ? null : CURRENT.get();
+        if (cur == this) {
+            CURRENT = null;
+        }
         // 后台不再唤醒 CPU：顶栏点不需要实时刷，页面数据等回到前台再说
         uiHandler.removeCallbacks(ticker);
         uiHandler.removeCallbacks(autoRefresh);
+        uiHandler.removeCallbacks(loginRequestPoll);
         // 一次性启动任务也撤销：几秒内退到后台就不该再弹框 / 拉 Activity
         uiHandler.removeCallbacks(launchWhatsNew);
         uiHandler.removeCallbacks(launchBackgroundGuide);
@@ -1001,222 +1066,7 @@ public class NativeHome extends Activity {
      * 左边一个图标底块，右边标题 + 一行说明。分组标题是浅色小字。
      */
     private void showMenu() {
-        // 第一组就是「打开控制后台」——最常用的一条，压在最上面，不用翻。
-        final String[] groups = {"控制台", "网关", "插件", "更新", "其他"};
-        final String[][] titles = {
-                {"赞赏作者", "打开控制后台", "界面主题", "错误诊断", "AI 排查端口",
-                        "布局/字体大小"},
-                {"重启网关", "悬浮球保活", "查看日志", "复制网关地址", "省电策略实验室",
-                        "安装 Antigravity CLI", "固定网关当前访问密钥（K值）", "隐藏最近任务（防误删）",
-                        "设备兼容性", "自定义顶栏"},
-                {"导入本地插件", "粘贴 Marvis 登录回调", "文件管理器", "存储分析"},
-                {"检查 magpie 更新", "检查 App 更新", "更新设置"},
-                {"复制网页登录链接", "用浏览器打开", "设置", "关于", "新手引导"},
-        };
-        final String[][] subs = {
-                {"微信赞赏码 + 支付宝收款码；纯属自愿，不构成任何服务承诺",
-                        "magpie 自己的完整网页界面：插件、脱敏、同步备份都在这里",
-                        "原版 / 玻璃 / 终端 / 墨 四套观感，选完立刻生效",
-                        "收集全局现场：日志、插件加载错误、流量归属、外部连接、进程资源，发作者排查",
-                        "本机开一个诊断端口，手机上的 AI 软件或电脑都能直接连上来查",
-                        "整站布局与字号：小 / 适中 / 大 / 自适应，选完立刻生效"},
-                {"先停再起，改过密钥或配置后用得上",
-                        "设了无限制仍被系统掐断？加个悬浮球通常就不断了（图标/大小可调）",
-                        "网关最后写下的三百行输出", "把 …:3425/v1 复制到剪贴板",
-                        "诊断后台被冻结的原因，可一键设无限制（需 root）",
-                        "给 Antigravity 供应商装 CLI（下载约65MB，约 200MB 磁盘占用）；装好后去供应商页点重试登录",
-                        "把当前的 k 锁住，之后不会自动变化（清除 App 数据除外）；用于固定网页访问链接",
-                        "开启后，最近任务里看不到 magpie，防手滑划掉；想回 App 从桌面图标进",
-                        "看本机能不能跑插件运行时，不能的话给出原因",
-                        "选顶栏显示哪几个胶囊：精简网关 / 插件 / 局域网 / 控制后台"},
-                {"从手机存储选文件夹，拷进沙箱并交给 magpie",
-                        "浏览器里登录完，把地址栏整条 URL 贴进来",
-                        "浏览、导入、删除、复制 magpie HOME 目录里的文件",
-                        "删旧版 Bun、更新包残留、可重建的索引，实测能腾出几百 MB"},
-                {"拉 GitHub 上的新版二进制，不用重装 APK", "下载新版 APK 并调系统安装器",
-                        "内核与壳软件各自的稳定/测试渠道和更新源"},
-                {"带 k= 的完整网页地址，粘到浏览器里直接登进去（绕过登录页）",
-                        "交给系统浏览器，方便用电脑上的工具看",
-                        "端口、局域网访问、外观与开机启动",
-                        "官方仓库、移植作者与许可证",
-                        "看一遍怎么用：长按图标自定义顶栏、打开控制后台"},
-        };
-        final int[][] icons = {
-                // 控制台：赞赏 / 控制后台 / 界面主题 / 错误诊断 / AI 排查端口
-                {R.drawable.ic_hand_heart, R.drawable.ic_monitor_cog,
-                        R.drawable.ic_layout_dashboard, R.drawable.ic_stethoscope,
-                        R.drawable.ic_bot, R.drawable.ic_layout_dashboard},
-                // 网关：重启 / 悬浮球 / 日志 / 复制地址 / 省电实验室 / 安装 Antigravity CLI / 固定K
-                {R.drawable.ic_rotate_cw, R.drawable.ic_aperture,
-                        R.drawable.ic_file_text, R.drawable.ic_copy, R.drawable.ic_flask_conical,
-                        R.drawable.ic_download, R.drawable.ic_copy, R.drawable.ic_aperture,
-                        R.drawable.ic_battery, R.drawable.ic_layout_dashboard},
-                // 插件：导入 / 粘贴回调 / 文件管理器 / 缓存清理
-                {R.drawable.ic_folder, R.drawable.ic_link, R.drawable.ic_folder_open,
-                        R.drawable.ic_trash_2},
-                // 更新：检查内核 / 检查App / 更新设置
-                {R.drawable.ic_download, R.drawable.ic_arrow_down_to_line,
-                        R.drawable.ic_settings_2},
-                // 其他：复制登录链接 / 浏览器 / 设置 / 关于
-                {R.drawable.ic_link, R.drawable.ic_external_link,
-                        R.drawable.ic_settings, R.drawable.ic_info, R.drawable.ic_hand_heart},
-        };
-
-        // 「隐藏最近任务」的说明随开关状态动态显示（菜单一次性构建时读一次 Prefs）
-        subs[1][7] = Prefs.hideFromRecents(this)
-                ? "已开启 · 最近任务里不显示 magpie"
-                : "关闭 · 开启后最近任务里看不到 magpie，防手滑划掉";
-
-        final Dialog dialog = new Dialog(this, R.style.Theme_Magpie_Sheet);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ui.pageBg());
-        float r = ui.dp(28);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
-                ui.dp(16) + MainActivity.barHeightOf(this, "navigation_bar_height"));
-
-        // 拖拽条：整条可点，点一下关闭（用户反馈「小横条应该能关弹窗」）
-        FrameLayout handleWrap = new FrameLayout(this);
-        LinearLayout.LayoutParams hwlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(28));
-        handleWrap.setLayoutParams(hwlp);
-        View handle = new View(this);
-        GradientDrawable hb = ui.round(ui.col(M3.OUTLINE_VARIANT), 2);
-        handle.setBackground(hb);
-        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ui.dp(32), ui.dp(4));
-        hlp.gravity = Gravity.CENTER;
-        handleWrap.addView(handle, hlp);
-        handleWrap.setOnClickListener(v -> dialog.dismiss());
-        root.addView(handleWrap);
-
-        TextView title = ui.text("菜单", 21, M3.ON_SURFACE, true);
-        title.setPadding(ui.dp(4), 0, 0, ui.dp(4));
-        root.addView(title);
-
-        TextView sub = ui.text("网关 " + Prefs.browserHost(this) + ":"
-                        + GatewayService.gatewayPort(this) + " · 网页 "
-                        + GatewayService.webPort(this),
-                12.5f, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
-        root.addView(sub);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        for (int g = 0; g < titles.length; g++) {
-            TextView gh = ui.text(groups[g], 11.5f, M3.ON_SURFACE_VARIANT, true);
-            gh.setLetterSpacing(0.06f);
-            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            glp.setMargins(ui.dp(6), ui.dp(12), 0, ui.dp(6));
-            list.addView(gh, glp);
-
-            for (int i = 0; i < titles[g].length; i++) {
-                final int gg = g, ii = i;
-                Runnable act = () -> {
-                    dialog.dismiss();
-                    runMenuAction(gg, ii, titles[gg][ii]);
-                };
-                // 「隐藏最近任务」这一行右侧带一个开关（其余项不加）
-                if (g == 1 && i == 7) {
-                    android.widget.Switch sw = new android.widget.Switch(this);
-                    sw.setChecked(Prefs.hideFromRecents(this));
-                    sw.setClickable(true);
-                    try {
-                        int blue = ui.col(M3.PRIMARY);   // 主题蓝
-                        int red = ui.col(M3.ERROR);       // 红
-                        android.content.res.ColorStateList track =
-                                new android.content.res.ColorStateList(
-                                        new int[][]{
-                                                {android.R.attr.state_checked},
-                                                {-android.R.attr.state_checked}},
-                                        new int[]{blue, red});
-                        sw.setTrackTintList(track);          // 打开=蓝、关闭=红
-                        sw.setThumbTintList(
-                                android.content.res.ColorStateList.valueOf(0xFFFFFFFF)); // thumb 白色
-                    } catch (Exception ignored) {
-                    }
-                    sw.setOnClickListener(v -> act.run());
-                    list.addView(menuCard(icons[g][i], titles[g][i], subs[g][i], act, sw));
-                } else {
-                    list.addView(menuCard(icons[g][i], titles[g][i], subs[g][i], act));
-                }
-            }
-        }
-
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        dialog.setContentView(root);
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawableResource(android.R.color.transparent);
-            w.setGravity(Gravity.BOTTOM);
-            int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.88f);
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    Math.min(maxH, getResources().getDisplayMetrics().heightPixels));
-        }
-        dialog.show();
-    }
-
-    /** 菜单里一张可点的卡片：图标底块 + 标题 + 说明，带描边和涟漪。 */
-    private View menuCard(int iconRes, String title, String sub, Runnable action) {
-        return menuCard(iconRes, title, sub, action, null);
-    }
-
-    /** 菜单行；trailing 非空时放在最右侧（如「隐藏最近任务」的开关）。 */
-    private View menuCard(int iconRes, String title, String sub, Runnable action, View trailing) {
-        LinearLayout row = ui.row();
-        // 卡片：近白底 + 22dp 圆角 + 不描边（浅色主题），靠明度和阴影分层
-        GradientDrawable cardBg = ui.card(22);
-        ui.clickable(row, cardBg);
-        if (ui.style.elevationDp > 0) {
-            row.setElevation(ui.dp(ui.style.elevationDp));
-        } else {
-            row.setElevation(ui.dp(1));
-        }
-        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = ui.dp(9);
-        row.setLayoutParams(rlp);
-
-        // 图标：柔和马卡龙渐变圆底 + 同色相单色符号（按功能语义分配色相）
-        View iconBox = Pastel.iconBox(this, ui, iconRes, Pastel.hueFor(title), 40, 20);
-        row.addView(iconBox, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
-
-        LinearLayout texts = ui.column();
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(12);
-        row.addView(texts, tlp);
-
-        TextView t = ui.text(title, 15.5f, M3.ON_SURFACE, true);
-        t.setSingleLine(true);
-        texts.addView(t);
-
-        TextView st = ui.text(sub, 12.5f, M3.ON_SURFACE_VARIANT, false);
-        st.setLineSpacing(ui.dp(1.5f), 1f);
-        st.setLayoutParams(ui.matchWrap(3));
-        texts.addView(st);
-
-        if (trailing != null) {
-            LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            trlp.leftMargin = ui.dp(8);
-            trlp.gravity = Gravity.CENTER_VERTICAL;
-            row.addView(trailing, trlp);
-        }
-
-        row.setOnClickListener(v -> action.run());
-        return row;
+        MenuSheet.show(this, ui, this::runMenuAction);
     }
 
     /**
@@ -1224,7 +1074,32 @@ public class NativeHome extends Activity {
      * 深色主题反过来——页面已经很暗，卡片再亮就没有层次，所以保留一圈极淡描边。
      */
     /** 菜单动作表：和 {@link #showMenu()} 里的 titles 一一对应。 */
-    private void runMenuAction(int group, int index, String title) {
+    /** 打开网页界面并落到「供应商」页（账号页的「添加供应商」按钮用）。 */
+    void openProvidersPage() {
+        openWebView("providers");
+    }
+
+    /** 打开壳内 WebView 网页登录（E2Sci / ChatExcel）。 */
+    void openWebLogin(String url) {
+        String provider = url != null && url.contains("chatexcel") ? "chatexcel" : "e2sci";
+        startActivity(new Intent(this, WebLoginActivity.class)
+                .putExtra(WebLoginActivity.EXTRA_URL, url)
+                .putExtra(WebLoginActivity.EXTRA_PROVIDER, provider));
+    }
+
+    void chromeLoginMarvis() {
+        PluginTools.promptMarvisCallback(this, ui, this::styleDialog);
+    }
+
+    void chromeLoginE2Sci() {
+        openWebLogin(WebLoginActivity.URL_E2SCI);
+    }
+
+    void chromeLoginChatExcel() {
+        openWebLogin(WebLoginActivity.URL_CHATEXCEL);
+    }
+
+    void runMenuAction(int group, int index, String title) {
         switch (group) {
             case 0: // 控制台：赞赏 / 控制后台 / 界面主题 / 错误诊断 / AI 排查端口
                 switch (index) {
@@ -1288,16 +1163,19 @@ public class NativeHome extends Activity {
                         break;
                 }
                 break;
-            case 2: // 插件：导入 / 粘贴回调 / 文件管理器 / 缓存清理
+            case 2: // 插件：导入 / Chrome 登录子面板 / 文件管理器 / 存储分析
                 switch (index) {
                     case 0:
                         PluginTools.pickFolder(this);
                         break;
                     case 1:
-                        PluginTools.promptMarvisCallback(this, ui, this::styleDialog);
+                        ChromeLoginSheet.show(this, ui);
                         break;
                     case 2:
                         FileManager.open(this, ui, FileManager.root(this));
+                        break;
+                    case 3:
+                        CacheCleaner.show(this, ui);
                         break;
                     default:
                         CacheCleaner.show(this, ui);

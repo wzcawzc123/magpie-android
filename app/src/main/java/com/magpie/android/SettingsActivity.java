@@ -307,10 +307,28 @@ public class SettingsActivity extends Activity {
      */
     private void syncLanFromMagpie() {
         new Thread(() -> {
-            Boolean now = LanSync.current(this);
-            if (now == null || now == lan.isChecked()) {
+            final Boolean now = LanSync.current(this);
+            if (now == null) {
+                return; // 网关没起来/读不到：什么都不动
+            }
+            final boolean shell = Prefs.lan(this);
+            if (now == shell) {
+                return; // 两边已一致
+            }
+            if (LanSync.hasPending()) {
+                // 壳这边有待同步的意图（用户刚拨/上次 POST 没成功）：把壳的值推过去，
+                // 绝不反过来用 magpie 旧值把开关改回去。
+                LanSync.pushIfNeeded(this);
+                runOnUiThread(() -> {
+                    if (lan.isChecked() != shell) {
+                        lan.setChecked(shell);
+                    }
+                    Toast.makeText(this, "正在把壳里的局域网设置同步到 magpie…",
+                            Toast.LENGTH_SHORT).show();
+                });
                 return;
             }
+            // 壳没有待同步意图：说明是用户在 magpie 网页里改的，以 magpie 为准回写壳。
             runOnUiThread(() -> {
                 Prefs.setLan(this, now);
                 lan.setChecked(now);

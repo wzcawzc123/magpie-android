@@ -8,18 +8,17 @@ import org.json.JSONObject;
 /**
  * 壳的「允许局域网访问」与 magpie 自己的 {@code settings.LAN} 对齐。
  *
- * <p>为什么需要这一层：这两个「局域网」本来是两件事，但用户看到的是同一个开关。
- * <ul>
- *   <li>壳这一侧：{@link Prefs#lan} 决定启动子进程时的 {@code MAGPIE_ADDR}
- *       （{@code 0.0.0.0} 还是 {@code 127.0.0.1}），也就是**监听的绑定地址**</li>
- *   <li>magpie 那一侧：{@code settings.json} 的 {@code lan}，由
- *       {@code POST /api/settings/lan} 改，决定**要不要对外服务**、
- *       以及顺手生成那个默认的 {@code Magpie} 网关密钥</li>
- * </ul>
+ * <p>壳这一侧 {@link Prefs#lan} 决定启动子进程的 {@code MAGPIE_ADDR}；magpie 那一侧
+ * 的 {@code settings.json → lan} 决定它要不要对外服务、并生成默认网关密钥。这个类把
+ * 壳当成一个开关，写的时候两处一起写。
  *
- * <p>以前只写壳这一半：网关确实会绑到 0.0.0.0，但 magpie 网页里的
- * 「局域网共享」还是关的，也不生成密钥 —— 于是要两边各点一次，而且远端设备
- * 没有可用的 key。这个类把壳当成一个开关，写的时候两处一起写。
+ * <p>三个关键点（对应线上报障）：
+ * <ul>
+ *   <li><b>密钥缺失要补</b>：开启时若没有可用密钥（从没生成 / 已被撤销 sk-magpie-revoked-）
+ *       就传 {@code newKey:true} 让 magpie 重新生成；有则 {@code newKey:false}（别每次换，避免踢掉已配对远端）。</li>
+ *   <li><b>失败重试</b>：POST 失败按 1s/3s/8s 指数退避重试 3 次，仍失败标记「待同步」。</li>
+ *   <li><b>壳的意图优先</b>：{@link #hasPending()} 为真时，设置页不该用 magpie 旧值回写壳。</li>
+ * </ul>
  */
 final class LanSync {
 
@@ -36,6 +35,10 @@ final class LanSync {
     private static volatile boolean latest;
     /** 是否已有一个待发的去抖任务。 */
     private static volatile boolean pending;
+    /** 是否有「尚未成功同步到 magpie」的意图（失败/在途都为 true）。 */
+    private static volatile boolean dirty;
+    /** 最近一次用户拨动开关的时间戳（30s 内以壳为准，不被 magpie 旧值回写）。 */
+    private static volatile long lastUserActionAt;
 
     private LanSync() {
     }
@@ -59,13 +62,20 @@ final class LanSync {
         return o.optBoolean("lan", false);
     }
 
+    /** 壳是否有「待同步到 magpie」的意图：有就不该被 magpie 旧值覆盖（设置页据此决定方向）。 */
+    static boolean hasPending() {
+        return dirty || (System.currentTimeMillis() - lastUserActionAt < 30_000L);
+    }
+
     /**
-     * 用户在壳里拨了开关：先落壳这一侧（下次启动生效），
-     * 再异步写 magpie 那一侧（立刻生效，并生成默认密钥）。
+     * 用户在壳里拨了开关：先落壳这一侧（下次启动生效），再异步写 magpie 那一侧
+     * （立刻生效；没有可用密钥且要开启时生成新的）。
      */
     static void set(final Context ctx, final boolean on) {
         Prefs.setLan(ctx, on);
         latest = on;
+        dirty = true;
+        lastUserActionAt = System.currentTimeMillis();
         synchronized (LanSync.class) {
             if (pending) {
                 return; // 已有一次待发：同刻多次切换只发最后一次
@@ -77,40 +87,71 @@ final class LanSync {
             synchronized (LanSync.class) {
                 pending = false;
             }
-            final boolean want = latest;
-            try {
-                MagpieApi.Result r = MagpieApi.post(app, "/api/settings/lan",
-                        "{\"on\":" + want + ",\"newKey\":false}", MagpieApi.WRITE_MS);
-                if (!r.ok()) {
-                    Log.w(TAG, "同步 magpie 的局域网开关失败: " + r.why());
-                } else {
-                    Log.i(TAG, "已同步 magpie 局域网共享 = " + want);
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "同步 magpie 局域网开关异常: " + e.getMessage());
-            }
+            postLan(app, latest);
         }, 150, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     /**
      * 网关就绪后调一次：把壳里的值推给 magpie（幂等，值一样就不发请求）。
-     *
-     * <p>为什么还要这一步：开关有可能是在网关没起来时拨的（比如开机前就设过），
-     * 那时 POST 会失败；等网关起来了补一次，两边就一致了。
+     * 开关有可能是在网关没起来时拨的（那时 POST 会失败），这里补一次；失败会走重试。
      */
     static void pushIfNeeded(final Context ctx) {
         final boolean want = Prefs.lan(ctx);
         final Context app = ctx.getApplicationContext();
-        // 走同一条串行执行器：与用户拨开关的写请求排队，避免相互覆盖/乱序。
         SERIAL.execute(() -> {
             Boolean now = current(app);
-            if (now == null || now == want) {
+            if (now == null) {
                 return;
             }
-            MagpieApi.Result r = MagpieApi.post(app, "/api/settings/lan",
-                    "{\"on\":" + want + ",\"newKey\":false}", MagpieApi.WRITE_MS);
-            Log.i(TAG, "网关就绪后对齐局域网开关 " + now + " → " + want
-                    + (r.ok() ? " 成功" : " 失败：" + r.why()));
+            if (now == want) {
+                dirty = false;
+                return;
+            }
+            Log.i(TAG, "网关就绪对齐局域网 now=" + now + " want=" + want);
+            postLan(app, want);
         });
+    }
+
+    /**
+     * 把 {@code want} 同步到 magpie：没有可用密钥且要开启时 {@code newKey:true}；
+     * 失败按 1s/3s/8s 指数退避重试 3 次（共最多 4 次请求），全部失败标记「待同步」。
+     */
+    private static boolean postLan(Context app, boolean want) {
+        final boolean newKey = want && !LanInfo.hasUsableLanKey(app);
+        Boolean before = null;
+        try {
+            before = current(app);
+        } catch (Throwable ignored) {
+        }
+        final long[] delays = {1000L, 3000L, 8000L};
+        for (int attempt = 0; attempt <= delays.length; attempt++) {
+            try {
+                String body = "{\"on\":" + want + ",\"newKey\":" + newKey + "}";
+                MagpieApi.Result r = MagpieApi.post(app, "/api/settings/lan", body, MagpieApi.WRITE_MS);
+                if (r.ok()) {
+                    dirty = false;
+                    Log.i(TAG, "局域网同步成功 want=" + want
+                            + " magpieBefore=" + before + " newKey=" + newKey);
+                    AppTrace.add("lan", "sync ok want=" + want + " before=" + before + " newKey=" + newKey);
+                    return true;
+                }
+                Log.w(TAG, "局域网同步失败(第" + (attempt + 1) + "次) want=" + want
+                        + " magpieBefore=" + before + " newKey=" + newKey + " err=" + r.why());
+            } catch (Exception e) {
+                Log.w(TAG, "局域网同步异常(第" + (attempt + 1) + "次)：" + e.getMessage());
+            }
+            if (attempt < delays.length) {
+                try {
+                    Thread.sleep(delays[attempt]);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        dirty = true;
+        Log.w(TAG, "局域网同步重试 3 次仍失败，标记待同步（网关就绪/进设置页会再补）");
+        AppTrace.add("lan", "sync FAIL want=" + want + " newKey=" + newKey + " (will retry later)");
+        return false;
     }
 }

@@ -230,35 +230,38 @@ public final class ShellUpdater {
             if (arr.length() == 0) {
                 return new Attempt(new Result("", "", "", "仓库还没有 Release"), null);
             }
+            // 按「资产」选 Release（不再按 tag 区分变体）：从新到旧遍历，第一个含对应变体
+            // 资产的 Release 就用它（这样普通版/内置版/壳包都挂在同一个 Release 也能各自选到自己的包）。
             JSONObject chosen = null;
+            String chosenDl = null;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject j = arr.optJSONObject(i);
                 if (j == null) {
                     continue;
                 }
-                String tag = j.optString("tag_name", "");
-                if (isBunTag(tag) != bun) {
-                    continue; // 变体必须匹配
-                }
                 if (stable && j.optBoolean("prerelease")) {
                     continue;
                 }
+                JSONArray assets = j.optJSONArray("assets");
+                if (assets == null) {
+                    continue;
+                }
+                String dl = bun ? pickBunAsset(assets)
+                        : pickApkAsset(assets, GatewayService.kernelInstalled(ctx));
+                if (dl == null || dl.isEmpty()) {
+                    continue; // 这个 Release 没有对应变体的包，看更旧的
+                }
                 chosen = j;
+                chosenDl = dl;
                 break;
             }
             if (chosen == null) {
                 return new Attempt(null, label + " 没有"
-                        + (bun ? "内置版（-bun）" : "普通版") + " Release");
+                        + (bun ? "内置版（-bun）" : "普通版") + " 资产");
             }
             String tag = chosen.optString("tag_name", "");
             String page = chosen.optString("html_url", releasesPage());
-            String dl = "";
-            JSONArray assets = chosen.optJSONArray("assets");
-            if (assets != null) {
-                dl = bun ? pickBunAsset(assets)
-                        : pickApkAsset(assets, GatewayService.kernelInstalled(ctx));
-            }
-            return new Attempt(new Result(versionOfTag(tag), page, dl, null), null);
+            return new Attempt(new Result(versionOfTag(tag), page, chosenDl, null), null);
         } catch (Exception e) {
             return new Attempt(null, label + " " + describe(e));
         } finally {
@@ -383,8 +386,12 @@ public final class ShellUpdater {
                 if (!tag.startsWith("v")) {
                     continue;
                 }
-                if (isBunTag(tag) != bun) {
-                    continue; // 变体必须匹配
+                // atom 拿不到 assets 列表，只能按「tag + 发布命名约定」兜底（这是老行为）：
+                // 内置版取最新 tag 拼 -bun.apk；普通版跳过老的「-bun 结尾」Release（那种只有内置包）。
+                // 注：新发布方式是一个 Release 挂三个资产、tag 不带 -bun，内置版靠命名约定拼
+                // magpie-android-<ver>-bun.apk 即可命中；API 那条路已能按资产精确选。
+                if (!bun && isBunTag(tag)) {
+                    continue;
                 }
                 chosenTag = tag;
                 break;

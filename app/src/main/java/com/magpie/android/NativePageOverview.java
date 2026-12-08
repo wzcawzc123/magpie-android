@@ -45,6 +45,8 @@ final class NativePageOverview extends NativePage {
 
     /** 当前选的周期：今天 / 24 小时 / 7 天 / 30 天 / 全部。 */
     private String period = "today";
+    /** 趋势明细 series（与 usage 一起预加载，供按住 tooltip 使用）。 */
+    private org.json.JSONArray trendSeries;
     /** 供应商 / 模型筛选（空串=全部）。 */
     private String providerFilter = "";
     private String modelFilter = "";
@@ -141,6 +143,16 @@ final class NativePageOverview extends NativePage {
             UsageCache.put(host, cacheKey, u.toString());
         } catch (Exception ignored) {
         }
+        // 预加载趋势桶明细（按模型拆分），供图表按住 tooltip 用
+        org.json.JSONArray detailSeries = null;
+        try {
+            MagpieApi.Result rq = MagpieApi.requests(host, p, 1);
+            if (rq.ok() && rq.json() != null) {
+                detailSeries = NativeData.arr(rq.json(), "series");
+            }
+        } catch (Throwable ignored) {
+        }
+        trendSeries = detailSeries;
         boolean fresh = !quotaPending && cachedQuotas != null
                 && cachedQuotaVersion == QuotaCache.version()
                 && System.currentTimeMillis() - quotaAt < QUOTA_TTL;
@@ -1028,15 +1040,17 @@ final class NativePageOverview extends NativePage {
             }
         }
 
-        // 改成细竖条柱状图（参考健康 App 的心率图）：每根柱子独立、
-        // 高度按峰值归一化。用量是按小时/按天分桶的离散数据，柱状图不会像
-        // 平滑曲线那样伪造出中间段不存在的过渡。
-        Ui.BarChart chart = ui.barChart();
+        // 平滑波浪面积折线图（网页那种走势），不是柱状。
+        Ui.AreaChart chart = ui.areaChart();
         chart.style(Pastel.fg(host, Pastel.SAND),
-                ui.col(M3.SURFACE_CONTAINER_HIGHEST),
-                ui.col(M3.ON_SURFACE_VARIANT));
+                ui.col(M3.OUTLINE_VARIANT),          // 网格虚线色
+                ui.col(M3.ON_SURFACE_VARIANT),        // 刻度文字
+                ui.col(M3.SURFACE_CONTAINER_LOWEST)); // 底色
         chart.setLayoutParams(ui.matchWrap(12));
-        chart.setData(values, labels, true);
+        chart.setData(values, labels);
+        final org.json.JSONArray ds = trendSeries;
+        chart.setTooltipSource(i -> buildTrendRows(i, ds));
+        chart.setHeaderText(i -> (i >= 0 && i < labels.length) ? labels[i] : "");
         card.addView(chart);
 
         LinearLayout foot = ui.row();
@@ -1437,5 +1451,46 @@ final class NativePageOverview extends NativePage {
 
     private void openWeb() {
         host.startActivity(new android.content.Intent(host, MainActivity.class));
+    }
+
+    /** 为一个时间桶组装 tooltip 行：按模型 tokens 降序 + 合计行。 */
+    private java.util.List<Ui.AreaChart.Row> buildTrendRows(int index,
+                                                            org.json.JSONArray series) {
+        java.util.List<Ui.AreaChart.Row> out = new java.util.ArrayList<>();
+        if (series == null || index < 0 || index >= series.length()) {
+            return out;
+        }
+        org.json.JSONObject bucket = NativeData.at(series, index);
+        org.json.JSONObject by = NativeData.obj(bucket, "by");
+        org.json.JSONObject models = by == null ? null : NativeData.obj(by, "model");
+        if (models == null) {
+            return out;
+        }
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.Iterator<String> it = models.keys();
+        while (it.hasNext()) {
+            names.add(it.next());
+        }
+        java.util.Collections.sort(names, (a, b) -> Long.compare(
+                NativeData.lng(models.optJSONObject(b), "tokens"),
+                NativeData.lng(models.optJSONObject(a), "tokens")));
+        int[] palette = {0xFF5B8DEF, 0xFF34C77B, 0xFFF5A524, 0xFFE85D75,
+                0xFF9B6BFF, 0xFF2BB5C6, 0xFFD973B0, 0xFF8AA0B6};
+        long sum = 0;
+        int calls = 0;
+        for (int i = 0; i < names.size(); i++) {
+            org.json.JSONObject m = models.optJSONObject(names.get(i));
+            if (m == null) {
+                continue;
+            }
+            long tk = NativeData.lng(m, "tokens");
+            int c = NativeData.num(m, "calls");
+            sum += tk;
+            calls += c;
+            out.add(new Ui.AreaChart.Row(palette[i % palette.length], names.get(i),
+                    NativeData.tokens(tk), c + " 个请求"));
+        }
+        out.add(new Ui.AreaChart.Row(0, "合计", NativeData.tokens(sum), calls + " 个请求"));
+        return out;
     }
 }

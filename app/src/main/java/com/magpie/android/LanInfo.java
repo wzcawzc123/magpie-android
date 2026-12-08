@@ -141,6 +141,43 @@ public final class LanInfo {
         return "";
     }
 
+    /**
+     * 是否已有一个「未撤销」的局域网密钥（**不看 lan 开关是否开着**）。
+     * 用于决定开共享时要不要 newKey：有就沿用（别换，免得踢掉已配对的远端设备），
+     * 没有（从没生成 / 被撤销 sk-magpie-revoked- / 被停用）才让 magpie 重新生成。
+     */
+    public static boolean hasUsableLanKey(Context ctx) {
+        try {
+            String data = new File(ctx.getFilesDir(), "magpie/data").getAbsolutePath();
+            JSONObject settings = readObject(new File(data, "settings.json"));
+            if (settings == null) {
+                return false;
+            }
+            String lanKeyId = settings.optString("lanKeyId", "");
+            String lanKey = settings.optString("lanKey", "");
+            JSONArray keys = readArray(new File(data, "caller-keys.json"));
+            if (keys != null) {
+                for (int i = 0; i < keys.length(); i++) {
+                    JSONObject k = keys.optJSONObject(i);
+                    if (k == null) {
+                        continue;
+                    }
+                    boolean def = (lanKeyId != null && !lanKeyId.isEmpty()
+                            && lanKeyId.equals(k.optString("id"))) || k.optBoolean("lan", false);
+                    if (def && !k.optBoolean("off", false)) {
+                        String s = k.optString("secret", "");
+                        if (!s.isEmpty() && !s.startsWith("sk-magpie-revoked-")) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return !lanKey.isEmpty() && !lanKey.startsWith("sk-magpie-revoked-");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** 掩码形态：sk-magpie-key-…后六位，只在界面上展示。 */
     public static String mask(String secret) {
         if (secret == null || secret.isEmpty()) {

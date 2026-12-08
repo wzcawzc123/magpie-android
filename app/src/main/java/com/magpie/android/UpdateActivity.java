@@ -82,6 +82,14 @@ public class UpdateActivity extends Activity {
         changeSource = findViewById(R.id.change_source);
         testSource = findViewById(R.id.test_source);
 
+        android.widget.Button tipBtn = findViewById(R.id.toggle_tip);
+        tipBtn.setText(Prefs.kernelUpdateTip(this) ? R.string.update_tip_on : R.string.update_tip_off);
+        tipBtn.setOnClickListener(v -> {
+            boolean now = !Prefs.kernelUpdateTip(this);
+            Prefs.setKernelUpdateTip(this, now);
+            tipBtn.setText(now ? R.string.update_tip_on : R.string.update_tip_off);
+        });
+
         check.setOnClickListener(v -> checkForUpdates(true));
         updateNow.setOnClickListener(v -> installNow());
         openPage.setOnClickListener(v -> {
@@ -141,6 +149,11 @@ public class UpdateActivity extends Activity {
         outlined(rollback, c);
         outlined(changeSource, c);
         outlined(testSource, c);
+        // 新加的「内核更新提示」按钮也统一样式（圆角描边蓝字），否则是系统默认灰
+        Button tip = findViewById(R.id.toggle_tip);
+        if (tip != null) {
+            outlined(tip, c);
+        }
 
         progress.setProgressTintList(ColorStateList.valueOf(c[M3.PRIMARY]));
         progress.setProgressBackgroundTintList(

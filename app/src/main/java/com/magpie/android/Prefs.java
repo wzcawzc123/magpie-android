@@ -647,9 +647,56 @@ public final class Prefs {
         return (topbarMask(ctx) & bit) != 0;
     }
 
+    /** 顶栏有效胶囊数：网关(ADDR/COMPACT)只算 1 个。 */
+    public static int topbarVisibleCount(int mask) {
+        int n = 0;
+        if ((mask & (TOP_ADDR | TOP_COMPACT)) != 0) {
+            n++;
+        }
+        if ((mask & TOP_PLUGIN) != 0) {
+            n++;
+        }
+        if ((mask & TOP_LAN) != 0) {
+            n++;
+        }
+        if ((mask & TOP_CONSOLE) != 0) {
+            n++;
+        }
+        return n;
+    }
+
+    /** 写入前收敛到最多 3 个有效项（优先级：网关 > 插件 > 局域网 > 控制后台）。 */
+    private static int sanitizeTopbarMask(int mask) {
+        // ADDR / COMPACT 互斥：同时存在时只保留 COMPACT
+        if ((mask & TOP_ADDR) != 0 && (mask & TOP_COMPACT) != 0) {
+            mask &= ~TOP_ADDR;
+        }
+        int out = 0;
+        int n = 0;
+        if ((mask & (TOP_ADDR | TOP_COMPACT)) != 0) {
+            out |= (mask & TOP_COMPACT) != 0 ? TOP_COMPACT : TOP_ADDR;
+            n++;
+        }
+        if ((mask & TOP_PLUGIN) != 0 && n < 3) {
+            out |= TOP_PLUGIN;
+            n++;
+        }
+        if ((mask & TOP_LAN) != 0 && n < 3) {
+            out |= TOP_LAN;
+            n++;
+        }
+        if ((mask & TOP_CONSOLE) != 0 && n < 3) {
+            out |= TOP_CONSOLE;
+            n++;
+        }
+        return out;
+    }
+
     public static void setTopbarMask(Context ctx, int mask) {
+        // 防御性收敛：任何路径都存不出 4 个胶囊
+        int clean = sanitizeTopbarMask(mask);
         // 打上迁移标记：用户手动设过之后，别再被默认值迁移覆盖
-        sp(ctx).edit().putInt("topbarMask", mask)
+        sp(ctx).edit().putInt("topbarMask", clean)
                 .putBoolean("topbarMigrated", true).apply();
     }
 
@@ -780,6 +827,15 @@ public final class Prefs {
 
     public static void setHideFromRecents(Context ctx, boolean on) {
         sp(ctx).edit().putBoolean("hide_recents", on).apply();
+    }
+
+    /** 内核有新版时是否弹提示（toast）。默认开。 */
+    public static boolean kernelUpdateTip(Context ctx) {
+        return sp(ctx).getBoolean("kernel_update_tip", true);
+    }
+
+    public static void setKernelUpdateTip(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("kernel_update_tip", on).apply();
     }
 
     public static void setAutostart(Context ctx, boolean on) {

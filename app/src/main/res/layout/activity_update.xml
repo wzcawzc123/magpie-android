@@ -125,6 +125,13 @@
             android:layout_marginTop="8dp"
             android:text="@string/update_test_source" />
 
+        <Button
+            android:id="@+id/toggle_tip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/update_tip_on" />
+
         <TextView
             android:id="@+id/label_notes"
             android:layout_width="match_parent"

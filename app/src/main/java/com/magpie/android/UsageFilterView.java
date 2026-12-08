@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -39,6 +40,18 @@ final class UsageFilterView {
             Pastel.SKY, Pastel.TEAL, Pastel.MINT, Pastel.SAND, Pastel.VIOLET,
     };
 
+    /** 胶囊上的短标签（只影响显示，value 不动）。 */
+    private static String periodShortLabel(String value) {
+        switch (value) {
+            case "today": return "今";
+            case "last:24h0m0s": return "24";
+            case "7d": return "7";
+            case "30d": return "30";
+            case "all": return "全";
+            default: return value;
+        }
+    }
+
     private static int periodHue(String value) {
         for (int i = 0; i < PERIODS.length; i++) {
             if (PERIODS[i][0].equals(value)) {
@@ -46,6 +59,24 @@ final class UsageFilterView {
             }
         }
         return Pastel.TEAL;
+    }
+
+    /** 周期 → 左侧小图标。 */
+    private static int periodIcon(String value) {
+        switch (value) {
+            case "today":
+                return R.drawable.ic_period_today;
+            case "last:24h0m0s":
+                return R.drawable.ic_period_24h;
+            case "7d":
+                return R.drawable.ic_period_7d;
+            case "30d":
+                return R.drawable.ic_period_30d;
+            case "all":
+                return R.drawable.ic_period_all;
+            default:
+                return R.drawable.ic_period_today;
+        }
     }
 
     private UsageFilterView() {
@@ -56,43 +87,20 @@ final class UsageFilterView {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    /** 周期胶囊条：选中=主色实心白字，未选中=描边胶囊，横向可滚动。 */
+    /** 周期胶囊条：自适应（宽屏自然宽度、窄屏等分不溢出）。 */
     static View periodBar(Activity host, Ui ui, String current, Consumer<String> onPick) {
-        HorizontalScrollView scroll = new HorizontalScrollView(host);
-        scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(host);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(2));
+        SegmentedPillBar bar = new SegmentedPillBar(host, ui);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(2));
         for (String[] opt : PERIODS) {
-            final String value = opt[0];
-            boolean on = value.equals(current);
-            int hue = periodHue(value);
-            // 注意：ui.text 第三参是「令牌下标」不是颜色值，彩色要用 textColor
-            TextView t = on
-                    ? ui.textColor(opt[1], 12.5f, Pastel.fg(host, hue), true)
-                    : ui.text(opt[1], 12.5f, M3.ON_SURFACE_VARIANT, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
-            if (on) {
-                // 选中：该周期色相的 22% 淡底，文字用饱和色
-                t.setBackground(ui.round(Pastel.fill(host, hue, 0x56), 999));
-            } else {
-                t.setBackground(ui.roundStroke(android.graphics.Color.TRANSPARENT, 999,
-                        ui.col(M3.OUTLINE_VARIANT), 1f));
-            }
-            t.setOnClickListener(v -> {
-                if (!value.equals(current) && onPick != null) {
-                    onPick.accept(value);
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = ui.dp(8);
-            row.addView(t, lp);
+            bar.addItem(opt[0], periodShortLabel(opt[0]), periodIcon(opt[0]));
         }
-        scroll.addView(row, new HorizontalScrollView.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return scroll;
+        bar.setSelected(current);
+        if (onPick != null) {
+            bar.setOnPick(v -> onPick.accept(v));
+        }
+        return bar;
     }
 
     /** 两个下拉：供应商 + 模型（圆角带边框 + ▾）。 */
@@ -141,7 +149,9 @@ final class UsageFilterView {
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setPadding(ui.dp(12), ui.dp(8), ui.dp(10), ui.dp(8));
-        b.setBackground(ui.round(Pastel.fill(host, hue, 0x42), 12));
+        // 加深底色（0x42≈26% → 0x75≈46%），并加 1dp 同色描边，浅色背景下边界更清楚
+        b.setBackground(ui.roundStroke(Pastel.fill(host, hue, 0x75), 12f,
+                Pastel.fill(host, hue, 0x8C), 1f));
         // 左侧图标：供应商=人像，模型=方块，同色相
         android.graphics.drawable.Drawable ic = host.getDrawable(
                 isProvider ? R.drawable.ic_circle_user_round : R.drawable.ic_package);

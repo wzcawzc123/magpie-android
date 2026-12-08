@@ -755,7 +755,7 @@ final class NativePageAccounts extends NativePage {
     private View expandAllBar(Map<String, List<JSONObject>> byProvider) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
+        row.setPadding(0, ui.dp(8), 0, ui.dp(2));
 
         // 统一精致的胶囊：主操作(刷新模型)用强调色，次操作(全部模型/展开)用描边款
         LinearLayout refreshModels = ui.actionButton(R.drawable.ic_rotate_cw, "刷新模型", 0, false, Pastel.SKY);
@@ -768,9 +768,14 @@ final class NativePageAccounts extends NativePage {
         allModels.setOnClickListener(v -> showAllModels());
         row.addView(allModels, mlp);
 
-        // 展开/收起合成一颗切换胶囊，靠 spacer 顶到最右
-        row.addView(new View(host), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
+        // 添加供应商：跳到 magpie 网页的「供应商」页
+        LinearLayout addProvider = ui.actionButton(R.drawable.ic_link, "添加供应商", 0, false, Pastel.SAND);
+        LinearLayout.LayoutParams alp = ui.wrap();
+        alp.leftMargin = ui.dp(8);
+        addProvider.setOnClickListener(v -> host.openProvidersPage());
+        row.addView(addProvider, alp);
 
+        // 展开/收起合成一颗切换胶囊（整行横向可滑动，不靠 spacer）
 
         boolean anyExpanded = false;
         for (String p : byProvider.keySet()) {
@@ -795,7 +800,7 @@ final class NativePageAccounts extends NativePage {
             refresh(true);
         });
         row.addView(toggle);
-        return row;
+        return ui.hScroll(row);
     }
 
     /**
