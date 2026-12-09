@@ -88,7 +88,8 @@ final class NativePageOverview extends NativePage {
         } catch (Exception ignored) {
         }
         final boolean hasCache = cachedU != null;
-        // 只在首次进入(页面还没内容)才先渲缓存，避免刷新时两次重建导致整页跳动
+        // 只在首次进入(页面还没内容)才先渲缓存；页面已有内容时【不】renderCached（避免二次 removeAllViews 重建），
+        // 有内容时的轻提示由 NativePage.refresh() 顶部的 headerSpinner 负责。
         if (hasCache && !painted && !netArrived) {
             final JSONObject cu = cachedU;
             final java.util.List<String> cpv = new java.util.ArrayList<>();
@@ -97,9 +98,34 @@ final class NativePageOverview extends NativePage {
             host.post(() -> renderCached(cu, cpv, cmv));
         }
 
-        // 2) 再从 magpie 拉最新
-        MagpieApi.Result base = MagpieApi.usage(host, p, hasCache ? 9000 : MagpieApi.READ_MS);
-        if (!base.ok()) {
+        // 2) 再从 magpie 拉最新：/api/usage 与 /api/usage/requests?limit=1 相互独立，并行发（load() 在 host.bg 后台线程里，join 不卡主线程）
+        final int tmo = hasCache ? 9000 : MagpieApi.READ_MS;
+        final MagpieApi.Result[] baseBox = new MagpieApi.Result[1];
+        final org.json.JSONArray[] seriesBox = new org.json.JSONArray[1];
+        Thread t1 = new Thread(() -> baseBox[0] = MagpieApi.usage(host, p, tmo), "ov-usage");
+        Thread t2 = new Thread(() -> {
+            try {
+                MagpieApi.Result rq = MagpieApi.requests(host, p, 1);
+                if (rq.ok() && rq.json() != null) {
+                    seriesBox[0] = NativeData.arr(rq.json(), "series");
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "ov-series");
+        t1.start();
+        t2.start();
+        try {
+            t1.join();
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
+        try {
+            t2.join();
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        }
+        MagpieApi.Result base = baseBox[0];
+        if (base == null || !base.ok()) {
             String why = base.why();
             host.post(() -> {
                 if (hasCache) {
@@ -143,16 +169,8 @@ final class NativePageOverview extends NativePage {
             UsageCache.put(host, cacheKey, u.toString());
         } catch (Exception ignored) {
         }
-        // 预加载趋势桶明细（按模型拆分），供图表按住 tooltip 用
-        org.json.JSONArray detailSeries = null;
-        try {
-            MagpieApi.Result rq = MagpieApi.requests(host, p, 1);
-            if (rq.ok() && rq.json() != null) {
-                detailSeries = NativeData.arr(rq.json(), "series");
-            }
-        } catch (Throwable ignored) {
-        }
-        trendSeries = detailSeries;
+        // 趋势桶明细（按模型拆分）已在上面的 t2 里与 usage 并行拉取，直接取结果
+        trendSeries = seriesBox[0];
         boolean fresh = !quotaPending && cachedQuotas != null
                 && cachedQuotaVersion == QuotaCache.version()
                 && System.currentTimeMillis() - quotaAt < QUOTA_TTL;

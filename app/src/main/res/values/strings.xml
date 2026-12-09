@@ -171,4 +171,5 @@
     <string name="update_testing">测试中…</string>
     <string name="update_mirror_switched">已切换：%1$s</string>
     <string name="update_mirror_test">测</string>
+    <string name="accessibility_keepalive_desc">仅用于让系统保持本软件在后台运行。此服务不读取屏幕内容、不监听按键、不收集任何信息。</string>
 </resources>

@@ -2,6 +2,7 @@ package com.magpie.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
@@ -29,6 +30,8 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * 壳内的「文件管理器」：浏览、导入、删除、复制 magpie 私有目录里的文件。
@@ -193,6 +196,14 @@ final class FileManager {
             mkDlg.show();
         });
         tools.addView(mk, mkLp);
+
+        // 导出此目录（打包成 zip 存到下载目录）
+        TextView exp = ui.pill("导出此目录", M3.TERTIARY_CONTAINER, M3.ON_TERTIARY_CONTAINER);
+        exp.setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7));
+        LinearLayout.LayoutParams expLp = ui.wrap();
+        expLp.leftMargin = ui.dp(8);
+        exp.setOnClickListener(v -> exportDir(act, ui, cur));
+        tools.addView(exp, expLp);
         box.addView(tools);
 
         // 上级目录（不越过 HOME 根）
@@ -277,8 +288,8 @@ final class FileManager {
             reopen(act, ui, f);
             return;
         }
-        // 文件：复制路径 / 重命名 / 删除
-        final String[] actions = {"复制绝对路径", "重命名", "删除"};
+        // 文件：导出 / 复制路径 / 重命名 / 删除
+        final String[] actions = {"导出到下载目录", "复制绝对路径", "重命名", "删除"};
         // 卡片式底部弹层（与全 App 弹窗样式统一）
         android.app.Dialog dlg = new android.app.Dialog(act, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
@@ -292,6 +303,7 @@ final class FileManager {
         root.addView(ui.text(f.getName(), 19, M3.ON_SURFACE, true));
 
         Runnable[] runs = {
+                () -> exportFile(act, ui, f),
                 () -> copyToClipboard(act, f.getAbsolutePath()),
                 () -> rename(act, ui, f),
                 () -> confirmDelete(act, ui, f),
@@ -319,6 +331,220 @@ final class FileManager {
             w.setGravity(android.view.Gravity.BOTTOM);
         }
         dlg.show();
+    }
+
+    // ---------------------- 导出到下载目录 ----------------------
+
+    /** 导出单个文件到下载目录（后台线程，完成后主线程 Toast 实际路径）。 */
+    private static void exportFile(final Activity act, final Ui ui, final File f) {
+        new Thread(() -> {
+            try {
+                File out = ExportUtil.saveToDownload(act, f, f.getName(), mimeOf(f));
+                act.runOnUiThread(() -> Toast.makeText(act,
+                        "已导出到 " + out.getAbsolutePath(), Toast.LENGTH_LONG).show());
+            } catch (Throwable t) {
+                final String m = t.getMessage() == null ? t.toString() : t.getMessage();
+                act.runOnUiThread(() -> Toast.makeText(act, "导出失败：" + m, Toast.LENGTH_LONG).show());
+            }
+        }, "magpie-export-file").start();
+    }
+
+    private static String mimeOf(File f) {
+        String n = f.getName().toLowerCase(Locale.US);
+        if (n.endsWith(".md")) return "text/markdown";
+        if (n.endsWith(".json")) return "application/json";
+        if (n.endsWith(".mjs") || n.endsWith(".js")) return "text/javascript";
+        if (n.endsWith(".txt") || n.endsWith(".log")) return "text/plain";
+        if (n.endsWith(".zip")) return "application/zip";
+        return "application/octet-stream";
+    }
+
+    /** 导出当前目录：>50MB 先确认，然后后台打包 zip 存下载目录。 */
+    private static void exportDir(final Activity act, final Ui ui, final File dir) {
+        final long size = dirSize(dir);
+        if (size > 50L * 1024 * 1024) {
+            AlertDialog dlg = new AlertDialog.Builder(act)
+                    .setTitle("导出此目录")
+                    .setMessage("这个目录约 " + human(size) + "，打包可能需要一会儿，确定吗？")
+                    .setPositiveButton("打包导出", (d, w) -> doExportDir(act, ui, dir))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+            styleDialog(act, ui, dlg);
+            dlg.show();
+            return;
+        }
+        doExportDir(act, ui, dir);
+    }
+
+    private static void doExportDir(final Activity act, final Ui ui, final File dir) {
+        final ProgressDialog pd = new ProgressDialog(act);
+        pd.setMessage("正在打包…");
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            File tmp = null;
+            try {
+                String safe = safeName(dir.getName());
+                String stamp = new SimpleDateFormat("MMdd-HHmm", Locale.US).format(new Date());
+                String zipName = safe + "-" + stamp + ".zip";
+                tmp = new File(act.getCacheDir(), zipName);
+                final int[] c = new int[3]; // files, skipped, entries
+                try (ZipOutputStream z = new ZipOutputStream(
+                        new java.io.BufferedOutputStream(new FileOutputStream(tmp)))) {
+                    walkZip(dir, dir, z, c, true);
+                }
+                if (c[2] == 0) {
+                    final File ftmp = tmp;
+                    act.runOnUiThread(() -> {
+                        pd.dismiss();
+                        Toast.makeText(act, "这个目录是空的", Toast.LENGTH_SHORT).show();
+                    });
+                    if (ftmp != null) {
+                        ftmp.delete();
+                    }
+                    return;
+                }
+                final int nFiles = c[0];
+                final int nSkip = c[1];
+                File out = ExportUtil.saveToDownload(act, tmp, zipName, "application/zip");
+                final String path = out.getAbsolutePath();
+                final File ftmp = tmp;
+                act.runOnUiThread(() -> {
+                    pd.dismiss();
+                    String msg = "已导出 " + nFiles + " 个文件到 " + path;
+                    if (nSkip > 0) {
+                        msg += "（" + nSkip + " 个文件读不到，已跳过）";
+                    }
+                    Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
+                });
+                if (ftmp != null) {
+                    ftmp.delete();
+                }
+            } catch (Throwable t) {
+                final String m = t.getMessage() == null ? t.toString() : t.getMessage();
+                final File ftmp = tmp;
+                act.runOnUiThread(() -> {
+                    pd.dismiss();
+                    Toast.makeText(act, "导出失败：" + m, Toast.LENGTH_LONG).show();
+                });
+                if (ftmp != null) {
+                    ftmp.delete();
+                }
+            }
+        }, "magpie-export-dir").start();
+    }
+
+    /** 递归统计目录大小（跳过符号链接，避免循环/跟进目标）。 */
+    private static long dirSize(File f) {
+        if (f == null) {
+            return 0;
+        }
+        try {
+            android.system.StructStat st = android.system.Os.lstat(f.getAbsolutePath());
+            if (st != null && android.system.OsConstants.S_ISLNK(st.st_mode)) {
+                return 0;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!f.exists()) {
+            return 0;
+        }
+        if (f.isFile()) {
+            return f.length();
+        }
+        long total = 0;
+        File[] kids = f.listFiles();
+        if (kids != null) {
+            for (File k : kids) {
+                total += dirSize(k);
+            }
+        }
+        return total;
+    }
+
+    /** 递归打包；跳过符号链接（不跟进）、不可读文件计数跳过。c={files,skipped,entries}。 */
+    private static void walkZip(File root, File f, ZipOutputStream z, int[] c, boolean isRoot) {
+        if (f == null) {
+            return;
+        }
+        try {
+            android.system.StructStat st = android.system.Os.lstat(f.getAbsolutePath());
+            if (st != null && android.system.OsConstants.S_ISLNK(st.st_mode)) {
+                c[1]++; // 符号链接：跳过，绝不跟进
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (f.isDirectory()) {
+            if (!isRoot) {
+                String rel = relPath(root, f);
+                if (!rel.isEmpty()) {
+                    try {
+                        z.putNextEntry(new ZipEntry(rel.endsWith("/") ? rel : rel + "/"));
+                        z.closeEntry();
+                        c[2]++;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            File[] kids = f.listFiles();
+            if (kids != null) {
+                java.util.Arrays.sort(kids);
+                for (File k : kids) {
+                    walkZip(root, k, z, c, false);
+                }
+            }
+        } else {
+            String rel = relPath(root, f);
+            try (InputStream in = new FileInputStream(f)) {
+                z.putNextEntry(new ZipEntry(rel));
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    z.write(buf, 0, n);
+                }
+                z.closeEntry();
+                c[0]++;
+                c[2]++;
+            } catch (Throwable t) {
+                c[1]++; // 读不到：跳过
+            }
+        }
+    }
+
+    /** 相对 root 的 zip 路径（用 / 分隔）。 */
+    private static String relPath(File root, File f) {
+        String r = root.getAbsolutePath();
+        String p = f.getAbsolutePath();
+        if (p.equals(r)) {
+            return "";
+        }
+        String s = p.substring(Math.min(p.length(), r.length()));
+        if (s.startsWith(File.separator)) {
+            s = s.substring(1);
+        }
+        return s.replace(File.separatorChar, '/');
+    }
+
+    private static String safeName(String n) {
+        if (n == null) {
+            return "magpie-export";
+        }
+        String s = n.trim().replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        if (s.isEmpty()) {
+            return "magpie-export";
+        }
+        return s;
+    }
+
+    private static String human(long b) {
+        if (b < 1024) {
+            return b + " B";
+        }
+        if (b < 1024 * 1024) {
+            return String.format(Locale.US, "%.1f KB", b / 1024.0);
+        }
+        return String.format(Locale.US, "%.1f MB", b / 1048576.0);
     }
 
     private static View row(final Activity act, final Ui ui, String name, String size,

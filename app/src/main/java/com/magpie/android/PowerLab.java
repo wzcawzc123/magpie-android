@@ -173,6 +173,104 @@ final class PowerLab {
             dd.show();
         });
 
+        // ---- 防冻结（实验）：静音音频保活 ----
+        root.addView(ui.groupTitle(R.drawable.ic_shield_check, "防冻结（实验）"));
+
+        TextView saIntro = ui.text("这一组是给「后台老被系统冻结」的人用的：会占用一点电量和系统资源，"
+                        + "换来的是后台更不容易被清理。如果你没有遇到后台被杀，保持关闭即可。",
+                11.5f, M3.ON_SURFACE_VARIANT, false);
+        saIntro.setLineSpacing(ui.dp(2), 1f);
+        saIntro.setLayoutParams(ui.matchWrap(8));
+        root.addView(saIntro);
+
+        TextView saHint = ui.text("让系统把本软件当成「正在播放的音频应用」，后台冻结会明显宽松。\n"
+                        + "音频是绝对静音的，听不见、不占扬声器，但会持续占用一个音频通道，"
+                        + "会有轻微耗电——这是换取保活的代价。\n"
+                        + "检测到你在放音乐或通话时会自动让出，不会打断你。",
+                11.5f, M3.ON_SURFACE_VARIANT, false);
+        saHint.setLineSpacing(ui.dp(2), 1f);
+        saHint.setLayoutParams(ui.matchWrap(8));
+        root.addView(saHint);
+
+        final android.widget.Switch saSw = new android.widget.Switch(act);
+        saSw.setText("启用静音音频保活");
+        saSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
+        saSw.setTextColor(ui.col(M3.ON_SURFACE));
+        saSw.setChecked(Prefs.silentAudio(act));
+        root.addView(saSw);
+
+        final TextView saStatus = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        saStatus.setLayoutParams(ui.matchWrap(6));
+        root.addView(saStatus);
+
+        final Runnable saUpdate = () -> saStatus.setText(silentAudioStatus(act));
+        saUpdate.run();
+
+        saSw.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setSilentAudio(act, checked);
+            if (checked) {
+                SilentAudio.start(act);
+            } else {
+                SilentAudio.stop(act);
+            }
+            saUpdate.run();
+            android.widget.Toast.makeText(act,
+                    checked ? "已开启静音音频保活" : "已关闭静音音频保活",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        });
+
+        // ---- 无障碍防冻结通道（不读屏）----
+        TextView a11yHint = ui.text("绑定一个不读取屏幕内容的无障碍服务，让系统把本软件当成「正在辅助用户」"
+                        + "的应用，进程优先级更高，抗后台清理效果最明显。\n"
+                        + "此服务不读屏、不监听按键、不收集任何信息。\n"
+                        + "需要你手动去系统设置里勾选，且部分系统会在通知栏常驻提示。",
+                11.5f, M3.ON_SURFACE_VARIANT, false);
+        a11yHint.setLineSpacing(ui.dp(2), 1f);
+        a11yHint.setLayoutParams(ui.matchWrap(8));
+        root.addView(a11yHint);
+
+        final android.widget.Switch a11ySw = new android.widget.Switch(act);
+        a11ySw.setText("无障碍防冻结通道（不读屏）");
+        a11ySw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
+        a11ySw.setTextColor(ui.col(M3.ON_SURFACE));
+        a11ySw.setChecked(Prefs.a11yKeepAlive(act));
+        root.addView(a11ySw);
+
+        final TextView a11yStatus = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        a11yStatus.setLayoutParams(ui.matchWrap(6));
+        root.addView(a11yStatus);
+
+        final TextView a11yBtn = ui.pill("去系统设置开启", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
+        a11yBtn.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        LinearLayout.LayoutParams a11yLp = ui.matchWrap(8);
+        a11yBtn.setLayoutParams(a11yLp);
+        root.addView(a11yBtn);
+
+        final Runnable a11yUpdate = () -> a11yStatus.setText(a11yStatus(act));
+        a11yUpdate.run();
+
+        final Runnable openA11y = () -> {
+            try {
+                act.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                toast(act, "请在列表里找到 Magpie 并打开");
+            } catch (Exception e) {
+                toast(act, "打不开系统设置，请手动去 设置 → 无障碍");
+            }
+        };
+
+        a11ySw.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setA11yKeepAlive(act, checked);
+            if (checked) {
+                // 无障碍服务不能靠代码直接开，跳系统设置让用户勾选
+                openA11y.run();
+            } else {
+                AccessibilityKeepAlive.disableSelfIfConnected();
+                toast(act, "已关闭无障碍防冻结通道");
+            }
+            a11yUpdate.run();
+        });
+        a11yBtn.setOnClickListener(v -> openA11y.run());
+
         // ---- 二、adb / Shizuku 命令 ----
         root.addView(ui.groupTitle(R.drawable.ic_terminal, "adb / Shizuku 命令"));
 
@@ -419,6 +517,31 @@ final class PowerLab {
             default:
                 return bg;
         }
+    }
+
+    /** 无障碍防冻结通道的状态文案。 */
+    private static String a11yStatus(Context act) {
+        if (AccessibilityKeepAlive.isConnected()) {
+            return "当前：已连接";
+        }
+        if (Prefs.a11yKeepAlive(act)) {
+            return "当前：已在系统设置里开启但未连接";
+        }
+        return "当前：已关闭";
+    }
+
+    /** 静音音频保活的状态文案（给「防冻结（实验）」状态行用）。 */
+    private static String silentAudioStatus(Context act) {
+        if (!Prefs.silentAudio(act)) {
+            return "当前：已关闭";
+        }
+        if (SilentAudio.isYielding()) {
+            return "当前：已避让（检测到音乐或通话）";
+        }
+        if (SilentAudio.isRunning()) {
+            return "当前：运行中";
+        }
+        return "当前：已关闭";
     }
 
     /** 读 Shizuku 状态并显示。 */

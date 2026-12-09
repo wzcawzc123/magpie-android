@@ -129,7 +129,91 @@ final class PartSheet {
                             ViewGroup.LayoutParams.WRAP_CONTENT));
                     return;
                 }
-                body.addView(codeBlock(act, ui, blockTitle, text));
+                final String full = text;
+                // 顶部「复制全文」兜底（分块后跨块选中失效）
+                TextView copy = ui.pill("复制全文", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
+                copy.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+                LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                copyLp.topMargin = ui.dp(10);
+                copy.setOnClickListener(v -> {
+                    try {
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) act.getSystemService(
+                                        android.content.Context.CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("magpie-part", full));
+                        android.widget.Toast.makeText(act, "已复制全文（" + full.length() + " 字符）",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Throwable err) {
+                        android.widget.Toast.makeText(act, "复制失败",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                });
+                root.addView(copy, 2, copyLp);
+
+                final java.util.List<String> chunks = splitChunks(full);
+                final int totalLines = countLines(full);
+                final TextView footer = ui.text("", 10.5f, M3.ON_SURFACE_VARIANT, false);
+                footer.setPadding(0, ui.dp(8), 0, 0);
+                final int[] next = {0};
+                final boolean[] appending = {false};
+
+                // 先渲染首屏（≤3 块全渲染；>3 块渲染前 3 块，其余滚动追加）
+                int first = Math.min(3, chunks.size());
+                for (int i = 0; i < first; i++) {
+                    body.addView(chunkView(act, ui, chunks.get(i)));
+                }
+                next[0] = first;
+                if (next[0] >= chunks.size()) {
+                    footer.setText("已全部显示 · 共 " + totalLines + " 行");
+                } else {
+                    footer.setText("继续下滑加载更多…");
+                }
+                body.addView(footer);
+
+                final Runnable[] appendRef = new Runnable[1];
+                appendRef[0] = () -> {
+                    if (appending[0] || next[0] >= chunks.size()) {
+                        return;
+                    }
+                    appending[0] = true;
+                    final TextView loadingRow = ui.text("正在加载…", 11,
+                            M3.ON_SURFACE_VARIANT, false);
+                    loadingRow.setPadding(0, ui.dp(6), 0, ui.dp(6));
+                    body.removeView(footer);
+                    body.addView(loadingRow);
+                    body.addView(footer);
+                    body.post(() -> {
+                        try {
+                            body.removeView(loadingRow);
+                            int add = Math.min(2, chunks.size() - next[0]);
+                            for (int k = 0; k < add; k++) {
+                                body.addView(chunkView(act, ui, chunks.get(next[0])),
+                                        body.getChildCount() - 1);
+                                next[0]++;
+                            }
+                            if (next[0] >= chunks.size()) {
+                                footer.setText("已全部显示 · 共 " + totalLines + " 行");
+                            } else {
+                                footer.setText("继续下滑加载更多…");
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                        appending[0] = false;
+                    });
+                };
+                scroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
+                    if (appending[0] || next[0] >= chunks.size()) {
+                        return;
+                    }
+                    if (scroll.getChildAt(0) == null) {
+                        return;
+                    }
+                    int remaining = scroll.getChildAt(0).getHeight() - (sy + scroll.getHeight());
+                    if (remaining < ui.dp(600)) {
+                        appendRef[0].run();
+                    }
+                });
             });
         }, "magpie-part");
         th.setDaemon(true);
@@ -275,6 +359,79 @@ final class PartSheet {
             }
         }
         return NativeData.str(t, "name", "?");
+    }
+
+    private static final int CHUNK_LINES = 200;
+
+    /** 按行切块；切点优先靠近空行 / 右花括号等天然边界。 */
+    private static java.util.List<String> splitChunks(String text) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            out.add("");
+            return out;
+        }
+        String[] lines = text.split("\n", -1);
+        int i = 0;
+        while (i < lines.length) {
+            int end = Math.min(lines.length, i + CHUNK_LINES);
+            if (end < lines.length) {
+                int lo = Math.max(i + CHUNK_LINES - 20, i + 1);
+                int hi = Math.min(lines.length, i + CHUNK_LINES + 20);
+                int chosen = -1;
+                for (int k = lo; k < hi; k++) {
+                    String ln = lines[k - 1].trim();
+                    if (ln.isEmpty() || ln.endsWith("}") || ln.endsWith("},")) {
+                        chosen = k;
+                        if (ln.isEmpty()) {
+                            break;
+                        }
+                    }
+                }
+                if (chosen > i) {
+                    end = chosen;
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int k = i; k < end; k++) {
+                sb.append(lines[k]);
+                if (k < end - 1) {
+                    sb.append('\n');
+                }
+            }
+            String chunk = sb.toString();
+            // 超长单行再按 30000 字符硬切
+            while (chunk.length() > 30000) {
+                out.add(chunk.substring(0, 30000));
+                chunk = chunk.substring(30000);
+            }
+            out.add(chunk);
+            i = end;
+        }
+        return out;
+    }
+
+    private static int countLines(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        int n = 1;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static TextView chunkView(Activity act, Ui ui, String chunk) {
+        TextView tv = ui.mono(chunk, 10.5f, M3.ON_SURFACE_VARIANT);
+        tv.setLineSpacing(ui.dp(1), 1f);
+        tv.setTextIsSelectable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = ui.dp(8);
+        tv.setLayoutParams(lp);
+        return tv;
     }
 
     /** 一块等宽的原文框。 */

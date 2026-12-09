@@ -54,6 +54,30 @@ QQ 群：**magpie手机移植版**（1053848850）
 - 为什么会有内置版：magpie 的插件依赖一个 108 MB 的 JS 运行时 `bun`，完整版是运行时再去 GitHub 下载。国内访问 `api.github.com` 常被拒（403），就会卡住。内置版把它直接打进包里，代价是包大 108 MB。
 - 蓝奏云只提供完整版和轻量包（内置版 207 MB 超过单文件 100 MB 限制），内置版请从 GitHub Releases 下载。
 
+### 配套：后台保活模块
+
+国产系统（小米 / 澎湃OS 等）会冻结后台进程，网关在后台容易掉线。如果遇到这种情况，可以配合安装 LSPosed 保活模块：
+
+**magpie手机版保活模块** → [蓝奏云下载](https://wwbcx.lanzout.com/ix8bu4j3d1qh)　提取码：`awqv`
+
+模块提供：
+
+- **系统级防杀**：拦截系统框架对 magpie 的强制停止与后台清理
+- **进程内防自杀**：拦截 `Process.killProcess`（`System.exit` 拦截默认关闭，避免影响正常退出）
+- **WakeLock 保持唤醒**：长连接不断
+- **Service 自动前台化**：提升进程优先级
+- **可选增强心跳**：广播 + TCP 探测
+
+**使用前提与步骤**
+
+1. 设备已安装 [LSPosed](https://github.com/LSPosed/LSPosed)（或 EdXposed）
+2. 安装模块 APK
+3. 打开 LSPosed 管理器 → 模块 → 启用「magpie手机版保活模块」
+4. 作用域勾选 **`com.magpie.android`** 和 **系统框架（android）** —— 只勾前者，系统级防杀不生效
+5. 强制停止 magpie 后重新打开（或重启手机）生效
+
+模块设置里可配置目标包名（支持多个）、各项保活开关、WakeLock 间隔与持有时间、心跳 Action 等。
+
 ## 上游官方仓库 [yetone/magpie](https://github.com/yetone/magpie)
 
 ## 它是什么

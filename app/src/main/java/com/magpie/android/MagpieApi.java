@@ -30,6 +30,15 @@ final class MagpieApi {
 
     private static final String TAG = "MagpieApi";
 
+    /** 401 自愈防抖：30 秒内最多自愈一次，避免多页面并发触发连环重启。 */
+    private static final java.util.concurrent.atomic.AtomicLong lastHealAt =
+            new java.util.concurrent.atomic.AtomicLong(0);
+    /** 连续自愈失败计数：连续 2 次就长退避 5 分钟，避免无限重启。 */
+    private static final java.util.concurrent.atomic.AtomicInteger healFails =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    /** 自愈成功的时间戳；MainActivity 看到它变化就重新加载 WebView（让 ?k= 用上新 key）。 */
+    public static volatile long webHealAt;
+
     /**
      * 单次响应读多大就停。
      *
@@ -233,7 +242,8 @@ final class MagpieApi {
     // 传输层
     // ------------------------------------------------------------------
 
-    static Result get(Context ctx, String path, int connectMs, int readMs) {
+    /** 原始 GET：不做 401 自愈（自愈/探活内部用它，避免递归）。 */
+    private static Result getOnce(Context ctx, String path, int connectMs, int readMs) {
         Result r = req(ctx, "GET", path, null, connectMs, readMs);
         // 成功的 GET 自动写页面缓存（供「先缓存后刷新」）；失败/异常不影响返回
         try {
@@ -243,6 +253,75 @@ final class MagpieApi {
         } catch (Throwable ignored) {
         }
         return r;
+    }
+
+    /** GET + 401 自愈：检测到 401 就重启网关对齐 key，然后只重试一次。 */
+    static Result get(Context ctx, String path, int connectMs, int readMs) {
+        Result r = getOnce(ctx, path, connectMs, readMs);
+        if (r.code != 401) {
+            return r;
+        }
+        // 端口被别人占着 → 重启自己的网关不可能成功，别再自愈循环
+        if (GatewayService.portConflict != 0) {
+            return r;
+        }
+        if (!claimHeal()) {
+            return r; // 30 秒防抖内：不再自愈，原结果返回
+        }
+        final Context app = ctx.getApplicationContext();
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            // 主线程绝不 sleep：异步自愈，本次直接返回原结果
+            new Thread(() -> heal(app), "magpie-key-heal").start();
+            return r;
+        }
+        if (heal(app)) {
+            r = getOnce(ctx, path, connectMs, readMs); // 只重试一次
+        }
+        return r;
+    }
+
+    /** 抢占一次自愈名额（30 秒一个）。 */
+    private static boolean claimHeal() {
+        long now = System.currentTimeMillis();
+        long prev = lastHealAt.get();
+        if (now - prev < 30_000) {
+            return false;
+        }
+        return lastHealAt.compareAndSet(prev, now);
+    }
+
+    /** 重启网关并等它就绪（最多 15s）。成功返回 true。只能在后台线程调用（会 sleep）。 */
+    private static boolean heal(Context ctx) {
+        try {
+            GatewayService.appendLog("检测到 401（密钥不同步），重启网关对齐 key");
+            GatewayService.restart(ctx);
+            long end = System.currentTimeMillis() + 15_000;
+            while (System.currentTimeMillis() < end) {
+                Thread.sleep(600);
+                Result probe = getOnce(ctx, "/api/state?last=1", 1500, 2500);
+                if (probe.code == 200) {
+                    GatewayService.appendLog("密钥自愈完成");
+                    webHealAt = System.currentTimeMillis();
+                    healFails.set(0);
+                    return true;
+                }
+            }
+            GatewayService.appendLog("密钥自愈超时（15 秒）");
+        } catch (Throwable t) {
+            GatewayService.appendLog("密钥自愈失败：" + t);
+        }
+        try {
+            String lk = Prefs.webKey(ctx);
+            GatewayService.appendLog("密钥自愈失败，本地 key="
+                    + (lk != null && lk.length() >= 8 ? lk.substring(0, 8) + "…" : "?"));
+        } catch (Throwable ignored) {
+        }
+        // 连续失败 2 次 → 长退避 5 分钟，避免无限重启循环
+        if (healFails.incrementAndGet() >= 2) {
+            lastHealAt.set(System.currentTimeMillis() + 5 * 60_000L);
+            GatewayService.appendLog("密钥自愈连续失败 2 次，暂停 5 分钟再试");
+        }
+        return false;
     }
 
     /** 取某个 path 的缓存 Result（ok=true、body=缓存）；没有缓存返回 null。 */
@@ -262,7 +341,16 @@ final class MagpieApi {
     }
 
     static Result post(Context ctx, String path, String json, int readMs) {
-        return req(ctx, "POST", path, json, CONNECT_MS, readMs);
+        Result r = req(ctx, "POST", path, json, CONNECT_MS, readMs);
+        if (r.code == 401 && GatewayService.portConflict == 0 && claimHeal()) {
+            final Context app = ctx.getApplicationContext();
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                new Thread(() -> heal(app), "magpie-key-heal").start();
+            } else if (heal(app)) {
+                r = req(ctx, "POST", path, json, CONNECT_MS, readMs); // 只重试一次
+            }
+        }
+        return r;
     }
 
     private static Result req(Context ctx, String method, String path, String body,

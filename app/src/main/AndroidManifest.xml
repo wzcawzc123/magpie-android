@@ -109,6 +109,20 @@
             </intent-filter>
         </service>
 
+        <!-- 无障碍防冻结通道：不读屏（canRetrieveWindowContent=false），只为抬高进程优先级。 -->
+        <service
+            android:name=".AccessibilityKeepAlive"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
         <!-- 手写 FileProvider：给系统安装器提供已下载 APK 的 content:// 读取通道 -->
         <provider
             android:name=".ApkFileProvider"

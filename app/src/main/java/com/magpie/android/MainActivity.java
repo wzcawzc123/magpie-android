@@ -115,6 +115,8 @@ public class MainActivity extends Activity implements MenuSheet.Host {
     private final java.util.ArrayList<Runnable> jumpTasks = new java.util.ArrayList<>();
     /** 重建 WebView 期间挡住重复回调，别一次死两个进程建出三个页面。 */
     private volatile boolean webRebuilding;
+    /** 上次看到的 MagpieApi 自愈时间戳：变了就重载 WebView。 */
+    private long lastSeenHealAt;
     /** Activity 不可见后，按设置延迟释放 WebView；不碰 GatewayService。 */
     private boolean appInBackground;
     private boolean webReleased;
@@ -288,6 +290,13 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         }
         ui.removeCallbacks(loginRequestPoll);
         ui.postDelayed(loginRequestPoll, 500);
+        // MagpieApi 自愈成功了（web key 已对齐）→ 用新 ?k= 重新加载 WebView，别停在 Sign in 页
+        if (MagpieApi.webHealAt > lastSeenHealAt) {
+            lastSeenHealAt = MagpieApi.webHealAt;
+            if (web != null && isInternal(web.getUrl())) {
+                web.reload();
+            }
+        }
         if (webReleased && web == null) {
             rebuildWeb(false);
             webReleased = false;

@@ -8,7 +8,11 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.StatFs;
 import android.provider.DocumentsContract;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -16,6 +20,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -26,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 插件与登录相关的壳侧动作，从 MainActivity 抽出来给两个界面共用。
@@ -44,6 +52,9 @@ final class PluginTools {
 
     /** SAF 选文件夹的请求码，Activity 侧 onActivityResult 用它认领。 */
     static final int REQ_PLUGIN_DIR = 40;
+
+    /** 导入并发锁：连点两次只跑一个，避免并发写同一目录。 */
+    private static final AtomicBoolean importing = new AtomicBoolean(false);
 
     private PluginTools() {
     }
@@ -92,8 +103,8 @@ final class PluginTools {
             }
         }
         if (names.isEmpty()) {
-            // 空文件夹：直接确认导入文件夹本身
-            confirmSingle(act, tree, rootId, folderNameOf(act, tree, rootId), true, style);
+            // 空文件夹：不要当插件导入（旧逻辑会把空目录当插件，产生垃圾条目）
+            Toast.makeText(act, "这个文件夹里没有可导入的插件", Toast.LENGTH_SHORT).show();
             return;
         }
         final String[] items = names.toArray(new String[0]);
@@ -150,6 +161,11 @@ final class PluginTools {
     private static void importSelected(final Activity act, final Uri tree,
                                        final List<String> ids, final List<String> names,
                                        final List<Boolean> dirs) {
+        // 并发保护：连点只跑一个
+        if (!importing.compareAndSet(false, true)) {
+            Toast.makeText(act, "正在导入，请稍候", Toast.LENGTH_SHORT).show();
+            return;
+        }
         final ProgressDialog pd = new ProgressDialog(act);
         pd.setMessage(act.getString(R.string.plugin_importing));
         pd.setIndeterminate(true);
@@ -161,6 +177,16 @@ final class PluginTools {
                 File pluginsDir = new File(GatewayService.dataDir(act), "plugins-local");
                 if (!pluginsDir.isDirectory() && !pluginsDir.mkdirs()) {
                     throw new IOException("无法创建插件目录");
+                }
+                // 空间检查：低于 50MB 直接报错
+                try {
+                    StatFs sfs = new StatFs(pluginsDir.getAbsolutePath());
+                    if (sfs.getAvailableBytes() < 50L * 1024 * 1024) {
+                        throw new IOException("存储空间不足（<50MB），请清理后重试");
+                    }
+                } catch (IOException ioe) {
+                    throw ioe;
+                } catch (Throwable ignored) {
                 }
                 int ok = 0;
                 final StringBuilder errs = new StringBuilder();
@@ -195,56 +221,204 @@ final class PluginTools {
                     Toast.makeText(act, act.getString(R.string.plugin_import_failed, msg),
                             Toast.LENGTH_LONG).show();
                 });
+            } finally {
+                importing.set(false);
             }
         }, "magpie-plugin-import").start();
     }
 
-    /** 导入单个插件：目录递归拷贝，文件直接拷；tar.gz/tgz/zip 先解压再交给 magpie。 */
+    /**
+     * 导入单个插件（原子替换）：目录递归拷贝；tar.gz/tgz/zip 解压；普通文件直接拷。
+     *
+     * <p>流程：拷/解到 {@code plugins-local/.<name>.tmp-<ts>} → 校验 package.json →
+     * 旧目录改名 {@code .old-<ts>} → tmp 改名正式名 → POST /api/plugins/add → 回读校验 →
+     * 成功才删 old。任一步失败都回滚，原插件目录保持可用。
+     */
     private static void importOne(Activity act, Uri tree, String childId, String rawName,
                                   boolean dir, File pluginsDir) throws IOException {
         String name = sanitize(rawName);
-        String spec;
-        if (dir) {
+        boolean archive = !dir && (name.endsWith(".tar.gz") || name.endsWith(".tgz")
+                || name.endsWith(".zip"));
+        String baseName = archive ? name.replaceFirst("\\.(tar\\.gz|tgz|zip)$", "") : name;
+        if (baseName.isEmpty()) {
+            baseName = "plugin";
+        }
+        long ts = System.currentTimeMillis();
+
+        // 普通单文件：原子替换文件（不涉及 package.json 目录校验）
+        if (!dir && !archive) {
             File dst = new File(pluginsDir, name);
-            if (dst.exists()) {
-                deleteRecursive(dst);
-            }
-            if (!dst.mkdirs()) {
-                throw new IOException("无法创建 " + name);
-            }
-            copyTree(act, tree, childId, dst);
-            spec = dst.getAbsolutePath();
-        } else {
-            File dst = new File(pluginsDir, name);
-            if (dst.exists()) {
-                dst.delete();
-            }
-            copyFile(act, DocumentsContract.buildDocumentUriUsingTree(tree, childId), dst);
-            if (name.endsWith(".tar.gz") || name.endsWith(".tgz") || name.endsWith(".zip")) {
-                String dirName = name.replaceFirst("\\.(tar\\.gz|tgz|zip)$", "");
-                File exDir = new File(pluginsDir, dirName);
-                if (exDir.exists()) {
-                    deleteRecursive(exDir);
+            File tmpFile = new File(pluginsDir, "." + name + ".tmp-" + ts);
+            File oldFile = new File(pluginsDir, "." + name + ".old-" + ts);
+            deleteRecursive(tmpFile);
+            deleteRecursive(oldFile);
+            try {
+                copyFile(act, DocumentsContract.buildDocumentUriUsingTree(tree, childId), tmpFile);
+                boolean had = dst.exists();
+                if (had) {
+                    deleteRecursive(oldFile);
+                    if (!dst.renameTo(oldFile)) {
+                        throw new IOException("旧文件改名失败 " + name);
+                    }
                 }
-                if (!exDir.mkdirs()) {
-                    throw new IOException("无法创建 " + dirName);
+                if (!tmpFile.renameTo(dst)) {
+                    if (had && oldFile.exists()) {
+                        oldFile.renameTo(dst);
+                    }
+                    throw new IOException("替换失败 " + name);
                 }
-                if (name.endsWith(".zip")) {
-                    unzip(dst, exDir);
-                } else {
-                    untar(dst, exDir);
+                String err = postPluginAdd(act, dst.getAbsolutePath());
+                if (err != null) {
+                    rollback(dst, oldFile, had);
+                    throw new IOException(err);
                 }
-                dst.delete();
-                spec = exDir.getAbsolutePath();
+                if (!pluginListed(act, dst.getAbsolutePath())) {
+                    rollback(dst, oldFile, had);
+                    throw new IOException("magpie 没有加载成功（回读不到 " + name + "）");
+                }
+                if (had) {
+                    deleteRecursive(oldFile);
+                }
+                Prefs.addImportedPlugin(act, name);
+                return;
+            } catch (IOException e) {
+                deleteRecursive(tmpFile);
+                throw e;
+            }
+        }
+
+        // 目录 / 压缩包：原子替换目录
+        File dst = new File(pluginsDir, baseName);
+        File tmp = new File(pluginsDir, "." + baseName + ".tmp-" + ts);
+        File old = new File(pluginsDir, "." + baseName + ".old-" + ts);
+        File archTmp = new File(pluginsDir, "." + baseName + ".arch-" + ts);
+        deleteRecursive(tmp);
+        deleteRecursive(archTmp);
+        try {
+            if (!tmp.mkdirs()) {
+                throw new IOException("无法创建临时目录 " + tmp.getName());
+            }
+            if (dir) {
+                copyTree(act, tree, childId, tmp);
             } else {
-                spec = dst.getAbsolutePath();
+                copyFile(act, DocumentsContract.buildDocumentUriUsingTree(tree, childId), archTmp);
+                if (name.endsWith(".zip")) {
+                    unzip(archTmp, tmp);
+                } else {
+                    untar(archTmp, tmp);
+                }
+                deleteRecursive(archTmp);
+            }
+            validatePackageJson(tmp);
+            boolean had = dst.exists();
+            if (had) {
+                deleteRecursive(old);
+                if (!dst.renameTo(old)) {
+                    throw new IOException("旧目录改名失败 " + baseName);
+                }
+            }
+            if (!tmp.renameTo(dst)) {
+                if (had && old.exists()) {
+                    old.renameTo(dst);
+                }
+                throw new IOException("替换失败 " + baseName);
+            }
+            String err = postPluginAdd(act, dst.getAbsolutePath());
+            if (err != null) {
+                rollback(dst, old, had);
+                throw new IOException(err);
+            }
+            if (!pluginListed(act, dst.getAbsolutePath())) {
+                rollback(dst, old, had);
+                throw new IOException("magpie 没有加载成功（回读不到 " + baseName + "）");
+            }
+            if (had) {
+                deleteRecursive(old);
+            }
+            Prefs.addImportedPlugin(act, baseName);
+        } catch (IOException e) {
+            deleteRecursive(tmp);
+            deleteRecursive(archTmp);
+            throw e;
+        }
+    }
+
+    /** 回滚到旧目录/旧文件；没有旧的就直接删掉新落地的。 */
+    private static void rollback(File dst, File old, boolean had) {
+        deleteRecursive(dst);
+        if (had && old.exists()) {
+            old.renameTo(dst);
+        }
+    }
+
+    /** 校验目录里 package.json 存在、能解析、有 name。不合格抛 IOException。 */
+    private static void validatePackageJson(File dir) throws IOException {
+        File pj = new File(dir, "package.json");
+        if (!pj.isFile()) {
+            throw new IOException("这个文件夹不是 magpie 插件（缺 package.json）");
+        }
+        JSONObject o;
+        try {
+            o = new JSONObject(readTextFile(pj));
+        } catch (Exception e) {
+            throw new IOException("package.json 解析失败：" + e.getMessage());
+        }
+        if (o.optString("name", "").trim().isEmpty()) {
+            throw new IOException("package.json 缺少 name 字段");
+        }
+    }
+
+    /** 回读 /api/plugins，确认 spec 里确实出现了这个路径（导入成功校验）。 */
+    private static boolean pluginListed(Context ctx, String specAbs) {
+        try {
+            MagpieApi.Result r = MagpieApi.get(ctx, "/api/plugins",
+                    MagpieApi.CONNECT_MS, MagpieApi.READ_MS);
+            if (!r.ok() || r.body == null) {
+                return false;
+            }
+            JSONObject o = new JSONObject(r.body);
+            if (!o.has("plugins")) {
+                return false;
+            }
+            JSONArray arr = o.optJSONArray("plugins");
+            if (arr == null) {
+                return false;
+            }
+            String needle = stripSlash(specAbs);
+            String tail = "/plugins-local/" + new File(needle).getName();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject p = arr.optJSONObject(i);
+                if (p == null) {
+                    continue;
+                }
+                String s = stripSlash(p.optString("spec", ""));
+                if (s.endsWith(needle) || s.endsWith(tail)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static String stripSlash(String s) {
+        String t = s == null ? "" : s.trim();
+        while (t.endsWith("/")) {
+            t = t.substring(0, t.length() - 1);
+        }
+        return t;
+    }
+
+    private static String readTextFile(File f) throws IOException {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[4096];
+            int n;
+            while ((n = in.read(b)) != -1) {
+                bos.write(b, 0, n);
             }
         }
-        String err = postPluginAdd(act, spec);
-        if (err != null) {
-            throw new IOException(err);
-        }
-        Prefs.addImportedPlugin(act, name);
+        return new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     // ==================================================================
@@ -261,7 +435,13 @@ final class PluginTools {
         return null;
     }
 
-    /** 清残留：magpie 已移除的导入插件，把沙箱副本删掉。 */
+    /**
+     * 清残留：magpie 已移除的导入插件，把沙箱副本删掉。
+     *
+     * <p><b>保守</b>：必须 {@code r.ok()} 且 body 能解析成 JSONObject 且有 {@code plugins} 数组
+     * （长度可为 0，但键必须存在），否则整体跳过、不删任何东西。匹配改成 spec 精确结尾匹配；
+     * 只有「明确不在列表里」才删，并留日志。
+     */
     private static void cleanRemovedPlugins(Context ctx) {
         File dir = new File(GatewayService.dataDir(ctx), "plugins-local");
         if (!dir.isDirectory()) {
@@ -273,11 +453,43 @@ final class PluginTools {
         }
         MagpieApi.Result r = MagpieApi.get(ctx, "/api/plugins",
                 MagpieApi.CONNECT_MS, MagpieApi.READ_MS);
-        if (!r.ok()) {
+        if (!r.ok() || r.body == null) {
             return; // 查不到就别清，避免误删
         }
+        JSONObject o;
+        try {
+            o = new JSONObject(r.body);
+        } catch (Throwable t) {
+            return; // 解析失败：整体跳过
+        }
+        if (!o.has("plugins")) {
+            return; // 没有 plugins 键：结构不明，整体跳过
+        }
+        JSONArray arr = o.optJSONArray("plugins");
+        if (arr == null) {
+            return;
+        }
+        Set<String> specs = new HashSet<>();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject p = arr.optJSONObject(i);
+            if (p != null) {
+                String s = stripSlash(p.optString("spec", ""));
+                if (!s.isEmpty()) {
+                    specs.add(s);
+                }
+            }
+        }
         for (String name : new HashSet<>(imported)) {
-            if (!r.body.contains("plugins-local/" + name)) {
+            String needle = "/plugins-local/" + name;
+            boolean present = false;
+            for (String s : specs) {
+                if (s.endsWith(needle)) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                GatewayService.appendLog("清理本地插件副本: " + name);
                 deleteRecursive(new File(dir, name));
                 Prefs.removeImportedPlugin(ctx, name);
             }
@@ -403,22 +615,27 @@ final class PluginTools {
                         DocumentsContract.Document.COLUMN_MIME_TYPE},
                 null, null, null);
         if (c == null) {
-            return;
+            throw new IOException("读取目录失败: " + docId);
         }
         try {
             while (c.moveToNext()) {
                 String childId = c.getString(0);
                 String name = c.getString(1);
                 String mime = c.getString(2);
+                // 内部文件名一律原样保留（不 sanitize，否则会改坏插件内部资源）；只拒绝含 / 或 NUL 的非法名
+                if (name == null || name.isEmpty() || name.indexOf('/') >= 0
+                        || name.indexOf('\0') >= 0) {
+                    throw new IOException("非法文件名: " + name);
+                }
                 Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    File sub = new File(dstDir, sanitize(name));
+                    File sub = new File(dstDir, name);
                     if (!sub.isDirectory() && !sub.mkdirs()) {
                         throw new IOException("mkdir fail: " + name);
                     }
                     copyTree(ctx, treeUri, childId, sub);
                 } else {
-                    copyFile(ctx, childUri, new File(dstDir, sanitize(name)));
+                    copyFile(ctx, childUri, new File(dstDir, name));
                 }
             }
         } finally {
@@ -427,14 +644,28 @@ final class PluginTools {
     }
 
     private static void copyFile(Context ctx, Uri src, File dst) throws IOException {
-        try (InputStream in = ctx.getContentResolver().openInputStream(src);
-             FileOutputStream out = new FileOutputStream(dst)) {
+        InputStream raw = ctx.getContentResolver().openInputStream(src);
+        if (raw == null) {
+            throw new IOException("打不开文件（openInputStream 返回 null）：" + src);
+        }
+        try (InputStream in = raw; FileOutputStream out = new FileOutputStream(dst)) {
             byte[] buf = new byte[1 << 16];
             int n;
             while ((n = in.read(buf)) != -1) {
                 out.write(buf, 0, n);
             }
             out.flush();
+        } catch (IOException e) {
+            long free = -1;
+            try {
+                File p = dst.getParentFile();
+                if (p != null) {
+                    free = new StatFs(p.getAbsolutePath()).getAvailableBytes();
+                }
+            } catch (Throwable ignored) {
+            }
+            throw new IOException((e.getMessage() == null ? e.toString() : e.getMessage())
+                    + (free >= 0 ? "（剩余空间 " + free + "）" : ""));
         }
     }
 
@@ -446,14 +677,29 @@ final class PluginTools {
             java.util.zip.ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
                 String name = e.getName().replace('\\', '/');
-                while (name.startsWith("/")) {
-                    name = name.substring(1);
+                while (name.startsWith("./")) {
+                    name = name.substring(2);
                 }
-                if (name.isEmpty() || name.contains("..")) {
+                // 防路径穿越：拒绝绝对路径/盘符/NUL；规范化后必须仍在 destDir 内。
+                // 不再按字面 ".." 一刀切——否则 a..b.js 这类合法名会被误杀。
+                boolean unsafe = name.isEmpty() || name.startsWith("/")
+                        || name.matches("^[A-Za-z]:.*") || name.indexOf('\0') >= 0;
+                File out = name.isEmpty() ? null : new File(destDir, name);
+                if (!unsafe) {
+                    try {
+                        String base = destDir.getCanonicalPath();
+                        String target = out.getCanonicalPath();
+                        if (!target.equals(base) && !target.startsWith(base + File.separator)) {
+                            unsafe = true;
+                        }
+                    } catch (IOException ex) {
+                        unsafe = true;
+                    }
+                }
+                if (unsafe) {
                     zin.closeEntry();
                     continue;
                 }
-                File out = new File(destDir, name);
                 if (e.isDirectory()) {
                     if (!out.isDirectory()) {
                         out.mkdirs();
@@ -588,7 +834,20 @@ final class PluginTools {
     }
 
     static void deleteRecursive(File f) {
-        if (f == null || !f.exists()) {
+        if (f == null) {
+            return;
+        }
+        // 符号链接：只删链接本身，绝不递归到链接目标（否则会删掉别人目录）
+        try {
+            StructStat st = Os.lstat(f.getAbsolutePath());
+            if (st != null && OsConstants.S_ISLNK(st.st_mode)) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!f.exists()) {
             return;
         }
         if (f.isDirectory()) {
@@ -599,6 +858,7 @@ final class PluginTools {
                 }
             }
         }
+        //noinspection ResultOfMethodCallIgnored
         f.delete();
     }
 

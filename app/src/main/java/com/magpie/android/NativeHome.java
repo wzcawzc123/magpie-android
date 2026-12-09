@@ -335,6 +335,18 @@ public class NativeHome extends Activity {
         resumed = true;
         CURRENT = new java.lang.ref.WeakReference<>(this);
         DiagServer.currentActivity = this; // 回前台重新登记（覆盖可能残留的旧 Activity）
+        // 端口冲突：变了就重建 header 横幅；进程首次提示一次 Toast（只提示，不改端口）
+        int pcNow = GatewayService.portConflict;
+        if (pcNow != shownConflictPort) {
+            shownConflictPort = pcNow;
+            if (headerSlot != null) {
+                rebuildHeader();
+            }
+        }
+        if (pcNow != 0 && !Prefs.portConflictToastShown(this)) {
+            Prefs.setPortConflictToastShown(this, true);
+            toast("端口 " + pcNow + " 被其他程序占用，magpie 可能连不上");
+        }
         // 启动/回前台兜底：AppTask 在 onCreate 时可能尚未登记，这里再补一次「排除最近任务」
         uiHandler.postDelayed(() -> {
             if (!isFinishing() && !isDestroyed()) {
@@ -370,7 +382,7 @@ public class NativeHome extends Activity {
             }
             p.forceRefreshOnReturn();
         } else if (gatewayReady) {
-            p.refresh(true);
+            p.refresh(false); // 切 Tab 走 TTL（30s 内不重复拉）
         }
         // 自动模式：回前台补一次检查（30 分钟内不重复）
         try {
@@ -502,6 +514,11 @@ public class NativeHome extends Activity {
         headerSlot.setOrientation(LinearLayout.VERTICAL);
         headerSlot.addView(buildHeader(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        View conflictBanner = buildConflictBanner();
+        if (conflictBanner != null) {
+            headerSlot.addView(conflictBanner);
+        }
+        shownConflictPort = GatewayService.portConflict;
         shell.addView(headerSlot, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -953,7 +970,7 @@ public class NativeHome extends Activity {
                         refreshHeader();
                         // 网关就绪后把壳里的局域网开关推给 magpie（幂等）
                         LanSync.pushIfNeeded(this);
-                        currentPage().refresh(true);
+                        currentPage().refresh(false); // 网关就绪走 TTL（30s 内不重复拉）
                     });
                     return;
                 }
@@ -1004,6 +1021,10 @@ public class NativeHome extends Activity {
         headerSlot.removeAllViews();
         headerSlot.addView(buildHeader(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        View conflictBanner = buildConflictBanner();
+        if (conflictBanner != null) {
+            headerSlot.addView(conflictBanner);
+        }
         // 清掉缓存，让 refreshHeader 认为所有值都变了，强制刷一遍
         headerGw = null;
         headerLan = null;
@@ -1011,8 +1032,61 @@ public class NativeHome extends Activity {
         refreshHeader(true);
     }
 
+    /** 上次已反映到 header 的端口冲突值（0=无）：变了才重建 header 横幅。 */
+    private int shownConflictPort = -1;
+
     private int headerState = -1;
     private String headerGw, headerLan;
+
+    /**
+     * 端口冲突横幅（header 下方常驻，可关）：端口被别的程序占用时提示，点「知道了」按端口记忆。
+     * 无冲突 / 该端口已被「知道了」→ 返回 null。
+     */
+    private View buildConflictBanner() {
+        int port = GatewayService.portConflict;
+        if (port == 0 || port == Prefs.portConflictDismissedPort(this)) {
+            return null;
+        }
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(ui.round(ui.col(M3.ERROR_CONTAINER), ui.dp(12)));
+        int pad = ui.dp(12);
+        card.setPadding(pad, ui.dp(9), pad, ui.dp(9));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(ui.dp(10), ui.dp(2), ui.dp(10), ui.dp(6));
+        card.setLayoutParams(clp);
+
+        String owner = GatewayService.portConflictOwner;
+        String titleText;
+        String bodyText;
+        if (owner == null || owner.isEmpty()) {
+            // 我们自己的残留（一般已被自动清理；到这里说明清理失败）或未知
+            titleText = "⚠ 端口 " + port + " 被占用";
+            bodyText = "上次运行的 magpie 进程还没退出。请点「重启网关」或重启手机。";
+        } else {
+            titleText = "⚠ 端口 " + port + " 被「" + owner + "」占用";
+            bodyText = "请先关闭「" + owner + "」，或在设置里换一个端口。";
+        }
+        TextView title = ui.text(titleText, 13, M3.ON_ERROR_CONTAINER, true);
+        card.addView(title);
+        TextView body = ui.text(bodyText, 11.5f, M3.ON_ERROR_CONTAINER, false);
+        body.setLineSpacing(ui.dp(2), 1f);
+        body.setLayoutParams(ui.matchWrap(4));
+        card.addView(body);
+
+        TextView ok = ui.pill("知道了", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
+        ok.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+        ok.setOnClickListener(v -> {
+            Prefs.setPortConflictDismissedPort(NativeHome.this, port);
+            rebuildHeader();
+        });
+        LinearLayout.LayoutParams olp = ui.wrap();
+        olp.topMargin = ui.dp(6);
+        olp.gravity = Gravity.END;
+        card.addView(ok, olp);
+        return card;
+    }
     /** 顶栏槽位：切换「自定义顶栏」后整块重建，让胶囊实时增删。 */
     private LinearLayout headerSlot;
 
@@ -1051,6 +1125,19 @@ public class NativeHome extends Activity {
         // ticker 每 2 秒调它不会重发通知。
         if (alive && gatewayReady) {
             GatewayService.syncNotification(this, true);
+        }
+
+        // 端口冲突：ticker 每 2s 调一次，冲突值变了就重建 banner + 首次 Toast（只提示不改端口）
+        int pc = GatewayService.portConflict;
+        if (pc != shownConflictPort) {
+            shownConflictPort = pc;
+            if (headerSlot != null) {
+                rebuildHeader();
+            }
+        }
+        if (pc != 0 && !Prefs.portConflictToastShown(this)) {
+            Prefs.setPortConflictToastShown(this, true);
+            toast("端口 " + pc + " 被其他程序占用，magpie 可能连不上");
         }
     }
 

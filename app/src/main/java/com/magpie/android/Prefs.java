@@ -755,9 +755,26 @@ public final class Prefs {
         String k = sp(ctx).getString(WEBKEY, null);
         if (k == null || k.length() < 8) {
             k = newKey();
-            sp(ctx).edit().putString(WEBKEY, k).apply();
+            // commit：同步落盘，防止进程被杀丢 key（key 不同步的源头之一）
+            sp(ctx).edit().putString(WEBKEY, k).commit();
         }
         return k;
+    }
+
+    /**
+     * 用 magpie 实际打印的 key 覆盖本地（同步落盘，必须成功）。
+     * 若用户此前「固定」过 key，也一并更新锁定值——真实 key 才是权威，避免继续 401。
+     */
+    public static synchronized void setWebKey(Context ctx, String key) {
+        if (key == null || key.length() < 8) {
+            return;
+        }
+        android.content.SharedPreferences.Editor e = sp(ctx).edit().putString(WEBKEY, key);
+        String locked = sp(ctx).getString(WEBKEY_LOCKED, "");
+        if (locked != null && locked.length() >= 8) {
+            e.putString(WEBKEY_LOCKED, key);
+        }
+        e.commit(); // 同步落盘
     }
 
     /** 当前固定的 key（没固定返回 ""）。 */
@@ -827,6 +844,42 @@ public final class Prefs {
 
     public static void setHideFromRecents(Context ctx, boolean on) {
         sp(ctx).edit().putBoolean("hide_recents", on).apply();
+    }
+
+    /** 端口冲突的 Toast 是否已提示过（每个 App 进程提示一次）。 */
+    public static boolean portConflictToastShown(Context ctx) {
+        return sp(ctx).getBoolean("port_conflict_toast", false);
+    }
+
+    public static void setPortConflictToastShown(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("port_conflict_toast", on).apply();
+    }
+
+    /** 用户已「知道了」的冲突端口（同端口不再显示横幅；换端口后重新提示）。默认 0。 */
+    public static int portConflictDismissedPort(Context ctx) {
+        return sp(ctx).getInt("port_conflict_dismissed", 0);
+    }
+
+    public static void setPortConflictDismissedPort(Context ctx, int port) {
+        sp(ctx).edit().putInt("port_conflict_dismissed", port).apply();
+    }
+
+    /** 静音音频保活（MediaSession + 静态 AudioTrack）。默认关闭（增强手段，用户主动开）。 */
+    public static boolean silentAudio(Context ctx) {
+        return sp(ctx).getBoolean("silent_audio_keepalive", false);
+    }
+
+    public static void setSilentAudio(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("silent_audio_keepalive", on).apply();
+    }
+
+    /** 无障碍防冻结通道（不读屏）。默认关闭，需用户去系统无障碍设置里手动勾选。 */
+    public static boolean a11yKeepAlive(Context ctx) {
+        return sp(ctx).getBoolean("accessibility_keepalive", false);
+    }
+
+    public static void setA11yKeepAlive(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("accessibility_keepalive", on).apply();
     }
 
     /** 内核有新版时是否弹提示（toast）。默认开。 */

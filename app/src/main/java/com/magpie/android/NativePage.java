@@ -159,7 +159,7 @@ abstract class NativePage {
         if (loading || inFlight) {
             return;
         }
-        if (!force && System.currentTimeMillis() - lastLoadAt < 8000) {
+        if (!force && System.currentTimeMillis() - lastLoadAt < 30000) {
             return;
         }
         loading = true;
@@ -437,6 +437,20 @@ abstract class NativePage {
         fix.setLineSpacing(ui.dp(3), 1f);
         fix.setLayoutParams(ui.matchWrap(10));
         box.addView(fix);
+
+        // 密钥不对时：给一颗可直接点的「重启网关并重试」，比让用户自己去翻菜单快
+        if (why != null && why.contains("密钥")) {
+            TextView heal = ui.pill("重启网关并重试", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
+            heal.setPadding(ui.dp(16), ui.dp(9), ui.dp(16), ui.dp(9));
+            LinearLayout.LayoutParams hlp = ui.wrap();
+            hlp.topMargin = ui.dp(10);
+            heal.setOnClickListener(v -> {
+                GatewayService.restart(host);
+                host.toastPublic("网关重启中，稍等几秒会自动重新读取");
+                host.uiHandlerPostDelayed(() -> refresh(true), 3500);
+            });
+            box.addView(heal, hlp);
+        }
 
         LinearLayout actions = ui.row();
         actions.setLayoutParams(ui.matchWrap(14));
