@@ -169,15 +169,106 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         w.setNavigationBarColor(Color.TRANSPARENT);
         applySystemBars(M3.current(this)[M3.SURFACE]);
 
-        // 没有壳顶栏了：WebView 直接让出状态栏。底部也要让出导航条，
-        // 否则 magpie 自己的底栏（会话/资源库/供应商/路由/更多）会被
-        // 系统手势条压住一截。
-        int sb = barHeight("status_bar_height");
-        int nav = barHeight("navigation_bar_height");
-        if (webCard != null) {
-            webCard.setPadding(0, sb, 0, nav);
+        // 没有壳顶栏了：WebView 直接让出状态栏，底部让出导航条。
+        //
+        // 这里必须用 WindowInsets 的真实值，不能用反射来的 status_bar_height /
+        // navigation_bar_height：那些资源值是「三键导航」的固定高度（48dp = 132px），
+        // 手势导航下系统条实际只有 16dp（44px），按 48dp 留就会在底栏下面多出
+        // 约 32dp 的空白（用户实测「底栏和导航条离太远」）。
+        // insets 由系统按当前导航方式给出，旋转/分屏/切三键也会自动更新。
+        installInsetsPadding();
+    }
+
+    /** 用真实 WindowInsets 给 WebView 区域和错误页留系统栏空间。 */
+    private void installInsetsPadding() {
+        final View target = webCard;
+        if (target == null) {
+            int sb = barHeight("status_bar_height");
+            int nav = barHeight("navigation_bar_height");
+            overlay.setPadding(0, sb, 0, nav);
+            return;
         }
-        overlay.setPadding(0, sb, 0, nav);
+        // 先按老办法铺一次兜底：万一 listener 因为窗口还没 attach 而不触发，
+        // 界面至少是正确的（只是底部可能多留一点），不会压到系统条下面。
+        int sbf = barHeight("status_bar_height");
+        int navf = barHeight("navigation_bar_height");
+        target.setPadding(0, sbf, 0, navf);
+        if (overlay != null) {
+            overlay.setPadding(0, sbf, 0, navf);
+        }
+        target.setOnApplyWindowInsetsListener((v, ins) -> {
+            applyBarInsets(ins);
+            return ins;
+        });
+        target.requestApplyInsets();
+        // listener 在「窗口还没 attach」时不会回调，这里主动读一次；
+        // onResume 还会再读，覆盖旋转/分屏/切导航方式的情况。
+        applyInsetsNow();
+    }
+
+    /** 主动从当前窗口读一次 insets（不依赖 listener 是否触发）。 */
+    private void applyInsetsNow() {
+        if (webCard == null) {
+            return;
+        }
+        try {
+            android.view.WindowInsets ins =
+                    getWindow().getDecorView().getRootWindowInsets();
+            if (ins != null) {
+                applyBarInsets(ins);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 按「WindowInsets − 网页 env」算出真正该由壳补的留白。 */
+    private void applyBarInsets(android.view.WindowInsets ins) {
+        if (webCard == null) {
+            return;
+        }
+        int[] r = systemBarInsets(ins);
+        // 极少数 ROM 会给 0：退回反射值，宁可多留也不要压在系统条下面。
+        if (r[0] <= 0) {
+            r[0] = barHeight("status_bar_height");
+        }
+        if (r[3] <= 0) {
+            r[3] = barHeight("navigation_bar_height");
+        }
+        int top = r[0];
+        int bottom = r[3];
+        // 减去网页已经用 env() 留掉的那部分，保证「网页 + 壳」加起来只有一份。
+        if (envTopCss >= 0) {
+            top = Math.max(0, r[0] - Math.round(envTopCss * density()));
+        }
+        if (envBottomCss >= 0) {
+            bottom = Math.max(0, r[3] - Math.round(envBottomCss * density()));
+        }
+        android.util.Log.i("MagpieInsets",
+                "insets t=" + r[0] + " b=" + r[3] + " | env t=" + envTopCss + " b=" + envBottomCss
+                        + " | pad t=" + top + " b=" + bottom);
+        webCard.setPadding(r[1], top, r[2], bottom);
+        if (overlay != null) {
+            overlay.setPadding(r[1], r[0], r[2], r[3]);   // 错误页不认 env，用全额
+        }
+    }
+
+    /**
+     * 系统栏真实占位（px）：{top, left, right, bottom}。
+     *
+     * <p>只用 systemBars / stable inset，**不含输入法**——键盘弹出交给
+     * adjustResize 缩窗口，这里再算一次 IME 高度就会双份。
+     */
+    private static int[] systemBarInsets(android.view.WindowInsets ins) {
+        if (ins == null) {
+            return new int[]{0, 0, 0, 0};
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets i = ins.getInsets(
+                    android.view.WindowInsets.Type.systemBars());
+            return new int[]{i.top, i.left, i.right, i.bottom};
+        }
+        return new int[]{ins.getStableInsetTop(), ins.getStableInsetLeft(),
+                ins.getStableInsetRight(), ins.getStableInsetBottom()};
     }
 
     /** 系统栏高度（给别的界面复用，避免各自反射一遍）。 */
@@ -194,6 +285,10 @@ public class MainActivity extends Activity implements MenuSheet.Host {
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private float density() {
+        return getResources().getDisplayMetrics().density;
     }
 
     // ------------------------------------------------------------------
@@ -239,19 +334,107 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         int[] s = M3.current(this);
         int surface = s[M3.SURFACE];
 
-        findViewById(R.id.root).setBackgroundColor(surface);
+        // 网页已经报过主题色时用它：onResume 重跑 applyTheme 不会把状态栏跳回壳底色。
+        int page = webThemeColor != 0 ? webThemeColor : surface;
+        findViewById(R.id.root).setBackgroundColor(page);
         if (webCard != null) {
-            webCard.setBackgroundColor(surface);
+            webCard.setBackgroundColor(page);
         }
-        overlay.setBackgroundColor(surface);
+        overlay.setBackgroundColor(surface);   // 错误页始终用壳底色
+
+        applySystemBars(page);
 
         statusTitle.setTextColor(s[M3.ON_SURFACE]);
         statusBody.setTextColor(s[M3.ON_SURFACE_VARIANT]);
         tonalButton(retry, s);
         tonalButton(showLog, s);
         tonalButton(statusSettings, s);
+    }
 
-        applySystemBars(surface);
+    /** 网页最近一次上报的 --bg；0 = 还没报过（用壳主题色兜底）。 */
+    private int webThemeColor = 0;
+
+    /**
+     * 网页自己用 env(safe-area-inset-*) 留了多少（CSS px，-1 = 还没报）。
+     *
+     * <p>这个值必须减掉：magpie 的 app.css 里
+     * {@code body.web:not(.panel){--tabbar:calc(50.5px + env(safe-area-inset-bottom))}}、
+     * {@code .top{padding-top:calc(6px + env(safe-area-inset-top))}}，
+     * 网页已经在算系统条了。壳再按 WindowInsets 全额补一遍就是双份——
+     * 用户看到的「底栏离导航条太远」正是这么来的。
+     */
+    private float envTopCss = -1f;
+    private float envBottomCss = -1f;
+
+    /**
+     * 网页主题色变化：同步 WebView 背后的底色 + 状态栏/导航栏图标明暗。
+     *
+     * <p>为什么读的是 CSS 变量 {@code --bg} 而不是 {@code getComputedStyle(body).backgroundColor}：
+     * magpie 的 app.css 从不给 body 画背景（只有 body.panel 才画），body 的 computed
+     * background 是 {@code rgba(0,0,0,0)}。按颜色解析会得到纯黑，把壳和状态栏全涂黑
+     * ——PR #4 就栽在这里。
+     */
+    private void applyWebThemeColor(String cssColor) {
+        int color = parseCssColor(cssColor);
+        if (color == 0) {
+            return;   // 透明/解析失败：保持现状，绝不拿黑顶上去
+        }
+        webThemeColor = color;
+        findViewById(R.id.root).setBackgroundColor(color);
+        if (webCard != null) {
+            webCard.setBackgroundColor(color);
+        }
+        applySystemBars(color);
+    }
+
+    /**
+     * 解析 #rgb / #rrggbb / #rrggbbaa / rgb() / rgba()；无法解析或 alpha≈0 返回 0。
+     *
+     * <p>alpha 这一条是刻意加的：透明色当成颜色用会把界面涂黑。
+     */
+    private static int parseCssColor(String s) {
+        if (s == null) {
+            return 0;
+        }
+        s = s.trim();
+        if (s.isEmpty()) {
+            return 0;
+        }
+        try {
+            if (s.startsWith("#")) {
+                String h = s.substring(1);
+                if (h.length() == 3) {
+                    h = "" + h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1)
+                            + h.charAt(2) + h.charAt(2);
+                }
+                if (h.length() == 8) {
+                    int a = Integer.parseInt(h.substring(6, 8), 16);
+                    if (a <= 2) {
+                        return 0;
+                    }
+                    h = h.substring(0, 6);
+                }
+                return h.length() == 6
+                        ? Color.rgb(Integer.parseInt(h.substring(0, 2), 16),
+                                    Integer.parseInt(h.substring(2, 4), 16),
+                                    Integer.parseInt(h.substring(4, 6), 16)) : 0;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)"
+                            + "(?:\\s*,\\s*([0-9.]+))?")
+                    .matcher(s);
+            if (m.find()) {
+                String a = m.group(4);
+                if (a != null && Double.parseDouble(a) <= 0.01) {
+                    return 0;
+                }
+                return Color.rgb(Integer.parseInt(m.group(1)),
+                                 Integer.parseInt(m.group(2)),
+                                 Integer.parseInt(m.group(3)));
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
     }
 
     private static String hex(int c) {
@@ -288,6 +471,9 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         if (loaded && web != null) {
             ui.postDelayed(heartbeat, 15000);
         }
+        // 旋转、分屏、三键↔手势切换后重新量一次系统栏（listener 本身也会回调，
+        // 这里只是保证从后台回来时也刷新）。
+        applyInsetsNow();
         ui.removeCallbacks(loginRequestPoll);
         ui.postDelayed(loginRequestPoll, 500);
         // MagpieApi 自愈成功了（web key 已对齐）→ 用新 ?k= 重新加载 WebView，别停在 Sign in 页
@@ -465,6 +651,50 @@ public class MainActivity extends Activity implements MenuSheet.Host {
                     }
                 });
             }
+
+            /**
+             * 网页把 --bg 的实际值报上来，壳据此决定状态栏/导航栏图标的明暗。
+             *
+             * <p>只动「图标明暗 + WebView 背后的底色」，不动错误页（overlay）——
+             * 错误页是原生内容，跟着壳主题走，混进网页色会出现深底深字。
+             * 和安全相关的一样，只有内部页才受理。
+             */
+            /**
+             * 网页上报它自己用 env(safe-area-inset-*) 留了多少（CSS px）。
+             * 壳按「WindowInsets 减去这个值」来补，避免双份留白。
+             */
+            @android.webkit.JavascriptInterface
+            public void setWebSafeArea(final String topCss, final String bottomCss) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            envTopCss = Float.parseFloat(topCss);
+                            envBottomCss = Float.parseFloat(bottomCss);
+                        } catch (Exception ignored) {
+                            return;
+                        }
+                        android.util.Log.i("MagpieInsets",
+                                "网页 env: top=" + envTopCss + "px bottom=" + envBottomCss + "px");
+                        if (webCard != null) {
+                            webCard.requestApplyInsets();
+                        }
+                    }
+                });
+            }
+
+            @android.webkit.JavascriptInterface
+            public void setWebThemeColor(final String cssColor) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!lastInternal || web == null || !isInternal(web.getUrl())) {
+                            return;
+                        }
+                        applyWebThemeColor(cssColor);
+                    }
+                });
+            }
         }, "MagpieAndroid");
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
@@ -556,6 +786,7 @@ public class MainActivity extends Activity implements MenuSheet.Host {
                     loaded = true;
                     lastInternal = true;
                     injectNativeMenuButton();
+                    injectAndroidCss();
                     // 记住控制后台最后停留的完整地址（含 ?k=），供菜单「复制上次网页地址」用
                     try {
                         Prefs.setLastWebUrl(MainActivity.this,
@@ -700,8 +931,9 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         });
 
         web.setPadding(0, 0, 0, 0);
-        web.setScrollBarStyle(WebView.SCROLLBARS_OUTSIDE_OVERLAY);
-        web.setVerticalScrollBarEnabled(true);
+        // 只隐藏滚动条，不禁用网页及其嵌套列表的滚动（PR #4 的 ②，唯一直接可用的一条）。
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
         WebView.setWebContentsDebuggingEnabled(true); // adb forward tcp:9222 tcp:9222, then chrome://inspect
 
         if (saved != null && saved.containsKey("magpie_web_state")) {
@@ -848,17 +1080,108 @@ public class MainActivity extends Activity implements MenuSheet.Host {
             return;
         }
         String js = "(function(){if(document.getElementById('magpie-native-menu-btn'))return;"
-                + "var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;"
-                + "var b=document.createElement('div');b.id='magpie-native-menu-btn';b.textContent='\u539f\u751f\u83dc\u5355';"
-                + "b.style.cssText=['position:fixed','top:6px','left:72px','z-index:2147483647',"
-                + "'padding:5px 10px','border-radius:999px',"
-                + "'background:'+(d?'rgba(125,211,192,0.16)':'rgba(52,152,219,0.14)'),"
-                + "'color:'+(d?'#7DD3C0':'#2b7cb8'),"
-                + "'font-size:12px','font-weight:600','line-height:1.4',"
-                + "'border:1px solid '+(d?'rgba(125,211,192,0.45)':'rgba(52,152,219,0.35)'),"
-                + "'font-family:-apple-system,system-ui,sans-serif','cursor:pointer','user-select:none','-webkit-tap-highlight-color:transparent'].join(';');"
+                + "var b=document.createElement('button');b.id='magpie-native-menu-btn';b.type='button';"
+                + "b.className='icon';"
+                + "b.title='原生菜单';b.setAttribute('aria-label','原生菜单');"
+                + "b.innerHTML='<svg viewBox=\"0 0 16 16\" width=\"15\" height=\"15\" aria-hidden=\"true\">'"
+                + "+'<path d=\"M2.75 7.2 8 2.75l5.25 4.45V13a.75.75 0 0 1-.75.75H3.5a.75.75 0 0 1-.75-.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>'"
+                + "+'<path d=\"M6.25 13.75v-4h3.5v4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>'"
+                + "+'</svg>';"
+                + "b.style.cssText=['position:absolute','left:100%','top:50%','transform:translateY(-50%)',"
+                + "'margin-left:2px','width:26px','height:26px','border-radius:7px',"
+                + "'background:rgba(128,128,128,0.12)','z-index:2147483647','--wails-draggable:no-drag'].join(';');"
                 + "b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{MagpieAndroid.openNativeMenu();}catch(_){ }});"
+                + "var brand=document.querySelector('header.top .brand');"
+                + "if(brand){brand.style.position='relative';brand.appendChild(b);return;}"
+                + "b.style.cssText+='position:fixed;top:8px;right:12px;';"
                 + "document.body.appendChild(b);})();";
+        try {
+            web.evaluateJavascript(js, null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 去多余空白 + 防 magpie 文字被更新按钮压扁（flex-shrink:0）。 */
+    private void injectAndroidCss() {
+        if (web == null) {
+            return;
+        }
+        String js = "(function(){"
+                + "if(document.getElementById('magpie-android-css'))return;"
+                + "var st=document.createElement('style');"
+                + "st.id='magpie-android-css';"
+                + "st.textContent=''"
+                // 这条以前是给「顶部大块空白」打的补丁，把 .top 的 padding-top 压成 4px。
+                // 现在壳按「insets − 网页 env」补偿，网页自己那份 padding 必须留着，
+                // 再压成 4px 就会把 header 顶进状态栏（用户实测 12:14 和 magpie 重叠）。
+                + "+'body.web .top .brand{flex-shrink:0 !important;}'"
+                + "+'body.web .top .actions{flex-shrink:0 !important;}'"
+                // 隐藏 DOM 层滚动条（Java 侧 setVerticalScrollBarEnabled 只管 WebView 自身那一层，
+                // .view / 代码块这些嵌套滚动容器要靠 CSS）。滚动本身完全保留。
+                + "+'html,html *{scrollbar-width:none !important;}'"
+                + "+'html::-webkit-scrollbar,html *::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important;}'"
+                // 左右对称 padding：个别 WebView 会谎报一个很大的 env(safe-area-inset-right)，
+                // 页面按 max(12px, env(right)) 只给右边加，内容就整体偏左。
+                // 只在「左右真的不等」时才加 .magpie-asym-fix 覆盖，正常机型一点不碰
+                // （否则会把网页自己的 16px 边距压成 12px——实测过）。
+                + "+'@media (max-width:760px){html.magpie-asym-fix body.web .view{padding-left:max(12px,env(safe-area-inset-left)) !important;padding-right:max(12px,env(safe-area-inset-left)) !important;}}';"
+                + "document.head.appendChild(st);"
+                + "})();";
+        try {
+            web.evaluateJavascript(js, null);
+        } catch (Throwable ignored) {
+        }
+        injectThemeSync();
+    }
+
+    /**
+     * 主题同步：把页面 {@code --bg} 的实际值报给壳（只做一次，靠 MutationObserver 跟随）。
+     *
+     * <p>为什么不用轮询：切主题只改 {@code <html data-theme>}，一个属性观察器就够，
+     * 不需要 setInterval 去反复读样式。
+     */
+    private void injectThemeSync() {
+        if (web == null) {
+            return;
+        }
+        String js = "(function(){"
+                + "if(window.__magpieThemeSync)return;"
+                + "window.__magpieThemeSync=true;"
+                + "var last='';"
+                + "function read(){try{"
+                + "var v=getComputedStyle(document.documentElement).getPropertyValue('--bg');"
+                + "if(!v)return;v=v.trim();"
+                + "if(!v||v===last)return;last=v;"
+                + "if(window.MagpieAndroid&&MagpieAndroid.setWebThemeColor)MagpieAndroid.setWebThemeColor(v);"
+                + "}catch(e){}}"
+                + "read();"
+                + "try{new MutationObserver(read).observe(document.documentElement,"
+                + "{attributes:true,attributeFilter:['data-theme','style','class']});}catch(e){}"
+                + "try{window.addEventListener('resize',read);}catch(e){}"
+                // 左右安全区若不等（WebView 谎报），才开修复类；相等就不碰页面 padding。
+                + "function asym(){try{"
+                + "var p=document.createElement('div');"
+                + "p.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);';"
+                + "(document.body||document.documentElement).appendChild(p);"
+                + "var cs=getComputedStyle(p);var l=parseFloat(cs.paddingLeft)||0,r=parseFloat(cs.paddingRight)||0;"
+                + "p.remove();"
+                + "document.documentElement.classList.toggle('magpie-asym-fix',Math.abs(l-r)>1);"
+                + "}catch(e){}}"
+                + "asym();"
+                + "try{window.addEventListener('resize',asym);}catch(e){}"
+                // 把网页自己用 env() 留掉的安全区报给壳：壳按「WindowInsets - 这个值」补，
+                // 否则网页和壳各留一份，底栏下面就会空出一截（用户实测）。
+                + "function safe(){try{"
+                + "var p=document.createElement('div');"
+                + "p.style.cssText='position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);';"
+                + "(document.body||document.documentElement).appendChild(p);"
+                + "var cs=getComputedStyle(p);var t=parseFloat(cs.paddingTop)||0,b=parseFloat(cs.paddingBottom)||0;"
+                + "p.remove();"
+                + "if(window.MagpieAndroid&&MagpieAndroid.setWebSafeArea)MagpieAndroid.setWebSafeArea(''+t,''+b);"
+                + "}catch(e){}}"
+                + "safe();"
+                + "try{window.addEventListener('resize',safe);}catch(e){}"
+                + "})();";
         try {
             web.evaluateJavascript(js, null);
         } catch (Throwable ignored) {

@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 壳自更新（App 内下载 APK 后拉起安装器）需要请求安装未知应用（Android 8+） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 免 root 自动恢复：JobScheduler setPersisted + 开机/覆盖安装后重排闹钟 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Shizuku：用户用 Shizuku/Sui 授权后，壳可以以 shell/root 身份执行命令
          （比如往 MIUI 省电策略数据库写「无限制」），不需要 App 本身有 root。 -->
@@ -139,6 +141,27 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- 免 root 自动恢复：JobScheduler 定时自检（15 分钟，持久化） -->
+        <service
+            android:name=".ReviveJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <!-- 免 root 自动恢复：AlarmManager 精确唤醒 -->
+        <receiver
+            android:name=".ReviveAlarmReceiver"
+            android:exported="false" />
+
+        <!-- 开机 / 覆盖安装后重新调度（Alarm 闹钟重启不保留） -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

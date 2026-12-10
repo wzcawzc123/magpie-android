@@ -123,9 +123,9 @@ magpie
 > 原生主界面（概览 / 用量 / 账号 / 路由）截图。
 > 截图中的账号、密钥、局域网 IP 和用量均已打码或使用示例信息。不要把自己的网关密钥或带 `?k=` 的管理页地址公开发布。
 
-| 概览 | 用量 | 账号 | 路由 |
+| 概览 | 用量 | 脱敏 | 路由 |
 | --- | --- | --- | --- |
-| ![Magpie 概览页](screenshots/overview.jpg) | ![Magpie 用量页](screenshots/usage.jpg) | ![Magpie 账号页](screenshots/accounts.jpg) | ![Magpie 路由页](screenshots/routes.jpg) |
+| ![Magpie 概览页](screenshots/overview.jpg) | ![Magpie 用量页](screenshots/usage.jpg) | ![Magpie 脱敏页](screenshots/masking.jpg) | ![Magpie 路由页](screenshots/routes.jpg) |
 
 ## 快速开始
 

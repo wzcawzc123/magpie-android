@@ -882,6 +882,24 @@ public final class Prefs {
         sp(ctx).edit().putBoolean("accessibility_keepalive", on).apply();
     }
 
+    /** 免 root 自动恢复：JobScheduler 定时自检（默认关）。 */
+    public static boolean autoReviveJob(Context ctx) {
+        return sp(ctx).getBoolean("auto_revive_job", false);
+    }
+
+    public static void setAutoReviveJob(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("auto_revive_job", on).apply();
+    }
+
+    /** 免 root 自动恢复：AlarmManager 精确唤醒（默认关）。 */
+    public static boolean autoReviveAlarm(Context ctx) {
+        return sp(ctx).getBoolean("auto_revive_alarm", false);
+    }
+
+    public static void setAutoReviveAlarm(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("auto_revive_alarm", on).apply();
+    }
+
     /** 内核有新版时是否弹提示（toast）。默认开。 */
     public static boolean kernelUpdateTip(Context ctx) {
         return sp(ctx).getBoolean("kernel_update_tip", true);

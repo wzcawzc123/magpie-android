@@ -26,7 +26,7 @@ import java.io.InputStreamReader;
 import java.util.Locale;
 
 /**
- * 省电策略实验室：只读诊断 + 可选的 root 一键修复。
+ * 保活策略实验室：只读诊断 + 可选的 root 一键修复。
  *
  * <p>为什么需要这个：MIUI 的 GreezeManager 会在 App 退到后台约 35 秒后
  * 冻结整个 uid（`cgroup.freeze=1`、`reason: greeze`），网关端口还在监听
@@ -80,74 +80,58 @@ final class PowerLab {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // ---- 标题 ----
-        root.addView(ui.text("省电策略实验室", 17, M3.ON_SURFACE, true));
-
+        root.addView(ui.text("保活策略实验室", 17, M3.ON_SURFACE, true));
         View intro = ui.banner(R.drawable.ic_zap,
-                "小米 / 澎湃OS 会在后台约 35 秒后冻结整个 App，网关端口还在但不执行代码。"
-                        + "设成「无限制」后不再冻结。这里能看到系统里到底记的是什么。");
+                "小米 / 澎湃OS 可能在后台冻结整个 App，端口还在却不执行代码。"
+                        + "这里的开关用来降低被冻结/被清理的概率，按需开启。");
         root.addView(intro);
 
-        // ---- 一、只读诊断 ----
+        // ================= 卡片 1：当前状态 =================
         root.addView(ui.groupTitle(R.drawable.ic_activity, "当前状态"));
-
+        LinearLayout statusCard = card(act, ui);
         final LinearLayout statusBox = ui.column();
-        statusBox.setLayoutParams(ui.matchWrap(4));
-        root.addView(statusBox);
+        statusCard.addView(statusBox, ui.matchWrap());
+        LinearLayout refreshRow = ui.row();
+        refreshRow.setGravity(android.view.Gravity.CENTER);
+        refreshRow.setPadding(0, ui.dp(10), 0, 0);
+        final TextView refresh = filledBtn(act, ui, "重新读取");
+        refreshRow.addView(refresh, ui.wrap());
+        statusCard.addView(refreshRow);
+        root.addView(statusCard);
 
-        TextView refresh = ui.pill("重新读取", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        refresh.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
-        LinearLayout.LayoutParams rlp = ui.matchWrap(10);
-        refresh.setLayoutParams(rlp);
-        root.addView(refresh);
-
-        // ---- 息屏省电（实验室）----
+        // ================= 卡片 2：息屏省电 =================
         root.addView(ui.groupTitle(R.drawable.ic_battery, "息屏省电（实验）"));
-
-        TextView wsHint = ui.text("网关运行时一直持有 CPU 唤醒锁（否则息屏后 AI 请求会断）。"
-                        + "打开这项后：息屏且连续没有 AI 请求超过设定时间，就释放唤醒锁让手机深度休眠；"
-                        + "一亮屏或新请求进来立刻恢复。\n"
-                        + "代价：息屏期间第一个请求可能慢一点（等 CPU 醒），偶发超时重试一次即可。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
-        wsHint.setLineSpacing(ui.dp(2), 1f);
-        wsHint.setLayoutParams(ui.matchWrap(8));
-        root.addView(wsHint);
-
+        LinearLayout wsCard = card(act, ui);
+        LinearLayout wsHead = ui.row();
+        wsHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        wsHead.setPadding(0, ui.dp(10), 0, 0);
+        TextView wsLab = ui.text("息屏闲置后释放 CPU 唤醒锁", 13.5f, M3.ON_SURFACE, false);
+        wsHead.addView(wsLab, ui.weight(1));
         final android.widget.Switch wsSw = new android.widget.Switch(act);
-        wsSw.setText("息屏闲置后释放 CPU 唤醒锁");
-        wsSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
-        wsSw.setTextColor(ui.col(M3.ON_SURFACE));
         wsSw.setChecked(Prefs.wakeSaverEnabled(act));
-        root.addView(wsSw);
-
-        final TextView wsMin = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
-        wsMin.setLayoutParams(ui.matchWrap(6));
-        root.addView(wsMin);
-
-        final TextView wsMinBtn = ui.pill(Prefs.wakeSaverMinutes(act) + " 分钟",
-                M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        wsMinBtn.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
-        LinearLayout.LayoutParams wmlp = ui.matchWrap(8);
-        wsMinBtn.setLayoutParams(wmlp);
-        root.addView(wsMinBtn);
-
+        wsHead.addView(wsSw);
+        wsCard.addView(wsHead);
+        final TextView wsStatus = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        wsStatus.setPadding(0, ui.dp(2), 0, ui.dp(8));
+        wsCard.addView(wsStatus);
+        final TextView wsMinBtn = outlinedBtn(act, ui, Prefs.wakeSaverMinutes(act) + " 分钟");
+        LinearLayout wsBtnRow = ui.row();
+        wsBtnRow.setPadding(0, 0, 0, ui.dp(6));
+        wsBtnRow.addView(wsMinBtn, ui.wrap());
+        wsCard.addView(wsBtnRow);
         final Runnable wsUpdate = () -> {
             boolean on = Prefs.wakeSaverEnabled(act);
-            wsMin.setText(on
-                    ? "当前：息屏且闲置超过 " + Prefs.wakeSaverMinutes(act)
-                      + " 分钟就释放唤醒锁，亮屏立即恢复。重启网关后生效。"
-                    : "当前：关闭。网关会一直持有唤醒锁以保证息屏后仍能响应请求。");
+            wsStatus.setText(on
+                    ? "当前：超过 " + Prefs.wakeSaverMinutes(act) + " 分钟释放，亮屏恢复（重启网关生效）"
+                    : "当前：关闭，网关一直持有唤醒锁");
             wsMinBtn.setEnabled(on);
             wsMinBtn.setAlpha(on ? 1f : 0.5f);
         };
         wsUpdate.run();
-
         wsSw.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setWakeSaverEnabled(act, checked);
             wsUpdate.run();
-            android.widget.Toast.makeText(act,
-                    checked ? "已开启，重启网关后生效" : "已关闭",
-                    android.widget.Toast.LENGTH_SHORT).show();
+            toast(act, checked ? "已开启，重启网关后生效" : "已关闭");
         });
         wsMinBtn.setOnClickListener(v -> {
             final android.widget.EditText input = new android.widget.EditText(act);
@@ -155,7 +139,7 @@ final class PowerLab {
             input.setText(String.valueOf(Prefs.wakeSaverMinutes(act)));
             input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13f));
             input.setHint("分钟（1-240）");
-            android.app.AlertDialog dd = new android.app.AlertDialog.Builder(act)
+            AlertDialog dd = new AlertDialog.Builder(act)
                     .setTitle("闲置多少分钟后释放")
                     .setView(input)
                     .setPositiveButton("保存", (d, w) -> {
@@ -172,41 +156,21 @@ final class PowerLab {
             styleDialog(act, ui, dd);
             dd.show();
         });
+        divider(act, ui, wsCard);
+        collapse(act, ui, wsCard, "pw_wakesaver",
+                "代价：息屏期间第一个请求可能慢一点（等 CPU 醒），偶发超时重试一次即可。");
+        root.addView(wsCard);
 
-        // ---- 防冻结（实验）：静音音频保活 ----
+        // ================= 卡片 3：防冻结 =================
         root.addView(ui.groupTitle(R.drawable.ic_shield_check, "防冻结（实验）"));
-
-        TextView saIntro = ui.text("这一组是给「后台老被系统冻结」的人用的：会占用一点电量和系统资源，"
-                        + "换来的是后台更不容易被清理。如果你没有遇到后台被杀，保持关闭即可。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
-        saIntro.setLineSpacing(ui.dp(2), 1f);
-        saIntro.setLayoutParams(ui.matchWrap(8));
-        root.addView(saIntro);
-
-        TextView saHint = ui.text("让系统把本软件当成「正在播放的音频应用」，后台冻结会明显宽松。\n"
-                        + "音频是绝对静音的，听不见、不占扬声器，但会持续占用一个音频通道，"
-                        + "会有轻微耗电——这是换取保活的代价。\n"
-                        + "检测到你在放音乐或通话时会自动让出，不会打断你。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
-        saHint.setLineSpacing(ui.dp(2), 1f);
-        saHint.setLayoutParams(ui.matchWrap(8));
-        root.addView(saHint);
-
-        final android.widget.Switch saSw = new android.widget.Switch(act);
-        saSw.setText("启用静音音频保活");
-        saSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
-        saSw.setTextColor(ui.col(M3.ON_SURFACE));
-        saSw.setChecked(Prefs.silentAudio(act));
-        root.addView(saSw);
-
-        final TextView saStatus = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
-        saStatus.setLayoutParams(ui.matchWrap(6));
-        root.addView(saStatus);
-
-        final Runnable saUpdate = () -> saStatus.setText(silentAudioStatus(act));
+        LinearLayout freezeCard = card(act, ui);
+        final android.widget.Switch[] saRef = new android.widget.Switch[1];
+        final TextView[] saSt = new TextView[1];
+        freezeCard.addView(switchBlock(act, ui, "静音音频保活",
+                Prefs.silentAudio(act), "", saRef, saSt));
+        final Runnable saUpdate = () -> saSt[0].setText(silentAudioStatus(act));
         saUpdate.run();
-
-        saSw.setOnCheckedChangeListener((b, checked) -> {
+        saRef[0].setOnCheckedChangeListener((b, checked) -> {
             Prefs.setSilentAudio(act, checked);
             if (checked) {
                 SilentAudio.start(act);
@@ -214,41 +178,23 @@ final class PowerLab {
                 SilentAudio.stop(act);
             }
             saUpdate.run();
-            android.widget.Toast.makeText(act,
-                    checked ? "已开启静音音频保活" : "已关闭静音音频保活",
-                    android.widget.Toast.LENGTH_SHORT).show();
+            toast(act, checked ? "已开启静音音频保活" : "已关闭静音音频保活");
         });
+        collapse(act, ui, freezeCard, "pw_silent",
+                "会持续占用一个音频通道，有轻微耗电；检测到你在放音乐或通话时会自动让出，不会打断你。");
+        divider(act, ui, freezeCard);
 
-        // ---- 无障碍防冻结通道（不读屏）----
-        TextView a11yHint = ui.text("绑定一个不读取屏幕内容的无障碍服务，让系统把本软件当成「正在辅助用户」"
-                        + "的应用，进程优先级更高，抗后台清理效果最明显。\n"
-                        + "此服务不读屏、不监听按键、不收集任何信息。\n"
-                        + "需要你手动去系统设置里勾选，且部分系统会在通知栏常驻提示。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
-        a11yHint.setLineSpacing(ui.dp(2), 1f);
-        a11yHint.setLayoutParams(ui.matchWrap(8));
-        root.addView(a11yHint);
-
-        final android.widget.Switch a11ySw = new android.widget.Switch(act);
-        a11ySw.setText("无障碍防冻结通道（不读屏）");
-        a11ySw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
-        a11ySw.setTextColor(ui.col(M3.ON_SURFACE));
-        a11ySw.setChecked(Prefs.a11yKeepAlive(act));
-        root.addView(a11ySw);
-
-        final TextView a11yStatus = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
-        a11yStatus.setLayoutParams(ui.matchWrap(6));
-        root.addView(a11yStatus);
-
-        final TextView a11yBtn = ui.pill("去系统设置开启", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        a11yBtn.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
-        LinearLayout.LayoutParams a11yLp = ui.matchWrap(8);
-        a11yBtn.setLayoutParams(a11yLp);
-        root.addView(a11yBtn);
-
-        final Runnable a11yUpdate = () -> a11yStatus.setText(a11yStatus(act));
+        final android.widget.Switch[] a11yRef = new android.widget.Switch[1];
+        final TextView[] a11ySt = new TextView[1];
+        freezeCard.addView(switchBlock(act, ui, "无障碍防冻结通道（不读屏）",
+                Prefs.a11yKeepAlive(act), "", a11yRef, a11ySt));
+        final TextView a11yBtn = outlinedBtn(act, ui, "去系统设置开启");
+        LinearLayout a11yRow = ui.row();
+        a11yRow.setPadding(0, ui.dp(2), 0, ui.dp(6));
+        a11yRow.addView(a11yBtn, ui.wrap());
+        freezeCard.addView(a11yRow);
+        final Runnable a11yUpdate = () -> a11ySt[0].setText(a11yStatus(act));
         a11yUpdate.run();
-
         final Runnable openA11y = () -> {
             try {
                 act.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
@@ -257,11 +203,9 @@ final class PowerLab {
                 toast(act, "打不开系统设置，请手动去 设置 → 无障碍");
             }
         };
-
-        a11ySw.setOnCheckedChangeListener((b, checked) -> {
+        a11yRef[0].setOnCheckedChangeListener((b, checked) -> {
             Prefs.setA11yKeepAlive(act, checked);
             if (checked) {
-                // 无障碍服务不能靠代码直接开，跳系统设置让用户勾选
                 openA11y.run();
             } else {
                 AccessibilityKeepAlive.disableSelfIfConnected();
@@ -270,98 +214,139 @@ final class PowerLab {
             a11yUpdate.run();
         });
         a11yBtn.setOnClickListener(v -> openA11y.run());
+        collapse(act, ui, freezeCard, "pw_a11y",
+                "需要你手动去系统设置里勾选；此服务不读屏、不监听按键、不收集任何信息，部分系统会在通知栏常驻提示。");
+        root.addView(freezeCard);
 
-        // ---- 二、adb / Shizuku 命令 ----
+        // ================= 卡片 4：自动恢复 =================
+        root.addView(ui.groupTitle(R.drawable.ic_rotate_cw, "自动恢复（实验）"));
+        LinearLayout autoCard = card(act, ui);
+        final android.widget.Switch[] jobRef = new android.widget.Switch[1];
+        final TextView[] jobSt = new TextView[1];
+        autoCard.addView(switchBlock(act, ui, "定时自检并自动重启",
+                Prefs.autoReviveJob(act), "", jobRef, jobSt));
+        final Runnable jobUpdate = () -> jobSt[0].setText(
+                Prefs.autoReviveJob(act) ? "当前：每 15 分钟检查一次" : "当前：已关闭");
+        jobUpdate.run();
+        jobRef[0].setOnCheckedChangeListener((b, on) -> {
+            Prefs.setAutoReviveJob(act, on);
+            AutoRevive.apply(act);
+            jobUpdate.run();
+            toast(act, on ? "已开启定时自检" : "已关闭定时自检");
+        });
+        divider(act, ui, autoCard);
+        final android.widget.Switch[] alarmRef = new android.widget.Switch[1];
+        final TextView[] alarmSt = new TextView[1];
+        autoCard.addView(switchBlock(act, ui, "精确唤醒（更准时，略耗电）",
+                Prefs.autoReviveAlarm(act), "", alarmRef, alarmSt));
+        final Runnable alarmUpdate = () -> alarmSt[0].setText(
+                Prefs.autoReviveAlarm(act) ? "当前：每 15 分钟精确唤醒" : "当前：已关闭");
+        alarmUpdate.run();
+        alarmRef[0].setOnCheckedChangeListener((b, on) -> {
+            Prefs.setAutoReviveAlarm(act, on);
+            AutoRevive.apply(act);
+            alarmUpdate.run();
+            toast(act, on ? "已开启精确唤醒" : "已关闭精确唤醒");
+        });
+        divider(act, ui, autoCard);
+        TextView guideTitle = ui.text("引导设置（做完这三项效果最好）", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        guideTitle.setPadding(0, ui.dp(8), 0, ui.dp(6));
+        autoCard.addView(guideTitle);
+        final TextView btnBattery = outlinedBtn(act, ui, "电池 → 无限制");
+        final TextView btnAuto = outlinedBtn(act, ui, "自启动 → 允许");
+        LinearLayout guideRow1 = ui.row();
+        guideRow1.setPadding(0, 0, 0, ui.dp(8));
+        guideRow1.addView(btnBattery, ui.wrap());
+        LinearLayout.LayoutParams ga = ui.wrap();
+        ga.leftMargin = ui.dp(8);
+        guideRow1.addView(btnAuto, ga);
+        autoCard.addView(guideRow1);
+        final TextView btnRecents = outlinedBtn(act, ui, "锁定最近任务");
+        LinearLayout guideRow2 = ui.row();
+        guideRow2.addView(btnRecents, ui.wrap());
+        autoCard.addView(guideRow2);
+        btnBattery.setOnClickListener(v -> ReviveGuide.openBattery(act));
+        btnAuto.setOnClickListener(v -> ReviveGuide.openAutostart(act));
+        btnRecents.setOnClickListener(v -> ReviveGuide.showRecentsTip(act));
+        root.addView(autoCard);
+
+        // ================= 卡片 5：adb / Shizuku 命令 =================
         root.addView(ui.groupTitle(R.drawable.ic_terminal, "adb / Shizuku 命令"));
-
-        TextView cmdHint = ui.text("没有 root 时，用 adb 或 Shizuku 执行下面这些。"
-                        + "Shizuku 的「终端」里直接粘贴即可。",
-                12, M3.ON_SURFACE_VARIANT, false);
+        LinearLayout cmdCard = card(act, ui);
+        TextView cmdHint = ui.text("没有 root 时，用 adb 或 Shizuku 执行下面这些。Shizuku 的「终端」里直接粘贴即可。",
+                11.5f, M3.ON_SURFACE_VARIANT, false);
         cmdHint.setLineSpacing(ui.dp(2), 1f);
-        cmdHint.setLayoutParams(ui.matchWrap(4));
-        root.addView(cmdHint);
-
+        cmdHint.setLayoutParams(ui.matchWrap(6));
+        cmdCard.addView(cmdHint);
         final String diagCmd =
                 "settings get system MILLET_NO_RESTRICT_APP\n"
                         + "dumpsys deviceidle whitelist | grep com.magpie.android\n"
                         + "dumpsys power | grep -i \"magpie\"";
-        root.addView(cmdBlock(act, ui, "诊断（只读）", diagCmd));
-
+        cmdCard.addView(cmdBlock(act, ui, "诊断（只读）", diagCmd));
         final String fixCmd =
                 "settings put system MILLET_NO_RESTRICT_APP \"$(settings get system "
                         + "MILLET_NO_RESTRICT_APP),com.magpie.android\"";
-        root.addView(cmdBlock(act, ui, "把包名加进 MILLET 名单（需 ADB/Shizuku）", fixCmd));
-
+        cmdCard.addView(cmdBlock(act, ui, "把包名加进 MILLET 名单（需 ADB/Shizuku）", fixCmd));
         final String cacheCmd =
                 "device_config put activity_manager cached_apps_freezer disabled\n"
                         + "device_config put activity_manager max_cached_processes 1000\n"
                         + "cmd appops set com.magpie.android RUN_ANY_IN_BACKGROUND allow\n"
                         + "am set-standby-bucket com.magpie.android active";
-        root.addView(cmdBlock(act, ui, "缓存冻结 / 进程上限 / 后台权限（通用，需 ADB/Shizuku）", cacheCmd));
-
-        TextView fixNote = ui.text("注意：MILLET 名单只是镜像，真正的开关是 MIUI 省电策略里的"
-                        + "「无限制」。上面这条命令不一定生效，只作为没 root 时的尝试。",
+        cmdCard.addView(cmdBlock(act, ui, "缓存冻结 / 进程上限 / 后台权限（通用，需 ADB/Shizuku）", cacheCmd));
+        TextView fixNote = ui.text("注意：MILLET 名单只是镜像，真正的开关是 MIUI 省电策略里的「无限制」。",
                 11, M3.ON_SURFACE_VARIANT, false);
         fixNote.setLineSpacing(ui.dp(2), 1f);
         fixNote.setLayoutParams(ui.matchWrap(4));
-        root.addView(fixNote);
+        cmdCard.addView(fixNote);
+        root.addView(cmdCard);
 
-        // ---- 三、Shizuku ----
+        // ================= 卡片 6：Shizuku =================
         root.addView(ui.groupTitle(R.drawable.ic_shield_check, "Shizuku（免 root 授权）"));
-
-        TextView szHint = ui.text("装了 Shizuku 并授权后，壳能以 shell 或 root 身份执行命令。"
-                        + "如果 Shizuku 是用 root 启动的，就能直接改 MIUI 省电策略。",
-                12, M3.ON_SURFACE_VARIANT, false);
+        LinearLayout szCard = card(act, ui);
+        TextView szHint = ui.text("装了 Shizuku 并授权后，壳能以 shell 或 root 身份执行命令。",
+                11.5f, M3.ON_SURFACE_VARIANT, false);
         szHint.setLineSpacing(ui.dp(2), 1f);
-        szHint.setLayoutParams(ui.matchWrap(4));
-        root.addView(szHint);
-
+        szHint.setLayoutParams(ui.matchWrap(6));
+        szCard.addView(szHint);
         final LinearLayout szBox = ui.column();
         szBox.setLayoutParams(ui.matchWrap(6));
-        root.addView(szBox);
-
+        szCard.addView(szBox);
         LinearLayout szBtns = ui.row();
-        szBtns.setLayoutParams(ui.matchWrap(8));
-        TextView szAuth = ui.pill("Shizuku 授权", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        szAuth.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
-        szBtns.addView(szAuth);
-        TextView szOpen = ui.pill("打开 Shizuku", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        szOpen.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        szBtns.setPadding(0, ui.dp(4), 0, 0);
+        final TextView szAuth = outlinedBtn(act, ui, "Shizuku 授权");
+        szBtns.addView(szAuth, ui.wrap());
+        final TextView szOpen = outlinedBtn(act, ui, "打开 Shizuku");
         LinearLayout.LayoutParams solp = ui.wrap();
         solp.leftMargin = ui.dp(8);
         szBtns.addView(szOpen, solp);
-
-        // 一键执行：用 Shizuku 把上面那几条 adb 指令跑掉，不用自己复制粘贴
-        TextView szRun = ui.pill("一键执行命令", M3.PRIMARY, M3.ON_PRIMARY);
-        szRun.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        final TextView szRun = filledBtn(act, ui, "一键执行命令");
         LinearLayout.LayoutParams srlp = ui.wrap();
         srlp.leftMargin = ui.dp(8);
         szRun.setOnClickListener(v -> runAdbCommands(act, ui, szBox));
         szBtns.addView(szRun, srlp);
-        root.addView(szBtns);
+        szCard.addView(szBtns);
+        root.addView(szCard);
 
-        // ---- 四、root 一键修复 ----
+        // ================= 卡片 7：root 一键修复 =================
         root.addView(ui.groupTitle(R.drawable.ic_zap, "一键设为「无限制」"));
-
-        TextView rootHint = ui.text("直接改 MIUI 的省电策略数据库，等于替你在设置里点了「无限制」。"
-                        + "改完会尝试重启 PowerKeeper 让它重读。",
-                12, M3.ON_SURFACE_VARIANT, false);
+        LinearLayout rootCard = card(act, ui);
+        TextView rootHint = ui.text("直接改 MIUI 的省电策略数据库，等于替你在设置里点了「无限制」。改完会尝试重启 PowerKeeper 重读。",
+                11.5f, M3.ON_SURFACE_VARIANT, false);
         rootHint.setLineSpacing(ui.dp(2), 1f);
-        rootHint.setLayoutParams(ui.matchWrap(4));
-        root.addView(rootHint);
-
-        TextView fix = ui.pill("设为无限制", M3.PRIMARY, M3.ON_PRIMARY);
-        fix.setPadding(ui.dp(18), ui.dp(12), ui.dp(18), ui.dp(12));
-        fix.setLayoutParams(ui.matchWrap(10));
-        fix.setClickable(true);
-        fix.setFocusable(true);
-        root.addView(fix);
-
-        // ---- 四、打开系统设置 ----
-        TextView openSettings = ui.pill("打开系统省电设置", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        openSettings.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
-        openSettings.setLayoutParams(ui.matchWrap(8));
-        root.addView(openSettings);
+        rootHint.setLayoutParams(ui.matchWrap(6));
+        rootCard.addView(rootHint);
+        final TextView fix = filledBtn(act, ui, "设为无限制");
+        LinearLayout fixRow = ui.row();
+        fixRow.setGravity(android.view.Gravity.CENTER);
+        fixRow.setPadding(0, ui.dp(8), 0, ui.dp(4));
+        fixRow.addView(fix, ui.wrap());
+        rootCard.addView(fixRow);
+        final TextView openSettings = outlinedBtn(act, ui, "打开系统省电设置");
+        LinearLayout openRow = ui.row();
+        openRow.setGravity(android.view.Gravity.CENTER);
+        openRow.addView(openSettings, ui.wrap());
+        rootCard.addView(openRow);
+        root.addView(rootCard);
 
         AlertDialog dlg = new AlertDialog.Builder(act)
                 .setView(scroll)
@@ -371,7 +356,7 @@ final class PowerLab {
         dlg.show();
 
         // ---- 行为 ----
-        Runnable load = () -> {
+        final Runnable load = () -> {
             loadStatus(act, ui, statusBox);
             loadShizuku(act, ui, szBox);
         };
@@ -390,9 +375,7 @@ final class PowerLab {
                 load.run();
             }));
         });
-
         szOpen.setOnClickListener(v -> ShizukuShell.openApp(act));
-
         openSettings.setOnClickListener(v -> {
             try {
                 act.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
@@ -400,10 +383,7 @@ final class PowerLab {
                 toast(act, "打不开系统设置：" + e.getMessage());
             }
         });
-
         fix.setOnClickListener(v -> {
-            // 先给即时反馈：万一下一步的对话框因为系统原因没弹出来，
-            // 用户至少能看到「点了有反应」，而不是以为按钮坏了。
             toast(act, "准备修改省电策略…");
             try {
                 confirmAndFix(act, ui, dlg, statusBox);
@@ -412,6 +392,80 @@ final class PowerLab {
                 toast(act, "打不开确认框：" + e.getClass().getSimpleName());
             }
         });
+    }
+
+    private static LinearLayout card(Activity act, Ui ui) {
+        LinearLayout c = ui.column();
+        c.setBackground(ui.cardBg());
+        int p = ui.dp(16);
+        c.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams lp = ui.matchWrap();
+        lp.topMargin = ui.dp(8);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private static TextView filledBtn(Activity act, Ui ui, String s) {
+        TextView t = ui.pill(s, M3.PRIMARY, M3.ON_PRIMARY);
+        t.setPadding(ui.dp(18), ui.dp(11), ui.dp(18), ui.dp(11));
+        return t;
+    }
+
+    private static TextView outlinedBtn(Activity act, Ui ui, String s) {
+        TextView t = ui.text(s, 13, M3.ON_SURFACE, true);
+        t.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
+        t.setBackground(ui.roundStroke(0x00000000, 12, ui.col(M3.OUTLINE), 1));
+        t.setOnClickListener(null);
+        return t;
+    }
+
+    private static void divider(Activity act, Ui ui, LinearLayout parent) {
+        View d = new View(act);
+        d.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
+        d.setAlpha(0.4f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1));
+        lp.topMargin = ui.dp(2);
+        lp.bottomMargin = ui.dp(2);
+        parent.addView(d, lp);
+    }
+
+    private static void collapse(Activity act, Ui ui, LinearLayout parent, String key, String bodyText) {
+        boolean exp = Collapse.expanded(act, key, false);
+        final TextView head = ui.text(exp ? "了解代价 ⌄" : "了解代价 ›", 11.5f, M3.PRIMARY, false);
+        head.setPadding(0, ui.dp(6), 0, 0);
+        final TextView body = ui.text(bodyText, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        body.setLineSpacing(ui.dp(2), 1f);
+        body.setPadding(0, ui.dp(4), 0, ui.dp(4));
+        body.setVisibility(exp ? View.VISIBLE : View.GONE);
+        head.setOnClickListener(v -> {
+            boolean e = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(e ? View.VISIBLE : View.GONE);
+            Collapse.setExpanded(act, key, e);
+            head.setText(e ? "了解代价 ⌄" : "了解代价 ›");
+        });
+        parent.addView(head);
+        parent.addView(body);
+    }
+
+    private static LinearLayout switchBlock(Activity act, Ui ui, String label, boolean on,
+                                            String status, android.widget.Switch[] swRef, TextView[] stRef) {
+        LinearLayout block = ui.column();
+        LinearLayout head = ui.row();
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.setPadding(0, ui.dp(10), 0, 0);
+        TextView lab = ui.text(label, 13.5f, M3.ON_SURFACE, false);
+        head.addView(lab, ui.weight(1));
+        android.widget.Switch sw = new android.widget.Switch(act);
+        sw.setChecked(on);
+        head.addView(sw);
+        swRef[0] = sw;
+        block.addView(head);
+        TextView st = ui.text(status, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        st.setPadding(0, ui.dp(2), 0, ui.dp(8));
+        block.addView(st);
+        stRef[0] = st;
+        return block;
     }
 
     private static TextView sectionTitle(Activity act, Ui ui, String s) {
@@ -564,15 +618,46 @@ final class PowerLab {
     }
 
     private static void addRow(Activity act, Ui ui, LinearLayout box, String k, String v) {
-        LinearLayout row = ui.column();
-        row.setLayoutParams(ui.matchWrap(6));
-        TextView key = ui.text(k, 11, M3.ON_SURFACE_VARIANT, false);
-        row.addView(key);
-        TextView val = ui.text(v, 12.5f, M3.ON_SURFACE, true);
+        LinearLayout row = ui.row();
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, ui.dp(10), 0, ui.dp(10));
+        TextView key = ui.text(k, 12, M3.ON_SURFACE_VARIANT, false);
+        row.addView(key, ui.weight(1));
+        TextView val = ui.textColor(v, 13, statusColor(act, v), true);
+        val.setGravity(android.view.Gravity.END);
         val.setTextIsSelectable(true);
-        val.setPadding(0, ui.dp(2), 0, 0);
         row.addView(val);
         box.addView(row);
+        View d = new View(act);
+        d.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
+        d.setAlpha(0.4f);
+        box.addView(d, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1)));
+    }
+
+    /** 状态值的语义色：正常=绿、读不到/未加入=灰、需注意=橙。 */
+    private static int statusColor(Activity act, String v) {
+        if (v == null) {
+            return act.getResources().getColor(android.R.color.darker_gray);
+        }
+        String s = v;
+        if (s.contains("读不到") || s.contains("不在") || s.contains("未知")
+                || s.contains("需要 root") || s.equals("不存在")) {
+            return uiColor(act, M3.ON_SURFACE_VARIANT);
+        }
+        if (s.equals("在") || s.contains("已在名单") || s.contains("noRestrict")
+                || s.contains("root（") || s.contains("shell（")) {
+            return Pastel.fg(act, Pastel.MINT);
+        }
+        if (s.contains("⚠") || s.contains("限制") || s.contains("miuiAuto")
+                || s.contains("restrict")) {
+            return Pastel.fg(act, Pastel.SAND);
+        }
+        return uiColor(act, M3.ON_SURFACE);
+    }
+
+    private static int uiColor(Activity act, int role) {
+        return M3.current(act)[role];
     }
 
     // ==================================================================

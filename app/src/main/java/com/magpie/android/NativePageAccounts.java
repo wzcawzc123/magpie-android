@@ -447,7 +447,7 @@ final class NativePageAccounts extends NativePage {
             content.setOnDragListener(new CardDragListener());
 
             addSafe(content, "accounts-summary", () -> summaryBar(quotas, ordered.size()));
-            addSafe(content, "accounts-tools", () -> expandAllBar(ordered));
+            addSafe(content, "accounts-tools", () -> expandAllBar());
             for (Map.Entry<String, List<JSONObject>> e : ordered.entrySet()) {
                 final String pid = e.getKey();
                 final List<JSONObject> list = e.getValue();
@@ -496,7 +496,19 @@ final class NativePageAccounts extends NativePage {
     }
 
     private View summaryBar(JSONArray accounts, int providers) {
-        LinearLayout card = ui.cardWithMargin();
+        // 宽度必须和下面的供应商卡一致（用户实测「上宽下小不好看」）。
+        //
+        // 之前用 cardWithMargin()，它把 16dp 边距设在**卡片自己**身上 —— 但
+        // addSafe() 加子 view 时会用新的 MATCH_PARENT/边距 0 的 LayoutParams 覆盖掉，
+        // 于是顶部卡实际是全宽贴边，而供应商卡是「外层 wrap + 内层 header 带 14dp 边距」，
+        // 内层边距能活下来。所以这里照供应商卡的做法：外层容器 + 内层卡片带边距。
+        LinearLayout wrap = ui.column();
+        LinearLayout card = ui.card();
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
+        card.setLayoutParams(clp);
+        wrap.addView(card);
         LinearLayout row = ui.row();
 
         // 上面三格：纯读数，结构一致（大数字 + 小标签）
@@ -547,7 +559,7 @@ final class NativePageAccounts extends NativePage {
         bar.addView(ui.text("设置 ›", 12, M3.PRIMARY, false));
 
         card.addView(bar);
-        return card;
+        return wrap;
     }
 
     /**
@@ -751,8 +763,13 @@ final class NativePageAccounts extends NativePage {
         return vendor;
     }
 
-    /** 「全部展开 / 全部收起」两个小胶囊，省得一家家点。 */
-    private View expandAllBar(Map<String, List<JSONObject>> byProvider) {
+    /** 工具栏一行：刷新模型 / 全部模型 / 添加供应商（横向可滑动）。 */
+    private View expandAllBar() {
+        // 天光这类「只有一个亮蓝作强调」的主题：三颗马卡龙色胶囊会跳出去，
+        // 改成和概览页筛选条同一套语言——一条白条、三格、竖分割线。
+        if (ui.style.segTrack) {
+            return trackToolBar();
+        }
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(8), 0, ui.dp(2));
@@ -775,32 +792,87 @@ final class NativePageAccounts extends NativePage {
         addProvider.setOnClickListener(v -> host.openProvidersPage());
         row.addView(addProvider, alp);
 
-        // 展开/收起合成一颗切换胶囊（整行横向可滑动，不靠 spacer）
-
-        boolean anyExpanded = false;
-        for (String p : byProvider.keySet()) {
-            if (Collapse.expanded(host, "prov:" + p, false)) {
-                anyExpanded = true;
-                break;
-            }
-        }
-        final boolean exp = anyExpanded;
-        LinearLayout toggle = ui.actionButton(R.drawable.ic_arrow_down_to_line,
-                exp ? "全部收起" : "全部展开", 0, false, Pastel.MINT);
-        toggle.setOnClickListener(v -> {
-            // 两层都要动：只收 prov: 层的话账号卡还是展开的，看着没反应
-            for (Map.Entry<String, List<JSONObject>> e : byProvider.entrySet()) {
-                Collapse.setExpanded(host, "prov:" + e.getKey(), !exp);
-                if (exp) {
-                    for (JSONObject q : e.getValue()) {
-                        Collapse.setExpanded(host, accountKey(q), false);
-                    }
-                }
-            }
-            refresh(true);
-        });
-        row.addView(toggle);
+        // 「全部展开 / 全部收起」那颗切换胶囊已按用户要求去掉：
+        // 每家供应商卡片自己就有展开箭头，整页一键展开用得少，还占掉一行右侧的位置。
+        // 想一键收起仍然可以再点一次底部「账号」tab（见 collapseAllOnRetap）。
         return ui.hScroll(row);
+    }
+
+    /**
+     * 天光主题的工具栏：一条白色圆角条，三格平分，中间两根竖分割线。
+     *
+     * <p>和概览页的「全部供应商 | 全部模型」沿用同一套视觉（白底 + 6% 发丝边
+     * + 16dp 圆角 + 22dp 圆角图标块），所以两页放一起看不出是两套东西。
+     * 图标块里用中性色而不是各自的色相——这个主题里颜色只留给状态。
+     */
+    private View trackToolBar() {
+        LinearLayout wrap = ui.column();
+
+        LinearLayout strip = ui.row();
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        int p = ui.dp(4);
+        strip.setPadding(p, p, p, p);
+        int hair = (ui.col(M3.ON_SURFACE) & 0x00FFFFFF) | 0x0F000000;   // ≈6%
+        strip.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 16f, hair, 1f));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // 和上下卡片同一条竖线
+        slp.setMargins(ui.dp(INDENT_L1), ui.dp(6), ui.dp(INDENT_L1), ui.dp(2));
+        strip.setLayoutParams(slp);
+
+        strip.addView(trackAction(R.drawable.ic_rotate_cw, "刷新模型",
+                v -> refreshModels()), weight());
+        strip.addView(trackSplit());
+        strip.addView(trackAction(R.drawable.ic_layout_dashboard, "全部模型",
+                v -> showAllModels()), weight());
+        strip.addView(trackSplit());
+        strip.addView(trackAction(R.drawable.ic_link, "添加供应商",
+                v -> host.openProvidersPage()), weight());
+
+        wrap.addView(strip);
+        return wrap;
+    }
+
+    private LinearLayout.LayoutParams weight() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    private View trackSplit() {
+        View v = new View(host);
+        v.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
+        // 必须显式给尺寸：裸 View 没有内容，WRAP_CONTENT 下宽高都是 0，线就看不见了
+        v.setLayoutParams(new LinearLayout.LayoutParams(
+                Math.max(1, ui.dp(1)), ui.dp(18)));
+        return v;
+    }
+
+    /** 白条里的一格：22dp 圆角图标块 + 中性文字。 */
+    private LinearLayout trackAction(int iconRes, String text, View.OnClickListener onClick) {
+        LinearLayout btn = ui.row();
+        btn.setGravity(Gravity.CENTER_VERTICAL);
+        btn.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
+        btn.setClickable(true);
+        btn.setFocusable(true);
+
+        android.widget.FrameLayout chip = new android.widget.FrameLayout(host);
+        chip.setBackground(ui.round(ui.col(M3.SECONDARY_CONTAINER), 8f));
+        android.widget.ImageView ic = ui.icon(iconRes, M3.SECONDARY, 13f);
+        chip.addView(ic, new android.widget.FrameLayout.LayoutParams(
+                ui.dp(13), ui.dp(13), Gravity.CENTER));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22));
+        clp.rightMargin = ui.dp(5);
+        btn.addView(chip, clp);
+
+        TextView t = ui.text(text, 12f, M3.ON_SURFACE_VARIANT, false);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL));
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        btn.addView(t, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        btn.setOnClickListener(onClick);
+        return btn;
     }
 
     /**

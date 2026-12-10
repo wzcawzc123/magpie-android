@@ -250,6 +250,9 @@ final class NativePageOverview extends NativePage {
     /** 额度那一块当前挂着的视图，用来原地替换。 */
     private View quotaBlock;
 
+    /** 概览页顶部的「实时输出」卡：长轮询 trace，只在页面挂前台时跑。 */
+    private LiveOutput liveOut;
+
     private View quotaLoading(boolean stale) {
         LinearLayout card = ui.cardWithMargin();
         card.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_circle_user_round,
@@ -458,6 +461,13 @@ final class NativePageOverview extends NativePage {
         long decodeOut = NativeData.lng(usage, "decode_out");
         long total = in + out + cacheRead + cacheWrite;
 
+        // 仪器盘：一屏只留一个主读数，其余降级成小读数块（设计稿 Figure / Readout）
+        if (ui.style.console) {
+            return consoleHero(in, out, cacheRead, cacheWrite, calls, errors, retried,
+                    canceled, upBytes, downBytes, cost, unpriced, unknownCalls, hit,
+                    timed, ttftMs, decodeMs, decodeOut, total);
+        }
+
         // 设计稿：2×2 独立发光卡片，每张卡一个大数字 + 一句副文，卡片之间有间隙
         if (ui.design) {
             return designHero(in, out, cacheRead, cacheWrite, calls, errors, retried,
@@ -546,6 +556,11 @@ final class NativePageOverview extends NativePage {
         card.addView(row2);
         card.addView(ui.divider());
 
+        // ---- 实时输出（原版主题是一整张大卡，这里是内联一块，前后加分隔线）----
+        card.addView(ui.divider());
+        card.addView(liveCard());
+        card.addView(ui.divider());
+
         // ---- 第三行：输出速度 ----
         LinearLayout speed = cell("输出速度", null, null, null, null,
                 M3.ON_SURFACE, 1f, false);
@@ -590,6 +605,133 @@ final class NativePageOverview extends NativePage {
      * 玻璃卡片，每张卡里「标签 + 大号无衬线数字 + 副文」三层，卡片之间
      * 有间隙、靠青色描边和阴影分层。信息保留全量，只是拆成四张。
      */
+    /**
+     * 仪器盘版概览：一块主读数 + 一组小读数。
+     *
+     * <p>为什么不再用「四张同构大数字卡」：四张一样大的卡、四个一样粗的数字，
+     * 正是最典型的那种生成式仪表盘——读者拿不到优先级，眼睛也没有落点。
+     * 设计稿（Mint Aperture）的规矩是「一屏只有一个 Figure，其余都是 Readout」，
+     * 所以这里把「请求数」提成唯一的大数字，Token / 费用 / 命中率全部降成
+     * 标签在上、等宽读数在下的小块，用发丝线分格。
+     */
+    private View consoleHero(long in, long out, long cacheRead, long cacheWrite,
+                             long calls, long errors, long retried, long canceled,
+                             long upBytes, long downBytes, double cost, long unpriced,
+                             long unknownCalls, double hit, long timed, long ttftMs,
+                             long decodeMs, long decodeOut, long total) {
+        LinearLayout card = ui.cardWithMargin();
+
+        // ---- 主读数：请求数 ----
+        android.widget.TextView eyebrow = ui.text("请求数", 10f, M3.ON_SURFACE_VARIANT, false);
+        eyebrow.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL));
+        eyebrow.setLetterSpacing(0.06f);
+        card.addView(eyebrow);
+
+        android.widget.TextView figure = ui.text(NativeData.count(calls),
+                ui.style.bigNum, M3.ON_SURFACE, false);
+        figure.setTypeface(android.graphics.Typeface.create("monospace",
+                android.graphics.Typeface.NORMAL));
+        figure.setLetterSpacing(-0.02f);
+        figure.setSingleLine(true);
+        figure.setMaxLines(1);
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        flp.topMargin = ui.dp(6);
+        card.addView(figure, flp);
+
+        // 主读数下面那行等宽说明，就是设计稿里的 EXIF 行
+        StringBuilder exif = new StringBuilder();
+        exif.append("成功 ").append(NativeData.percent(
+                calls > 0 ? (calls - errors) * 100.0 / calls : 100));
+        if (errors > 0) {
+            exif.append(" · 失败 ").append(errors);
+        }
+        if (retried > 0) {
+            exif.append(" · 重试 ").append(retried);
+        }
+        if (canceled > 0) {
+            exif.append(" · 取消 ").append(canceled);
+        }
+        android.widget.TextView exifView = ui.text(exif.toString(), 11.5f,
+                errors > 0 ? M3.ERROR : M3.ON_SURFACE_VARIANT, false);
+        exifView.setTypeface(android.graphics.Typeface.create("monospace",
+                android.graphics.Typeface.NORMAL));
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        elp.topMargin = ui.dp(8);
+        card.addView(exifView, elp);
+
+        StringBuilder traffic = new StringBuilder();
+        if (upBytes > 0) {
+            traffic.append("↑ ").append(NativeData.bytes(upBytes));
+        }
+        if (downBytes > 0) {
+            if (traffic.length() > 0) {
+                traffic.append("   ");
+            }
+            traffic.append("↓ ").append(NativeData.bytes(downBytes));
+        }
+        if (traffic.length() > 0) {
+            android.widget.TextView tv = ui.text(traffic.toString(), 11.5f, M3.OUTLINE, false);
+            tv.setTypeface(android.graphics.Typeface.create("monospace",
+                    android.graphics.Typeface.NORMAL));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.topMargin = ui.dp(4);
+            card.addView(tv, tlp);
+        }
+
+        // ---- 实时输出（内联，不套卡片）----
+        card.addView(liveCard());
+        card.addView(ui.hairline());
+
+        // ---- 读数组：2 列 × 3 行，发丝线分格 ----
+        LinearLayout grid = new LinearLayout(host);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = ui.dp(16);
+        card.addView(grid, glp);
+
+        grid.addView(consoleReadoutRow(
+                ui.readout("Token 用量", NativeData.tokens(total)),
+                ui.readout("费用", (unpriced > 0 && !NativeData.cost(cost).startsWith("<") ? "≈ " : "")
+                        + NativeData.cost(cost))));
+        grid.addView(ui.hairline());
+        grid.addView(consoleReadoutRow(
+                ui.readout("输入", NativeData.tokens(in)),
+                ui.readout("输出", NativeData.tokens(out))));
+        grid.addView(ui.hairline());
+        String hitText = unknownCalls > 0
+                ? NativeData.percent(hit) : NativeData.percent(hit);
+        grid.addView(consoleReadoutRow(
+                ui.readout("缓存命中", hitText),
+                ui.readout("输出速度", speedOf(decodeOut, decodeMs))));
+
+        return card;
+    }
+
+    /** 输出速度读数：0 表示没有计时数据。 */
+    private static String speedOf(long decodeOut, long decodeMs) {
+        if (decodeMs <= 0 || decodeOut <= 0) {
+            return "—";
+        }
+        double v = decodeOut * 1000.0 / decodeMs;
+        return (v >= 10 ? String.valueOf(Math.round(v)) : String.format(java.util.Locale.US, "%.1f", v));
+    }
+
+    private LinearLayout consoleReadoutRow(View left, View right) {
+        LinearLayout row = new LinearLayout(host);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, ui.dp(10), 0, ui.dp(10));
+        row.addView(left, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(right, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
+    }
+
     private View designHero(long in, long out, long cacheRead, long cacheWrite,
                             long calls, long errors, long retried, long canceled,
                             long upBytes, long downBytes, double cost, long unpriced,
@@ -644,6 +786,11 @@ final class NativePageOverview extends NativePage {
         } else {
             ttft.append("没有计时数据");
         }
+        // 「实时输出」卡：正在生成的那条回答的模型 / 速度 / 首字 / 推理档位。
+        // 插在「输出速度」（历史平均）上面——一个是此刻，一个是这段时期的均值，
+        // 放一起才读得懂差别。
+        grid.addView(liveCard());
+
         LinearLayout speedCard = designCell("输出速度", speedText + " token/秒", ttft.toString());
         LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -652,6 +799,50 @@ final class NativePageOverview extends NativePage {
         speedCard.setLayoutParams(scp);
         grid.addView(speedCard);
         return grid;
+    }
+
+    /**
+     * 「实时输出」卡：单独一个实例，反复渲染复用，不重建长轮询。
+     *
+     * <p>复用的 View 必须先从前一个父容器摘掉：页面重装配时 {@code content.removeAllViews()}
+     * 只摘掉外层，{@code liveOut.view()} 的 parent 还挂在被丢弃的那棵树里，
+     * 直接 {@code addView} 会抛「The specified child already has a parent」（用户实测闪退）。
+     */
+    private View liveCard() {
+        if (liveOut != null) {
+            View v = liveOut.view();
+            ViewGroup p = (ViewGroup) v.getParent();
+            if (p != null) {
+                p.removeView(v);
+            }
+        }
+        if (liveOut == null) {
+            liveOut = new LiveOutput(host, ui, ui.design);
+            // 页面重新装配（切周期/筛选/下拉刷新）后如果仍挂在当前 tab，接上长轮询。
+            // 判 isAttached() 而不是 painted：首次装配时 painted 还是 false，
+            // 那样会漏掉启动；而已经切走的页面（attached=false）又不该被重新拉起。
+            if (isAttached()) {
+                liveOut.start();
+            }
+        }
+        return liveOut.view();
+    }
+
+    @Override
+    void onAttach() {
+        super.onAttach();
+        if (liveOut != null) {
+            liveOut.start();
+        }
+    }
+
+    @Override
+    void onDetach() {
+        super.onDetach();
+        // 切走 tab 或 App 退后台：长轮询立刻断，不做无谓唤醒
+        if (liveOut != null) {
+            liveOut.stop();
+        }
     }
 
     /** 设计稿单张数据卡的布局参数。 */

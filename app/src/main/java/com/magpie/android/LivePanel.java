@@ -745,7 +745,7 @@ final class LivePanel {
             return null;
         }
         if (!NativeData.flag(t, "done")) {
-            return badge("回答中…", ui.col(M3.PRIMARY), 0xFFFFFFFF);
+            return badge("回答中…" + tryBytes(t), ui.col(M3.PRIMARY), 0xFFFFFFFF);
         }
         int st = NativeData.num(t, "status");
         if (st >= 400) {
@@ -770,7 +770,7 @@ final class LivePanel {
             return null;
         }
         if (!NativeData.flag(t, "done")) {
-            return badge("回答中…", ui.col(M3.PRIMARY), 0xFFFFFFFF);
+            return badge("回答中…" + tryBytes(t), ui.col(M3.PRIMARY), 0xFFFFFFFF);
         }
         int st = NativeData.num(t, "status");
         if (st >= 400) {
@@ -792,6 +792,12 @@ final class LivePanel {
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setMaxWidth(ui.dp(160));
         return t;
+    }
+
+    /** 徽章上的字节数：` 36 B` / ` 1.2 KiB`；0 或缺失就返回空串。 */
+    private static String tryBytes(JSONObject t) {
+        long b = NativeData.lng(t, "bytes");
+        return b > 0 ? " " + bytesKiB(b) : "";
     }
 
     private TextView badge(String text, int bgColor, int fgColor) {
@@ -957,6 +963,55 @@ final class LivePanel {
         return sb.toString();
     }
 
+    /**
+     * 回答中状态的尾巴：` · 57.8 KiB · ≈ 319 token · 1 秒前`。
+     *
+     * <p>三个数都来自 trace 里那条 route（不是 estimate）：
+     * {@code bytes} 已收到的响应字节、{@code estTok} 按已收内容估的 token、
+     * {@code contentAt} 最后一次收到内容的时刻。任一缺失就跳过那一段，
+     * 不会留下「· ·」这种空档。
+     */
+    private static String answeringTail(JSONObject route) {
+        StringBuilder sb = new StringBuilder();
+        long bytes = NativeData.lng(route, "bytes");
+        if (bytes > 0) {
+            sb.append(" · ").append(bytesKiB(bytes));
+        }
+        long estTok = NativeData.num(route, "estTok");
+        if (estTok > 0) {
+            sb.append(" · ≈ ").append(NativeData.tokens(estTok)).append(" token");
+        }
+        long contentAt = NativeData.lng(route, "contentAt");
+        if (contentAt > 0) {
+            long ago = System.currentTimeMillis() - contentAt;
+            if (ago >= 0) {
+                long sec = ago / 1000;
+                sb.append(" · ").append(sec < 1 ? "刚刚" : sec + " 秒前");
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 字节数按 1024 进制显示成 KiB / MiB，和 magpie 网页同一套单位。
+     *
+     * <p>不用 {@link NativeData#bytes(long)}：那个是 1000 进制（KB/MB），
+     * 网页写的是 KiB，两个数放一起会差 2.4%，用户会以为数据不对。
+     */
+    private static String bytesKiB(long n) {
+        if (n < 1024) {
+            return n + " B";
+        }
+        double v = n / 1024.0;
+        if (v < 1024) {
+            return (v < 10 ? String.format(java.util.Locale.US, "%.1f", v)
+                    : String.valueOf(Math.round(v))) + " KiB";
+        }
+        v /= 1024.0;
+        return (v < 10 ? String.format(java.util.Locale.US, "%.1f", v)
+                : String.valueOf(Math.round(v))) + " MiB";
+    }
+
     private JSONObject findOrderItem(JSONArray order, String id) {
         if (id == null || id.isEmpty()) {
             return null;
@@ -996,7 +1051,10 @@ final class LivePanel {
             }
 
             if (!NativeData.flag(t, "done")) {
-                text = "正在由 " + tag + " 回答…";
+                // 回答中也要看得见进展：已收到多少字节、估算多少 token、多久前还在出字。
+                // 以前这里只有「正在由 X 回答…」，用户完全不知道是真在生成还是卡住了
+                // （网页那边一直显示 "回答中··· 57.8 KiB · ≈ 319 token · 1 秒前"）。
+                text = "正在由 " + tag + " 回答…" + answeringTail(route);
             } else {
                 int st = NativeData.num(t, "status");
                 if (st >= 400) {

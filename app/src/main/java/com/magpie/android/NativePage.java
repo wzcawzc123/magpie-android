@@ -48,6 +48,11 @@ abstract class NativePage {
     /** 页面还挂在这个 tab 上吗；false 时不再排新的重试。 */
     private boolean attached = true;
 
+    /** 页面现在是否挂在当前 tab 上（子页面用它决定要不要起常驻轮询）。 */
+    boolean isAttached() {
+        return attached;
+    }
+
     NativePage(NativeHome host) {
         this.host = host;
         this.ui = host.ui;

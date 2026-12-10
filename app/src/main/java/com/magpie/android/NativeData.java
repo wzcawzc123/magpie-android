@@ -227,6 +227,38 @@ final class NativeData {
                 : String.valueOf(Math.round(v))) + " " + u[i];
     }
 
+    /**
+     * 思考强度标签：`medium → high`。
+     *
+     * <p>route.effort 是请求要求的档位，tries[最后一条].effort 是网关实际用的档位
+     * （会按模型能力抬档/降档，网页上就写成 medium → high）。两个相同只写一个，
+     * 都没有返回空串。路由页的请求行和概览页的「实时输出」卡共用这一份。
+     */
+    static String effortLabel(JSONObject r) {
+        if (r == null) {
+            return "";
+        }
+        String asked = str(r, "effort", "");
+        String used = "";
+        org.json.JSONArray tries = arr(r, "tries");
+        if (tries.length() > 0) {
+            JSONObject t = tries.optJSONObject(tries.length() - 1);
+            if (t != null) {
+                used = str(t, "effort", "");
+            }
+        }
+        if (asked.isEmpty() && used.isEmpty()) {
+            return "";
+        }
+        if (used.isEmpty() || used.equals(asked)) {
+            return asked.isEmpty() ? used : asked;
+        }
+        if (asked.isEmpty()) {
+            return used;
+        }
+        return asked + " → " + used;
+    }
+
     /** 毫秒：320ms / 1.4s / 42s / 3m。 */
     static String ms(long v) {
         if (v <= 0) {

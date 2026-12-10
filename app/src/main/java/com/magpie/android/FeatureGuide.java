@@ -73,7 +73,7 @@ final class FeatureGuide {
                     + "装插件、加供应商、改模型、看用量都在里面。";
         }
         return "小米等系统会在后台冻结 App，AI 会一直卡在「正在思考」。"
-                + "在 ⋮ → 网关 → 省电策略实验室 里可以一键设成「无限制」。点下面直接带你过去。";
+                + "在 ⋮ → 网关 → 保活策略实验室 里可以一键设成「无限制」。点下面直接带你过去。";
     }
 
     static void show(final NativeHome host, final Ui ui, final int idx) {
@@ -169,7 +169,7 @@ final class FeatureGuide {
                     show(host, ui, idx + 1);
                 } else {
                     Prefs.setFeatureGuideSeen(act, true);
-                    // 直接跳到省电策略实验室，省得用户自己翻菜单
+                    // 直接跳到保活策略实验室，省得用户自己翻菜单
                     try {
                         host.openPowerLabGuide();
                     } catch (Throwable ignored) {

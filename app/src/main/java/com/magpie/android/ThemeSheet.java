@@ -43,8 +43,9 @@ final class ThemeSheet {
 
         TextView intro = ui.text("选完立刻生效，不用重启。"
                         + "「玻璃」是当前的样子，「原版」是最早那版整卡布局，"
-                        + "「终端」是纯黑高对比，「墨」是深墨底单一信号色的数据工具风。"
-                        + "「终端」「墨」是固定暗色，不受下面「明暗」设置影响。",
+                        + "「仪器」是近黑底、炭灰发丝面板、等宽读数的仪器盘风，"
+                        + "「天光」是冷调灰蓝底配亮蓝强调、数字更醒目的清爽款。"
+                        + "「仪器」「墨」是固定暗色，不受下面「明暗」设置影响。",
                 12, M3.ON_SURFACE_VARIANT, false);
         intro.setLineSpacing(ui.dp(2), 1f);
         intro.setLayoutParams(ui.matchWrap(10));
@@ -89,7 +90,7 @@ final class ThemeSheet {
         // 当前主题是固定暗色时，「明暗」对它无效——给一句提示，免得用户点了没反应以为坏了。
         if (M3.theme(act).fixedDark) {
             TextView mHint = ui.text("当前「" + M3.theme(act).name
-                            + "」是固定暗色，明暗设置对它无效（切到玻璃/原版才生效）",
+                            + "」是固定暗色，明暗设置对它无效（切到玻璃/原版/天光才生效）",
                     11, M3.ON_SURFACE_VARIANT, false);
             mHint.setLayoutParams(ui.matchWrap(4));
             root.addView(mHint);

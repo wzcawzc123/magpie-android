@@ -243,6 +243,16 @@ final class Ui {
     GradientDrawable card(float radiusDp) {
         int fill = M3.dark(ctx) ? c[M3.SURFACE_CONTAINER_HIGH]
                 : c[M3.SURFACE_CONTAINER_LOWEST];
+        // 仪器盘：面板是一块「机加工过的边」——上下渐变 #222322→#191A19，
+        // 1dp 白 9% 发丝边，无阴影。厚薄全靠那道边，而不是投影。
+        if (style.console) {
+            GradientDrawable d = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{c[M3.SURFACE_CONTAINER_HIGH], c[M3.SURFACE_CONTAINER_LOW]});
+            d.setCornerRadius(dp(style.cardRadius));
+            d.setStroke(Math.max(1, dp(1f)), c[M3.OUTLINE_VARIANT]);
+            return d;
+        }
         // 深色：中性发丝线；浅色：8% 的 on-surface，几乎看不见但保证边缘分开
         int hair = M3.dark(ctx) ? c[M3.OUTLINE_VARIANT]
                 : ((c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000);
@@ -259,6 +269,43 @@ final class Ui {
      * @param hue     {@link Pastel} 的色相常量
      */
     void pastelPill(android.widget.TextView tv, int iconRes, int hue) {
+        // 天光这类设计稿主题：顶栏胶囊只换配色，不动形状和间距（圆角仍是原来的全圆胶囊，
+        // padding 由调用方设，这里一律不碰）——原来那三颗是马卡龙紫/绿/黄，
+        // 在冷灰蓝底 + 纯白卡这一套里只有一个亮蓝做强调色，糖果色会跳出去打架。
+        if (style.console) {
+            // 仪器盘：顶栏胶囊跟面板同一套语言——炭灰底 + 白 9% 发丝边 + 次要色文字。
+            // 近黑画布上再挂紫/绿/黄糖果色会整块跳出来，和「颜色只留给状态」冲突。
+            tv.setBackground(roundStroke(c[M3.SURFACE_CONTAINER_HIGH], 999f,
+                    c[M3.OUTLINE_VARIANT], 1f));
+            tv.setTextColor(c[M3.ON_SURFACE_VARIANT]);
+            if (iconRes != 0) {
+                android.graphics.drawable.Drawable d = ctx.getDrawable(iconRes);
+                if (d != null) {
+                    int s = dp(13);
+                    d.setBounds(0, 0, s, s);
+                    d.setColorFilter(c[M3.ON_SURFACE_VARIANT], android.graphics.PorterDuff.Mode.SRC_IN);
+                    tv.setCompoundDrawables(d, null, null, null);
+                    tv.setCompoundDrawablePadding(dp(4));
+                }
+            }
+            return;
+        }
+        if (style.segTrack) {
+            int hair = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x0F000000; // ≈6% 发丝边
+            tv.setBackground(roundStroke(c[M3.SURFACE_CONTAINER_LOWEST], 999f, hair, 1f));
+            tv.setTextColor(c[M3.ON_SURFACE_VARIANT]);
+            if (iconRes != 0) {
+                android.graphics.drawable.Drawable d = ctx.getDrawable(iconRes);
+                if (d != null) {
+                    int s = dp(13);
+                    d.setBounds(0, 0, s, s);
+                    d.setColorFilter(c[M3.ON_SURFACE_VARIANT], android.graphics.PorterDuff.Mode.SRC_IN);
+                    tv.setCompoundDrawables(d, null, null, null);
+                    tv.setCompoundDrawablePadding(dp(4));
+                }
+            }
+            return;
+        }
         tv.setBackground(round(Pastel.fill(ctx, hue, 0x42), 999));
         tv.setTextColor(c[M3.ON_SURFACE]);
         if (iconRes != 0) {
@@ -363,6 +410,16 @@ final class Ui {
     GradientDrawable dialogBg() {
         int fill = M3.dark(ctx) ? c[M3.SURFACE_CONTAINER_HIGH]
                 : c[M3.SURFACE_CONTAINER_LOWEST];
+        // 仪器盘：面板是一块「机加工过的边」——上下渐变 #222322→#191A19，
+        // 1dp 白 9% 发丝边，无阴影。厚薄全靠那道边，而不是投影。
+        if (style.console) {
+            GradientDrawable d = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{c[M3.SURFACE_CONTAINER_HIGH], c[M3.SURFACE_CONTAINER_LOW]});
+            d.setCornerRadius(dp(style.cardRadius));
+            d.setStroke(Math.max(1, dp(1f)), c[M3.OUTLINE_VARIANT]);
+            return d;
+        }
         int hair = M3.dark(ctx) ? c[M3.OUTLINE_VARIANT]
                 : ((c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000);
         return roundStroke(fill, style.cardRadius, hair, 1f);
@@ -395,6 +452,21 @@ final class Ui {
         // 这样层次来自明度而不是描边，一屏十几张卡片也不会糊成一片线框。
         int fill = M3.dark(ctx) ? c[M3.SURFACE_CONTAINER_HIGH]
                 : c[M3.SURFACE_CONTAINER_LOWEST];
+        // 仪器盘：面板是一块「机加工过的边」——上下渐变 #222322→#191A19，
+        // 1dp 白 9% 发丝边，无阴影。厚薄全靠那道边，而不是投影。
+        if (style.console) {
+            GradientDrawable d = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{c[M3.SURFACE_CONTAINER_HIGH], c[M3.SURFACE_CONTAINER_LOW]});
+            d.setCornerRadius(dp(style.cardRadius));
+            d.setStroke(Math.max(1, dp(1f)), c[M3.OUTLINE_VARIANT]);
+            return d;
+        }
+        // 天光这类「无描边」主题：只靠填充色差 + 阴影把卡片从页面底上分出来，
+        // 和设计稿 magpie-fi.html 的 .card 一致（那里只有 box-shadow，没有 border）。
+        if (!style.cardBorder) {
+            return round(fill, style.cardRadius);
+        }
         if (style.borderWidth <= 0) {
             // 柔和主题：纯白填充 + 一圈极淡的发丝描边。
             // 为什么还要描边：动态取色的页面底和纯白卡片在不同屏幕/亮度下
@@ -429,7 +501,8 @@ final class Ui {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(cardBg());
-        int p = dp(16);
+        // 设计稿 panel-padding 是 18pt；其它主题维持 16。
+        int p = dp(style.console ? 18 : 16);
         box.setPadding(p, p, p, p);
         if (style.elevationDp > 0) {
             // 悬浮感：经典主题的卡片要有柔和阴影，从背景里浮起来
@@ -463,6 +536,9 @@ final class Ui {
      * 所有页面的卡片头都用这个，别各写各的。
      */
     View cardTitle(int iconRes, String title, String sub) {
+        if (style.console) {
+            return consoleCardTitle(iconRes, title, sub);
+        }
         LinearLayout row = row();
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout iconBox = new LinearLayout(ctx);
@@ -484,6 +560,76 @@ final class Ui {
             texts.addView(s);
         }
         return row;
+    }
+
+    // ------------------------------------------------------------------
+    // 仪器盘构件（Mint Aperture）
+    // ------------------------------------------------------------------
+
+    /**
+     * 仪器盘的卡片标题：一个小号、宽字距的次要色标签，图标只剩单线。
+     *
+     * <p>设计稿里这是 Eyebrow（11pt / 700 / +2.4 字距），没有图标底块。
+     * 中文没有大小写，「大写宽字距」翻成中文靠的是**小字号 + 中等字重 + 一点字距**，
+     * 字距压到 0.06（中文再宽就散架）。
+     */
+    View consoleCardTitle(int iconRes, String title, String sub) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout head = row();
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        if (iconRes != 0) {
+            android.widget.ImageView ic = icon(iconRes, M3.ON_SURFACE_VARIANT, 13);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(13), dp(13));
+            ilp.rightMargin = dp(6);
+            head.addView(ic, ilp);
+        }
+        TextView t = text(title, 11f, M3.ON_SURFACE_VARIANT, false);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL));
+        t.setLetterSpacing(0.06f);
+        head.addView(t);
+        box.addView(head);
+
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = text(sub, 10.5f, M3.OUTLINE, false);
+            s.setLetterSpacing(0.04f);
+            s.setLayoutParams(matchWrap(5));
+            box.addView(s);
+        }
+        return box;
+    }
+
+    /** 仪器盘的「标签在上、读数在下」小块：标签宽字距小号，读数等宽。 */
+    View readout(String label, String value) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView l = text(label, 10f, M3.ON_SURFACE_VARIANT, false);
+        l.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL));
+        l.setLetterSpacing(0.06f);
+        box.addView(l);
+
+        TextView v = text(value, 15f, M3.ON_SURFACE, false);
+        v.setTypeface(android.graphics.Typeface.create("monospace",
+                android.graphics.Typeface.NORMAL));
+        v.setSingleLine(true);
+        v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        v.setLayoutParams(matchWrap(4));
+        box.addView(v);
+        return box;
+    }
+
+    /** 仪器盘的发丝分割线：一行 1dp，色值就是面板边那层白 9%。 */
+    View hairline() {
+        View v = new View(ctx);
+        v.setBackgroundColor(c[M3.OUTLINE_VARIANT]);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        v.setLayoutParams(lp);
+        return v;
     }
 
     /** 页面顶部说明条：primary 容器色底 + 图标 + 说明文字（比灰字醒目又不吵）。 */
@@ -655,7 +801,14 @@ final class Ui {
      * 只有紧凑主题开，经典主题保持原来的无衬线观感。
      */
     TextView bigNum(String s) {
-        TextView t = text(s, style.bigNum, M3.ON_SURFACE, true);
+        TextView t = text(s, style.bigNum, M3.ON_SURFACE, !style.console);
+        if (style.console) {
+            // 仪器盘的大数字是「刻在表盘上的读数」：细字重、等宽、轻微负字距。
+            // 不用 bold——粗体会把它推回普通 SaaS 仪表盘的味道。
+            t.setTypeface(android.graphics.Typeface.create("monospace",
+                    android.graphics.Typeface.NORMAL));
+            t.setLetterSpacing(-0.02f);
+        }
         t.setSingleLine(true);
         t.setMaxLines(1);
         // 第3层：长数字自动缩字号，而不是截断成「14.6…」

@@ -71,8 +71,18 @@ final class TraceSource {
         }
     }
 
+    /**
+     * 一次请求正常应该被服务端挂住 ~25 秒才回（实测 25.2s）。
+     *
+     * <p>「回得太快」是异常信号：seq 超前于服务端（网关重启后 seq 归零、而壳里
+     * 还留着旧的大值）时，服务端会**立刻**返回而不是挂住。这时如果不踩刹车，
+     * 循环会变成紧密轮询、疯狂打服务端。实测 after 超前时 250ms 就回。
+     */
+    private static final long FAST_RETURN_MS = 1500;
+
     private void loop(NativeHome host, Sink sink, int myGen) {
         while (running && gen == myGen) {
+            long startedAt = System.currentTimeMillis();
             String path = "/api/gateway/trace?after=" + seq.get() + "&wait=1";
             MagpieApi.Result r = MagpieApi.get(host, path, MagpieApi.CONNECT_MS, MagpieApi.READ_POLL_MS);
             if (!running || gen != myGen) {
@@ -97,9 +107,20 @@ final class TraceSource {
                 return;
             }
             sink.onTrace(routes, totals);
+
+            boolean noNews = routes == null || routes.length() == 0;
+            long elapsed = System.currentTimeMillis() - startedAt;
             // seq 没往前走说明只是超时回来了，立刻再接一次即可
             if (nextSeq > 0) {
                 seq.set(nextSeq);
+            } else if (noNews) {
+                // 服务端连 seq 都没给：别猜，直接从头读，避免两个值互相卡死
+                seq.set(0);
+            }
+            // 兜底刹车：正常该挂 25 秒，1.5 秒内就回来说明哪里不对（seq 超前 /
+            // 服务端异常），歇一秒再看，绝不让它变成紧密轮询。
+            if (noNews && elapsed < FAST_RETURN_MS) {
+                sleep(1000);
             }
         }
     }

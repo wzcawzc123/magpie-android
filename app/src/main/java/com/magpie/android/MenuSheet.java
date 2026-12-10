@@ -29,7 +29,7 @@ public final class MenuSheet {
         final String[][] titles = {
                 {"赞赏作者", "打开控制后台", "界面主题", "错误诊断", "AI 排查端口",
                         "布局/字体大小"},
-                {"重启网关", "悬浮球保活", "查看日志", "复制网关地址", "省电策略实验室",
+                {"重启网关", "悬浮球保活", "保活策略实验室", "查看日志", "复制网关地址",
                         "安装 Antigravity CLI", "固定网关当前访问密钥（K值）", "隐藏最近任务（防误删）",
                         "设备兼容性", "自定义顶栏"},
                 {"导入本地插件", "插件 Chrome 登录", "文件管理器", "存储分析"},
@@ -39,14 +39,14 @@ public final class MenuSheet {
         final String[][] subs = {
                 {"微信赞赏码 + 支付宝收款码；纯属自愿，不构成任何服务承诺",
                         "magpie 自己的完整网页界面：插件、脱敏、同步备份都在这里",
-                        "原版 / 玻璃 / 终端 / 墨 四套观感，选完立刻生效",
+                        "原版 / 玻璃 / 仪器 / 墨 / 天光 五套观感，选完立刻生效",
                         "收集全局现场：日志、插件加载错误、流量归属、外部连接、进程资源，发作者排查",
                         "本机开一个诊断端口，手机上的 AI 软件或电脑都能直接连上来查",
                         "整站布局与字号：小 / 适中 / 大 / 自适应，选完立刻生效"},
                 {"先停再起，改过密钥或配置后用得上",
                         "设了无限制仍被系统掐断？加个悬浮球通常就不断了（图标/大小可调）",
+                        "诊断后台被冻结的原因，可一键设无限制（需 root）；含自动恢复/防冻结开关",
                         "网关最后写下的三百行输出", "把 …:3425/v1 复制到剪贴板",
-                        "诊断后台被冻结的原因，可一键设无限制（需 root）",
                         "给 Antigravity 供应商装 CLI（下载约65MB，约 200MB 磁盘占用）；装好后去供应商页点重试登录",
                         "把当前的 k 锁住，之后不会自动变化（清除 App 数据除外）；用于固定网页访问链接",
                         "开启后，最近任务里看不到 magpie，防手滑划掉；想回 App 从桌面图标进",
@@ -69,9 +69,9 @@ public final class MenuSheet {
                 {R.drawable.ic_hand_heart, R.drawable.ic_monitor_cog,
                         R.drawable.ic_layout_dashboard, R.drawable.ic_stethoscope,
                         R.drawable.ic_bot, R.drawable.ic_layout_dashboard},
-                // 网关：重启 / 悬浮球 / 日志 / 复制地址 / 省电实验室 / 安装 Antigravity CLI / 固定K
+                // 网关：重启 / 悬浮球 / 保活实验室 / 日志 / 复制地址 / 安装 Antigravity CLI / 固定K / 隐藏 / 兼容 / 顶栏
                 {R.drawable.ic_rotate_cw, R.drawable.ic_aperture,
-                        R.drawable.ic_file_text, R.drawable.ic_copy, R.drawable.ic_flask_conical,
+                        R.drawable.ic_flask_conical, R.drawable.ic_file_text, R.drawable.ic_copy,
                         R.drawable.ic_download, R.drawable.ic_copy, R.drawable.ic_aperture,
                         R.drawable.ic_battery, R.drawable.ic_layout_dashboard},
                 // 插件：导入 / 粘贴回调 / 文件管理器 / 存储分析 / E2Sci / ChatExcel 网页登录

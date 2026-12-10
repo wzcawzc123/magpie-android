@@ -67,7 +67,7 @@ final class M3 {
                 0xFFE4E8ED, 0xFF4A4F57, 0xFFB3BAC2, 0xFFDCE0E5, 0xFFEDEFF2, 0xFFFFFFFF,
                 0xFFFFFFFF, 0xFFFFFFFF, 0xFFF9FAFB, 0xFFF1F3F5, 0xFFEAEDF0, 0xFF1C1E21,
                 0xFFF7F8FA, 0xFF85C1E9, 0xFF000000, 0xFFF39C12},
-        // 终端（浅色）: 纸白底 + 墨黑字，边线极细
+        // 仪器（浅色，本主题固定暗色用不到，留一份同构色板）
         {0xFF1F6F4A, 0xFFFFFFFF, 0xFFDCF0E4, 0xFF0B3B26, 0xFF55606B, 0xFFFFFFFF,
                 0xFFE6EBEF, 0xFF22303A, 0xFF1F8A54, 0xFFFFFFFF, 0xFFDCF0E4, 0xFF0B3B26,
                 0xFFC0392B, 0xFFFFFFFF, 0xFFF8E2DF, 0xFF7A1D14, 0xFFFCFCFC, 0xFF14181C,
@@ -81,6 +81,14 @@ final class M3 {
                 0xFFEDF1EE, 0xFF5F6A65, 0xFF8A948F, 0xFFE3E8E4, 0xFFE2E6E3, 0xFFFFFFFF,
                 0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7F9F7, 0xFFEDF1EE, 0xFFE3E8E4, 0xFF0E1211,
                 0xFFF4F6F4, 0xFF0B7A5A, 0xFF000000, 0xFF96600F},
+        // 天光（浅色）: 冷调浅灰蓝底 #F2F4F8 + 纯白卡 + 亮蓝强调 #2E7CF6,
+        // 深海军蓝文字 #0D1526。取自设计稿 magpie-fi.html 的 :root 变量。
+        {0xFF2E7CF6, 0xFFFFFFFF, 0xFFE2ECFF, 0xFF1F5FD0, 0xFF5B7FC4, 0xFFFFFFFF,
+                0xFFEEF3FD, 0xFF3D4A61, 0xFF0F9F6E, 0xFFFFFFFF, 0xFFE3F7EE, 0xFF0B6B4A,
+                0xFFDC3B30, 0xFFFFFFFF, 0xFFFCE8E6, 0xFF8C1D18, 0xFFFFFFFF, 0xFF0D1526,
+                0xFFE7EBF2, 0xFF46536B, 0xFF8B98AB, 0xFFDFE5EE, 0xFFE4E8EF, 0xFFFFFFFF,
+                0xFFFFFFFF, 0xFFFBFCFE, 0xFFF7F9FC, 0xFFF2F4F8, 0xFFE9EDF4, 0xFF0D1526,
+                0xFFF2F4F8, 0xFF9CC0FF, 0xFF000000, 0xFFE8A33D},
     };
 
     static final int[][] DARK = {
@@ -93,13 +101,14 @@ final class M3 {
                 0xFF262D36, 0xFF9AA4AF, 0xFF525B66, 0xFF2A3037, 0xFF08090C, 0xFF1E242B,
                 0xFF0A0C10, 0xFF1A1F26, 0xFF20262E, 0xFF262D36, 0xFF2C343D, 0xFFE8EAED,
                 0xFF0D1014, 0xFF5DADE2, 0xFF000000, 0xFFD29922},
-        // 终端（深色）: 纯黑 #000 底 / #0C0F12 块 / 4dp 硬角 / 单色青绿
-        {0xFF4ECB8C, 0xFF000000, 0xFF10331F, 0xFFCFF0DD, 0xFF7A858F, 0xFF000000,
-                0xFF16191D, 0xFFC2CBD3, 0xFF4ECB8C, 0xFF000000, 0xFF10331F, 0xFFCFF0DD,
-                0xFFEF5F5F, 0xFF000000, 0xFF3A1616, 0xFFF7DADA, 0xFF000000, 0xFFD8DEE4,
-                0xFF16191D, 0xFF8A949E, 0xFF3A424A, 0xFF1C2126, 0xFF000000, 0xFF0C0F12,
-                0xFF000000, 0xFF0C0F12, 0xFF11151A, 0xFF161A1F, 0xFF1B2025, 0xFFD8DEE4,
-                0xFF000000, 0xFF4ECB8C, 0xFF000000, 0xFFB07D14},
+        // 仪器（深色）: Mint Aperture —— 近黑画布 #0D0D0D / 炭灰面板 #222322→#191A19 /
+        // 白 9% 发丝线 / 薄荷绿 #62E6A4 只用于「状态」/ 银色 #EBEBE9 只用于主键
+        {0xFF62E6A4, 0xFF07160F, 0xFF1B3A2B, 0xFF9BF0C6, 0xFF929390, 0xFF0D0D0D,
+                0xFF222322, 0xFFF3F3F1, 0xFFEBEBE9, 0xFF0D0D0D, 0xFF2A2B29, 0xFFEBEBE9,
+                0xFFF2B755, 0xFF241A06, 0xFF3A2C12, 0xFFF7D9A4, 0xFF0D0D0D, 0xFFF3F3F1,
+                0xFF191A19, 0xFF929390, 0xFF5C5D5A, 0xFF2E2F2D, 0xFF0A0A0A, 0xFF222322,
+                0xFF141514, 0xFF191A19, 0xFF1E1F1E, 0xFF222322, 0xFF2A2B29, 0xFFF3F3F1,
+                0xFF0D0D0D, 0xFF3FC583, 0xFF000000, 0xFFF2B755},
         // 墨·Ink（深色）: 深墨 #0A0C0D 底 / #121618 卡 / 单一信号色 #35E1A3，数据优先（spec.md §2，a11y 修正版）
         {0xFF35E1A3, 0xFF0A0C0D, 0xFF17322B, 0xFFECF2EF, 0xFF98A29D, 0xFF0A0C0D,
                 0xFF1A1F22, 0xFFECF2EF, 0xFF35E1A3, 0xFF0A0C0D, 0xFF17322B, 0xFFECF2EF,
@@ -107,6 +116,13 @@ final class M3 {
                 0xFF1A1F22, 0xFF98A29D, 0xFF3A424A, 0xFF232A2D, 0xFF07090A, 0xFF121618,
                 0xFF0E1113, 0xFF121618, 0xFF161B1F, 0xFF1A1F22, 0xFF20262B, 0xFFECF2EF,
                 0xFF0A0C0D, 0xFF127F58, 0xFF000000, 0xFFF5B85C},
+        // 天光（深色）: 深海军蓝底 #0E1520，卡片比页面亮两档，亮蓝 #7FB0FF 作强调。
+        {0xFF7FB0FF, 0xFF062044, 0xFF1B3A6B, 0xFFD7E6FF, 0xFF93A8C9, 0xFF0B1220,
+                0xFF232E3F, 0xFFD2DCEA, 0xFF35D39A, 0xFF04281B, 0xFF0F3D2C, 0xFFC8F2E0,
+                0xFFFF8A80, 0xFF3A0A06, 0xFF4A1F1B, 0xFFFFDAD5, 0xFF0E1520, 0xFFE8EEF7,
+                0xFF232E3C, 0xFF9FB0C4, 0xFF65758A, 0xFF2A3644, 0xFF0A1017, 0xFF1A2431,
+                0xFF0A1017, 0xFF131C28, 0xFF18222F, 0xFF1D2836, 0xFF24303F, 0xFFE8EEF7,
+                0xFF0E1520, 0xFF2E7CF6, 0xFF000000, 0xFFF0B65A},
     };
 
 
@@ -134,9 +150,25 @@ final class M3 {
         final boolean monoNum;
         /** true=四宫格并成一整张卡，false=四张独立卡。 */
         final boolean mergedGrid;
+        /**
+         * true=分段控件用「统一轨道 + 白色滑块」样式（时间筛选条、供应商/模型筛选条）。
+         *
+         * <p>false 时维持原来的样子：每项一颗独立描边胶囊，选中项填主色。
+         * 天光主题按设计稿 magpie-fi.html 的 .timebar / .filterbar 走轨道式。
+         */
+        final boolean segTrack;
+        /** true=卡片画一圈发丝描边；false=完全不画边，只靠填充色和阴影分开。 */
+        final boolean cardBorder;
+        /**
+         * true=「仪器盘」版式（Mint Aperture）：炭灰渐变面板 + 白 9% 发丝边 + 无阴影，
+         * 小号宽字距标签、等宽数字、薄荷绿只做状态色。
+         * 概览页在这个开关下换掉「四张同构大数字卡」，改成一块主读数 + 一组小读数。
+         */
+        final boolean console;
 
         Style(float cardRadius, float innerRadius, float borderWidth, boolean accentBorder,
-              int elevationDp, float bigNum, boolean monoNum, boolean mergedGrid) {
+              int elevationDp, float bigNum, boolean monoNum, boolean mergedGrid,
+              boolean segTrack, boolean cardBorder, boolean console) {
             this.cardRadius = cardRadius;
             this.innerRadius = innerRadius;
             this.borderWidth = borderWidth;
@@ -145,6 +177,9 @@ final class M3 {
             this.bigNum = bigNum;
             this.monoNum = monoNum;
             this.mergedGrid = mergedGrid;
+            this.segTrack = segTrack;
+            this.cardBorder = cardBorder;
+            this.console = console;
         }
     }
 
@@ -176,18 +211,35 @@ final class M3 {
     // borderWidth=0 让 cardBg 走发丝边分支（不再是主色发光描边）。
     // 两者必须分开：之前为了改描边把 accentBorder 一起设成 false，
     // 结果玻璃主题退化成「一整张大卡」，和原版主题长得一样。
-    static final Style STYLE_GLASS = new Style(22f, 16f, 0f, true, 2, 30f, false, false);
+    static final Style STYLE_GLASS = new Style(22f, 16f, 0f, true, 2, 30f, false, false, false, true, false);
     /** 原版：一整张大卡 + 分割线，就是最早那版的样子。 */
-    static final Style STYLE_ORIGINAL = new Style(20f, 14f, 1f, false, 0, 28f, true, true);
-    /** 终端：纯黑、4dp 硬角、等宽、无任何装饰。 */
-    static final Style STYLE_TERMINAL = new Style(4f, 3f, 1f, false, 0, 26f, true, true);
+    static final Style STYLE_ORIGINAL = new Style(20f, 14f, 1f, false, 0, 28f, true, true, false, true, false);
+    /**
+     * 仪器：Mint Aperture 的仪器盘版式。16dp 面板圆角、10dp 内块圆角、1dp 白 9% 发丝边、
+     * 无阴影（厚度全靠那道边）；数字等宽，主读数放到 46sp 且用细字重。
+     */
+    static final Style STYLE_INSTRUMENT = new Style(16f, 10f, 1f, false, 0, 46f, true, true, false, true, true);
     /**
      * 墨：深墨底 + 单一信号色，数据优先（「找正规」会话的 Ink &amp; Signal 方案）。
      * 卡片 16dp 圆角、无阴影；描边压到最暗的发丝线（#232A2D 压 #121618，
      * 对比度 1.25，视觉上等于无描边，但保留 1dp 让主题选择行的选中态有边）。
      * 数字全部等宽 + tnum。
      */
-    static final Style STYLE_INK = new Style(16f, 12f, 1f, false, 0, 27f, true, false);
+    static final Style STYLE_INK = new Style(16f, 12f, 1f, false, 0, 27f, true, false, false, true, false);
+
+    /**
+     * 天光：冷调浅灰蓝底 + 纯白圆角卡 + 亮蓝强调，取自设计稿 magpie-fi.html。
+     *
+     * <p>和「玻璃」的区别在数字与配色，不在结构：两者都 accentBorder=true（四张独立卡）。
+     * 「玻璃」用的是柔和的青蓝 #3498DB、灰色文字 #222、不等宽数字 30sp；
+     * 天光换成更亮的 #2E7CF6、深海军蓝 #0D1526、等宽 tabular 数字 34sp，
+     * 数字块更醒目（设计稿 .stat__v 就是 34px + font-variant-numeric: tabular-nums）。
+     * borderWidth=0 + cardBorder=false 让它完全不画边；elevation=0 也不上 Android 的
+     * elevation 阴影——设计稿 .card 的 box-shadow 只有 0.03 透明度、几乎看不见，
+     * 而 elevation 出来的是四周一圈硬灰晕，比设计稿重得多。
+     * 天光的分层完全靠「#F2F4F8 页面底 + 纯白卡片」这一个明度差，和设计稿一致。
+     */
+    static final Style STYLE_DAYLIGHT = new Style(22f, 14f, 0f, true, 0, 34f, true, false, true, false, false);
 
     /**
      * 可选主题。下标存在 Prefs.THEME_STYLE 里，切换后整页重建。
@@ -200,10 +252,12 @@ final class M3 {
                     LIGHT[0], DARK[0], STYLE_GLASS, false),
             new Theme("original", "原版", "一整张大卡 · 分割线分组 · 等宽数字 · 无阴影",
                     LIGHT[1], DARK[1], STYLE_ORIGINAL, false),
-            new Theme("terminal", "终端", "纯黑底 · 4dp 硬角 · 单色青绿 · 固定暗色",
-                    LIGHT[2], DARK[2], STYLE_TERMINAL, true),
+            new Theme("instrument", "仪器", "近黑画布 · 炭灰发丝面板 · 等宽读数 · 薄荷绿只作状态色",
+                    LIGHT[2], DARK[2], STYLE_INSTRUMENT, true),
             new Theme("ink", "墨", "深墨底 · 单一信号色 · 等宽数字 · 无描边 · 固定暗色",
                     LIGHT[3], DARK[3], STYLE_INK, true),
+            new Theme("daylight", "天光", "凹槽式分段 · 纯白无阴影卡 · 亮蓝强调 · 中性胶囊",
+                    LIGHT[4], DARK[4], STYLE_DAYLIGHT, false),
     };
 
     /**
@@ -240,7 +294,7 @@ final class M3 {
      *
      * <p>以前这是个写死 {@code true} 的开关，页面里 31 处 {@code ui.design}
      * 靠它分叉（四张独立卡 vs 一整张卡）。现在它跟随主题走：只有「玻璃」
-     * 是 true，原版和终端都是 false —— 所以那 31 处一行都不用改，
+     * 是 true，原版和仪器都是 false —— 所以那 31 处一行都不用改，
      * 切主题就自动换布局。
      */
     static boolean design(Context ctx) {

@@ -92,6 +92,25 @@ final class NativePageRoutes extends NativePage {
         return box;
     }
 
+    /**
+     * 只有「页面还是空的」才让 40 秒那轮自动刷新兜底重建，有内容时直接跳过。
+     *
+     * <p>为什么：这一页的两块内容都是自己走的——LivePanel 长轮询实时推、TraceLog
+     * 进页面时拉一次历史。壳里那个 40 秒的自动 refresh 再走一遍 load() 只会：
+     * 断掉正在挂着的长轮询、重新拉一次 history、重建整棵视图树，画面还闪一下。
+     * 一点新信息都换不来。
+     *
+     * <p>但仍然要留兜底：首次进页面时网关还没起来（load 失败、pageBox 为空），
+     * 或者页被系统回收后重挂，这时候确实需要按 40 秒节奏再试。
+     */
+    @Override
+    void refresh(boolean force) {
+        if (!force && pageBox != null && pageBox.getParent() != null) {
+            return;   // 已有内容：长轮询在推，不用整页重来
+        }
+        super.refresh(force);
+    }
+
     @Override
     void onDetach() {
         super.onDetach();

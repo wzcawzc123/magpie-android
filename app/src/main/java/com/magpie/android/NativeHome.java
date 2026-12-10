@@ -91,7 +91,7 @@ public class NativeHome extends Activity {
         uiHandler.postDelayed(r, ms);
     }
 
-    /** 新手引导第 3 步「去看看」直接打开省电策略实验室。 */
+    /** 新手引导第 3 步「去看看」直接打开保活策略实验室。 */
     void openPowerLabGuide() {
         PowerLab.show(this, ui);
     }
@@ -108,6 +108,18 @@ public class NativeHome extends Activity {
 
     private FrameLayout pageHost;
     private LinearLayout tabBar;
+
+    // ===== 底栏上滑隐藏 / 下滑出现 =====
+    /** 底部渐隐罩（和底栏一起藏/露，否则底栏下去后会留一条模糊带）。 */
+    private View fade;
+    /** 当前挂钩的页面滚动容器，切页时要解绑。 */
+    private ScrollView hideBoundScroll;
+    /** 累计滚动位移（px）：超过阈值才动一次，避免每个像素都触发动画。 */
+    private int hideAccum;
+    /** 底栏当前是不是藏起来的。 */
+    private boolean tabBarHidden;
+    /** 一次判定要累计滚多少像素（16dp）。 */
+    private int hideThresholdPx = 1;
 
     private NativePage[] pages = new NativePage[5];
     private int tab = TAB_OVERVIEW;
@@ -522,7 +534,19 @@ public class NativeHome extends Activity {
         shell.addView(headerSlot, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        pageHost = new FrameLayout(this);
+        pageHost = new SwipePager(this, ui);
+        // 横向滑动切 tab（方案 A：抬手直接切，不做跟手拖动）
+        ((SwipePager) pageHost).setOnSwipe(direction -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            int next = tab + direction;
+            // 到底/到顶就不动，不做循环
+            if (next < TAB_OVERVIEW || next > TAB_ROUTES) {
+                return;
+            }
+            selectTab(next, true);
+        });
         shell.addView(pageHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -532,7 +556,7 @@ public class NativeHome extends Activity {
         // 胶囊栏/导航条下面。放在 shell 之上、底栏之下；不可点、不拦触摸。
         // 高度取 bottomInset + 约 20dp，让渐隐从更高处开始；底部为不透明的页面
         // 底色，顶部同色 alpha=0。切主题会 recreate，按新 SURFACE 重新生成即可。
-        View fade = new View(this);
+        fade = new View(this);
         int fadeSurface = ui.col(M3.SURFACE);
         GradientDrawable fadeBg = new GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
@@ -563,6 +587,111 @@ public class NativeHome extends Activity {
         // 这样滚动时卡片从半透明胶囊下面经过，才有「浮在上面」的观感。
         // 最后一张卡会不会被挡住由页面自己的底部 padding 负责（见 NativePage）。
         setContentView(root);
+    }
+
+    // ------------------------------------------------------------------
+    // 底栏上滑隐藏 / 下滑出现（方案 A：纯手势，不做「滚到底自动露出」）
+    // ------------------------------------------------------------------
+
+    /**
+     * 把滚动监听挂到某个页面的 ScrollView 上（切页时先解绑上一个）。
+     *
+     * <p>为什么每次切页都重挂：5 个 tab 各有自己的 {@link NativePage#scroll}，
+     * {@code setOnScrollChangeListener} 只有一个槽位，换个页面就得换监听对象。
+     * 目前只有 PartSheet 的另一个滚动区用到这个 API，页面这边没人占。
+     */
+    private void bindTabBarAutoHide(NativePage p) {
+        if (hideBoundScroll != null) {
+            try {
+                hideBoundScroll.setOnScrollChangeListener(null);
+            } catch (Throwable ignored) {
+            }
+            hideBoundScroll = null;
+        }
+        hideAccum = 0;
+        // 切页面时底栏一律先露出来：新页面还没滚动，藏着的底栏会让人以为丢了
+        setTabBarHidden(false, true);
+
+        if (p == null || p.scroll == null) {
+            return;
+        }
+        hideBoundScroll = p.scroll;
+        hideThresholdPx = Math.max(1, ui.dp(16));
+        hideBoundScroll.setOnScrollChangeListener(
+                (v, scrollX, scrollY, oldScrollX, oldScrollY) -> onPageScrolled(scrollY, oldScrollY));
+    }
+
+    /**
+     * 滚动回调：往下读（手指上滑，scrollY 变大）藏底栏；往上回（scrollY 变小）露出。
+     *
+     * <p>三条硬规则：
+     * <ul>
+     *   <li>已经在顶部（scrollY<=0）一律露出——此时用户是想看头部的，藏了没道理，
+     *       而且这时候再上滑触发的是下拉刷新，不是继续读。</li>
+     *   <li>累计位移超过 16dp 才动一次。每个像素都 animate 会不停打断上一个动画，
+     *       表现就是底栏抽搐（onScrollChanged 是高频回调）。</li>
+     *   <li>下拉刷新只在 scrollY==0 处发生，被上面第一条覆盖，不用单独判。</li>
+     * </ul>
+     */
+    private void onPageScrolled(int scrollY, int oldScrollY) {
+        if (tabBar == null) {
+            return;
+        }
+        if (scrollY <= 0) {
+            hideAccum = 0;
+            setTabBarHidden(false, false);
+            return;
+        }
+        // 下拉刷新只发生在 scrollY==0 处，上面那条已经覆盖，这里不必再判刷新状态
+        hideAccum += scrollY - oldScrollY;
+        if (hideAccum >= hideThresholdPx) {
+            hideAccum = 0;
+            setTabBarHidden(true, false);
+        } else if (hideAccum <= -hideThresholdPx) {
+            hideAccum = 0;
+            setTabBarHidden(false, false);
+        }
+    }
+
+    /**
+     * 藏 / 露底栏（连底部渐隐罩一起动）。
+     *
+     * <p>只改 translationY，不动 LayoutParams、不动 pageHost 的布局，所以
+     * 内容区一点不跟着动，也不会有一次重新测量 —— 这是选这个做法的原因。
+     *
+     * @param instant true = 不做动画（切页面时用，避免新页面一进来底栏从下往上滑）
+     */
+    private void setTabBarHidden(boolean hidden, boolean instant) {
+        if (tabBar == null) {
+            return;
+        }
+        if (hidden == tabBarHidden && !instant) {
+            return;
+        }
+        tabBarHidden = hidden;
+        // 藏出屏幕：胶囊自身高度 + 它离屏幕底的外边距 + 导航条，再留 8dp 余量
+        float dyBar = tabBar.getHeight() > 0 ? tabBar.getHeight() : ui.dp(58);
+        float dy = dyBar + ui.dp(6) + sNavHeight + ui.dp(8);
+        float barTo = hidden ? dy : 0f;
+        float fadeTo = hidden ? (fade == null ? 0f
+                : (fade.getHeight() > 0 ? fade.getHeight() : bottomInset(ui))) : 0f;
+
+        if (instant) {
+            tabBar.animate().cancel();
+            tabBar.setTranslationY(barTo);
+            if (fade != null) {
+                fade.animate().cancel();
+                fade.setTranslationY(fadeTo);
+            }
+            return;
+        }
+        // 250ms + decelerate，不带弹跳。
+        tabBar.animate().translationY(barTo).setDuration(250)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        if (fade != null) {
+            fade.animate().translationY(fadeTo).setDuration(250)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
     }
 
     /**
@@ -902,6 +1031,8 @@ public class NativeHome extends Activity {
 
         NativePage p = currentPage();
         p.onAttach();
+        // 底栏上滑隐藏 / 下滑出现：每个页面有自己的 ScrollView，切页时重挂
+        bindTabBarAutoHide(p);
         pageHost.removeAllViews();
         pageHost.addView(p.view(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1210,7 +1341,7 @@ public class NativeHome extends Activity {
                         break;
                 }
                 break;
-            case 1: // 网关：重启 / 悬浮球 / 日志 / 复制地址 / 省电实验室
+            case 1: // 网关：重启 / 悬浮球 / 保活实验室 / 日志 / 复制地址
                 switch (index) {
                     case 0:
                         GatewayService.restart(this);
@@ -1222,13 +1353,13 @@ public class NativeHome extends Activity {
                         FloatingBallSheet.show(this, ui);
                         break;
                     case 2:
-                        showLog();
+                        PowerLab.show(this, ui);
                         break;
                     case 3:
-                        copyGateway();
+                        showLog();
                         break;
                     case 4:
-                        PowerLab.show(this, ui);
+                        copyGateway();
                         break;
                     case 5:
                         installAntigravityCli();

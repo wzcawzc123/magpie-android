@@ -1127,6 +1127,11 @@ public class GatewayService extends Service {
      * <p><b>绝不能用 MagpieApi</b>：它的 get() 带 401 自愈会调 restart()，会造成递归重启。
      * 这里用裸 HttpURLConnection，且无论结果如何都不 restart。
      */
+    /** 包内可见包装：给 AutoRevive 免 root 自动恢复用。 */
+    static boolean gatewayIsOursPublic(Context ctx, int webPort) {
+        return gatewayIsOurs(ctx, webPort);
+    }
+
     private static boolean gatewayIsOurs(Context ctx, int webPort) {
         java.net.HttpURLConnection c = null;
         try {
@@ -1826,7 +1831,7 @@ public class GatewayService extends Service {
      * 每读到一行就刷新 {@link #lastActivityAt}，所以「有没有 AI 请求」等价于
      * 「日志多久没新行」。
      *
-     * <p>开关与阈值在设置 → 省电策略实验室里配（{@link Prefs}），默认关闭。
+     * <p>开关与阈值在设置 → 保活策略实验室里配（{@link Prefs}），默认关闭。
      */
     private static void startWakeSleeper(final Context ctx) {
         if (sleeperRunning) {

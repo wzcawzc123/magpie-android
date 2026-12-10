@@ -429,6 +429,15 @@ final class TraceLog {
             }
             sb.append(agent);
         }
+        // 思考强度：网页上是 `medium → high`（请求档位 → 实际用的档位）。
+        // 只有两个都有且不同才显示；相同就写一个，都没有就不写。
+        String effort = NativeData.effortLabel(r);
+        if (!effort.isEmpty()) {
+            if (sb.length() > 0) {
+                sb.append(" · ");
+            }
+            sb.append(effort);
+        }
         int tokens = NativeData.num(r, "tokens");
         if (tokens > 0) {
             if (sb.length() > 0) {
