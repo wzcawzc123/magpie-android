@@ -246,7 +246,16 @@ final class PluginTools {
         long ts = System.currentTimeMillis();
 
         // 普通单文件：原子替换文件（不涉及 package.json 目录校验）
+        //
+        // 但只接受 JS 入口。以前这里不做任何过滤，用户手滑选中 README.md
+        // 也会被当成插件装进去，然后 magpie 报「exports no OpenCode plugin function」
+        // （实测用户那边多出来一个 tabbit-ai-api.md）。
         if (!dir && !archive) {
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            if (!(lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs"))) {
+                throw new IOException("单个文件只能是 .js / .mjs / .cjs 插件入口；"
+                        + "压缩包请整套导入（" + name + "）");
+            }
             File dst = new File(pluginsDir, name);
             File tmpFile = new File(pluginsDir, "." + name + ".tmp-" + ts);
             File oldFile = new File(pluginsDir, "." + name + ".old-" + ts);
@@ -309,6 +318,10 @@ final class PluginTools {
                 }
                 deleteRecursive(archTmp);
             }
+            // npm 打包（npm pack / GitHub 的 release 附件）一律把内容放在最外层
+            // 的 package/ 里，men 手动压缩时也常常多套一层文件夹。不拆掉这层，
+            // 校验就会找不到 package.json，于是每次都要重试好几遍。
+            unwrapSingleDir(tmp);
             validatePackageJson(tmp);
             boolean had = dst.exists();
             if (had) {
@@ -351,11 +364,84 @@ final class PluginTools {
         }
     }
 
+    /**
+     * 拆掉多余的包装目录：{@code package/xxx} → {@code xxx}。
+     *
+     * <p>为什么需要：{@code npm pack} 产出的 tgz、以及 GitHub Release 上的
+     * 插件压缩包，内容一律放在最外层的 {@code package/} 目录里；用户在手机上手
+     * 动压缩时也常常多套一层。解压后 {@code package.json} 就在那一层里，
+     * 直接校验会报「缺 package.json」，用户只能反复试。
+     *
+     * <p>判定规则保守：只有当「除隐藏项和 __MACOSX 之外，只剩一个目录」时才拆。
+     * 有多个顶层项（monorepo、或者本身就是插件根）就不动，避免猜错。
+     */
+    private static void unwrapSingleDir(File dir) {
+        for (int depth = 0; depth < 3; depth++) {
+            if (new File(dir, "package.json").isFile()) {
+                return;   // 已经是插件根了
+            }
+            java.util.List<File> kids = visibleChildren(dir);
+            if (kids.size() != 1 || !kids.get(0).isDirectory()) {
+                return;
+            }
+            File inner = kids.get(0);
+            File[] items = inner.listFiles();
+            if (items == null || items.length == 0) {
+                return;
+            }
+            boolean ok = true;
+            for (File it : items) {
+                File dst = new File(dir, it.getName());
+                if (dst.exists() || !it.renameTo(dst)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok) {
+                return;   // 拆到一半失败就停手，交给校验报错
+            }
+            deleteRecursive(inner);
+        }
+    }
+
+    /** 目录里「有意义」的子项：跳过隐藏文件、__MACOSX、以及 mac 的 ._ 资源叉。 */
+    private static java.util.List<File> visibleChildren(File dir) {
+        java.util.List<File> out = new ArrayList<>();
+        File[] all = dir.listFiles();
+        if (all == null) {
+            return out;
+        }
+        for (File f : all) {
+            String n = f.getName();
+            if (n.startsWith(".") || n.startsWith("__MACOSX")) {
+                continue;
+            }
+            out.add(f);
+        }
+        return out;
+    }
+
     /** 校验目录里 package.json 存在、能解析、有 name。不合格抛 IOException。 */
     private static void validatePackageJson(File dir) throws IOException {
         File pj = new File(dir, "package.json");
         if (!pj.isFile()) {
-            throw new IOException("这个文件夹不是 magpie 插件（缺 package.json）");
+            // 报出实际看到的内容，比只说「缺 package.json」有用得多：
+            // 用户压缩包多套了一层时能立刻看出来该拆哪层。
+            java.util.List<File> kids = visibleChildren(dir);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < kids.size() && i < 6; i++) {
+                if (i > 0) {
+                    sb.append("、");
+                }
+                sb.append(kids.get(i).getName());
+                if (kids.get(i).isDirectory()) {
+                    sb.append("/");
+                }
+            }
+            throw new IOException("这个压缩包没有直接的 package.json"
+                    + (sb.length() == 0 ? "" : "（里面有：" + sb + "）")
+                    + "：插件要求 package.json 在压缩包最外层，"
+                    + "或者是唯一一层文件夹里面");
         }
         JSONObject o;
         try {

@@ -23,73 +23,17 @@ public final class MenuSheet {
     private MenuSheet() {
     }
 
+    /**
+     * 菜单弹层：3 项固定入口 + 用户在「设置 → 自定义菜单」里勾的项。
+     *
+     * <p>为什么这么改：原来一打开就是二十多张卡片，常用的那五六项被淹在中间，
+     * 每次都要滚。现在固定项只有「打开控制后台 / 赞赏作者 / 设置」，
+     * 其余由用户自己挑（默认勾上「关于 / 新手引导」，和改造前一致）。
+     *
+     * <p>固定三项刻意不可配置：前两个是最常用的动作，第三个是唯一能进到
+     * 完整列表的入口，任何一个能删掉都会让用户把自己锁在外面。
+     */
     static void show(final android.app.Activity act, final Ui ui, final Host host) {
-        // 第一组就是「打开控制后台」——最常用的一条，压在最上面，不用翻。
-        final String[] groups = {"控制台", "网关", "插件", "更新", "其他"};
-        final String[][] titles = {
-                {"赞赏作者", "打开控制后台", "界面主题", "错误诊断", "AI 排查端口",
-                        "布局/字体大小"},
-                {"重启网关", "悬浮球保活", "保活策略实验室", "查看日志", "复制网关地址",
-                        "安装 Antigravity CLI", "固定网关当前访问密钥（K值）", "隐藏最近任务（防误删）",
-                        "设备兼容性", "自定义顶栏"},
-                {"导入本地插件", "插件 Chrome 登录", "文件管理器", "存储分析"},
-                {"检查 magpie 更新", "检查 App 更新", "更新设置"},
-                {"复制网页登录链接", "用浏览器打开", "设置", "关于", "新手引导"},
-        };
-        final String[][] subs = {
-                {"微信赞赏码 + 支付宝收款码；纯属自愿，不构成任何服务承诺",
-                        "magpie 自己的完整网页界面：插件、脱敏、同步备份都在这里",
-                        "原版 / 玻璃 / 仪器 / 墨 / 天光 五套观感，选完立刻生效",
-                        "收集全局现场：日志、插件加载错误、流量归属、外部连接、进程资源，发作者排查",
-                        "本机开一个诊断端口，手机上的 AI 软件或电脑都能直接连上来查",
-                        "整站布局与字号：小 / 适中 / 大 / 自适应，选完立刻生效"},
-                {"先停再起，改过密钥或配置后用得上",
-                        "设了无限制仍被系统掐断？加个悬浮球通常就不断了（图标/大小可调）",
-                        "诊断后台被冻结的原因，可一键设无限制（需 root）；含自动恢复/防冻结开关",
-                        "网关最后写下的三百行输出", "把 …:3425/v1 复制到剪贴板",
-                        "给 Antigravity 供应商装 CLI（下载约65MB，约 200MB 磁盘占用）；装好后去供应商页点重试登录",
-                        "把当前的 k 锁住，之后不会自动变化（清除 App 数据除外）；用于固定网页访问链接",
-                        "开启后，最近任务里看不到 magpie，防手滑划掉；想回 App 从桌面图标进",
-                        "看本机能不能跑插件运行时，不能的话给出原因",
-                        "选顶栏显示哪几个胶囊：精简网关 / 插件 / 局域网 / 控制后台"},
-                {"从手机存储选文件夹，拷进沙箱并交给 magpie",
-                        "粘贴 Marvis 回调 / E2Sci / ChatExcel 网页登录，都在这里",
-                        "浏览、导入、删除、复制 magpie HOME 目录里的文件",
-                        "删旧版 Bun、更新包残留、可重建的索引，实测能腾出几百 MB"},
-                {"拉 GitHub 上的新版二进制，不用重装 APK", "下载新版 APK 并调系统安装器",
-                        "内核与壳软件各自的稳定/测试渠道和更新源"},
-                {"带 k= 的完整网页地址，粘到浏览器里直接登进去（绕过登录页）",
-                        "交给系统浏览器，方便用电脑上的工具看",
-                        "端口、局域网访问、外观与开机启动",
-                        "官方仓库、移植作者与许可证",
-                        "看一遍怎么用：长按图标自定义顶栏、打开控制后台"},
-        };
-        final int[][] icons = {
-                // 控制台：赞赏 / 控制后台 / 界面主题 / 错误诊断 / AI 排查端口
-                {R.drawable.ic_hand_heart, R.drawable.ic_monitor_cog,
-                        R.drawable.ic_layout_dashboard, R.drawable.ic_stethoscope,
-                        R.drawable.ic_bot, R.drawable.ic_layout_dashboard},
-                // 网关：重启 / 悬浮球 / 保活实验室 / 日志 / 复制地址 / 安装 Antigravity CLI / 固定K / 隐藏 / 兼容 / 顶栏
-                {R.drawable.ic_rotate_cw, R.drawable.ic_aperture,
-                        R.drawable.ic_flask_conical, R.drawable.ic_file_text, R.drawable.ic_copy,
-                        R.drawable.ic_download, R.drawable.ic_copy, R.drawable.ic_aperture,
-                        R.drawable.ic_battery, R.drawable.ic_layout_dashboard},
-                // 插件：导入 / 粘贴回调 / 文件管理器 / 存储分析 / E2Sci / ChatExcel 网页登录
-                {R.drawable.ic_folder, R.drawable.ic_external_link,
-                        R.drawable.ic_folder_open, R.drawable.ic_trash_2},
-                // 更新：检查内核 / 检查App / 更新设置
-                {R.drawable.ic_download, R.drawable.ic_arrow_down_to_line,
-                        R.drawable.ic_settings_2},
-                // 其他：复制登录链接 / 浏览器 / 设置 / 关于
-                {R.drawable.ic_link, R.drawable.ic_external_link,
-                        R.drawable.ic_settings, R.drawable.ic_info, R.drawable.ic_hand_heart},
-        };
-
-        // 「隐藏最近任务」的说明随开关状态动态显示（菜单一次性构建时读一次 Prefs）
-        subs[1][7] = Prefs.hideFromRecents(act)
-                ? "已开启 · 最近任务里不显示 magpie"
-                : "关闭 · 开启后最近任务里看不到 magpie，防手滑划掉";
-
         final Dialog dialog = new Dialog(act, R.style.Theme_Magpie_Sheet);
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -101,14 +45,12 @@ public final class MenuSheet {
         root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
-        // 拖拽条：整条可点，点一下关闭（用户反馈「小横条应该能关弹窗」）
+        // 拖拽条：整条可点，点一下关闭
         FrameLayout handleWrap = new FrameLayout(act);
-        LinearLayout.LayoutParams hwlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(28));
-        handleWrap.setLayoutParams(hwlp);
+        handleWrap.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(28)));
         View handle = new View(act);
-        GradientDrawable hb = ui.round(ui.col(M3.OUTLINE_VARIANT), 2);
-        handle.setBackground(hb);
+        handle.setBackground(ui.round(ui.col(M3.OUTLINE_VARIANT), 2));
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ui.dp(32), ui.dp(4));
         hlp.gravity = Gravity.CENTER;
         handleWrap.addView(handle, hlp);
@@ -133,44 +75,50 @@ public final class MenuSheet {
         scroll.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        for (int g = 0; g < titles.length; g++) {
-            TextView gh = ui.text(groups[g], 11.5f, M3.ON_SURFACE_VARIANT, true);
-            gh.setLetterSpacing(0.06f);
-            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            glp.setMargins(ui.dp(6), ui.dp(12), 0, ui.dp(6));
-            list.addView(gh, glp);
-
-            for (int i = 0; i < titles[g].length; i++) {
-                final int gg = g, ii = i;
-                Runnable run = () -> {
+        // ---- 固定三项 ----
+        list.addView(menuCard(act, ui, R.drawable.ic_monitor_cog, "打开控制后台",
+                MenuAllSheet.desc(MenuAllSheet.KEY_CONSOLE),
+                () -> {
                     dialog.dismiss();
-                    host.onMenuAction(gg, ii, titles[gg][ii]);
-                };
-                // 「隐藏最近任务」这一行右侧带一个开关（其余项不加）
-                if (g == 1 && i == 7) {
-                    android.widget.Switch sw = new android.widget.Switch(act);
-                    sw.setChecked(Prefs.hideFromRecents(act));
-                    sw.setClickable(true);
-                    try {
-                        int blue = ui.col(M3.PRIMARY);   // 主题蓝
-                        int red = ui.col(M3.ERROR);       // 红
-                        android.content.res.ColorStateList track =
-                                new android.content.res.ColorStateList(
-                                        new int[][]{
-                                                {android.R.attr.state_checked},
-                                                {-android.R.attr.state_checked}},
-                                        new int[]{blue, red});
-                        sw.setTrackTintList(track);          // 打开=蓝、关闭=红
-                        sw.setThumbTintList(
-                                android.content.res.ColorStateList.valueOf(0xFFFFFFFF)); // thumb 白色
-                    } catch (Exception ignored) {
-                    }
-                    sw.setOnClickListener(v -> run.run());
-                    list.addView(menuCard(act, ui, icons[g][i], titles[g][i], subs[g][i], run, sw));
-                } else {
-                    list.addView(menuCard(act, ui, icons[g][i], titles[g][i], subs[g][i], run));
+                    host.onMenuAction(0, 1, "打开控制后台");
+                }));
+
+        list.addView(menuCard(act, ui, R.drawable.ic_hand_heart, "赞赏作者",
+                MenuAllSheet.desc(MenuAllSheet.KEY_DONATE),
+                () -> {
+                    dialog.dismiss();
+                    host.onMenuAction(0, 0, "赞赏作者");
+                }));
+
+        list.addView(menuCard(act, ui, R.drawable.ic_settings, "设置",
+                MenuAllSheet.desc(MenuAllSheet.KEY_SETTINGS),
+                () -> {
+                    dialog.dismiss();
+                    MenuAllSheet.show(act, ui, host);
+                }));
+
+        // ---- 用户勾的额外项（按勾选顺序） ----
+        for (final MenuAllSheet.Item it : MenuAllSheet.menuExtras(act)) {
+            Runnable run = () -> MenuAllSheet.perform(act, ui, host, dialog, it);
+            if (it.hasSwitch) {
+                android.widget.Switch sw = new android.widget.Switch(act);
+                sw.setChecked(Prefs.hideFromRecents(act));
+                try {
+                    int on = ui.col(M3.PRIMARY);
+                    int off = ui.col(M3.ERROR);
+                    sw.setTrackTintList(new android.content.res.ColorStateList(
+                            new int[][]{{android.R.attr.state_checked},
+                                    {-android.R.attr.state_checked}},
+                            new int[]{on, off}));
+                    sw.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+                } catch (Exception ignored) {
                 }
+                sw.setOnClickListener(v -> run.run());
+                list.addView(menuCard(act, ui, it.icon, it.title,
+                        MenuAllSheet.desc(it.key), run, sw));
+            } else {
+                list.addView(menuCard(act, ui, it.icon, it.title,
+                        MenuAllSheet.desc(it.key), run));
             }
         }
 

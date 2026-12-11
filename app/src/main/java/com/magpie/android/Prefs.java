@@ -382,6 +382,21 @@ public final class Prefs {
         sp(ctx).edit().putStringSet(IMPORTED_PLUGINS, s).apply();
     }
 
+    // ------------------------------------------------------------------
+    // 菜单自定义：用户在「设置 → 自定义菜单」里勾的那些项
+    // ------------------------------------------------------------------
+
+    private static final String MENU_EXTRA = "menu_extra";
+
+    /** 已经勾上要显示在菜单里的额外项（key 见 MenuCatalog）。 */
+    public static Set<String> menuExtra(Context ctx) {
+        return new HashSet<>(sp(ctx).getStringSet(MENU_EXTRA, new HashSet<String>()));
+    }
+
+    public static void setMenuExtra(Context ctx, Set<String> keys) {
+        sp(ctx).edit().putStringSet(MENU_EXTRA, new HashSet<>(keys)).apply();
+    }
+
     /** 是否已经把 magpie 自带的自动更新关掉（只做一次）。 */
     public static boolean updatesManaged(Context ctx) {
         return sp(ctx).getBoolean("updates_managed", false);
@@ -778,6 +793,20 @@ public final class Prefs {
     /** 是否已固定 key。 */
     public static boolean isWebKeyLocked(Context ctx) {
         return !webKeyLocked(ctx).isEmpty();
+    }
+
+    /**
+     * 「上次清扫时的版本指纹」：版本号 + 内核二进制的大小/时间。
+     *
+     * <p>变了就说明刚升级过 App 或换过内核，启动前要做一次无条件清扫。
+     * 存成字符串，比较起来简单，也不需要迁移。
+     */
+    public static String lastSweepKey(Context ctx) {
+        return sp(ctx).getString("last_sweep_key", "");
+    }
+
+    public static void setLastSweepKey(Context ctx, String key) {
+        sp(ctx).edit().putString("last_sweep_key", key == null ? "" : key).commit();
     }
 
     public static void setHost(Context ctx, String h) {

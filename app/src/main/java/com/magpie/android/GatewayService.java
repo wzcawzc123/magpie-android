@@ -66,6 +66,11 @@ public class GatewayService extends Service {
      *  期间不会把线程误杀；只有 onDestroy 才置 false。 */
     private volatile boolean notifTickerRunning;
     private static final String CHANNEL_ID = "magpie_gateway";
+
+    /** 通知通道 id（其他类发通知时复用，避免各写一份字符串）。 */
+    static String channelId() {
+        return CHANNEL_ID;
+    }
     public static final String ACTION_RESTART = "com.magpie.android.action.RESTART";
     public static final String EXTRA_FORCE = "force";
 
@@ -79,6 +84,12 @@ public class GatewayService extends Service {
     private static boolean starting;
     private static int exitCode = -1;
     private static String bootError = "";
+    /** 已经为「旧内核占网关」自愈过几次；只允许一次，防重启死循环。 */
+    private static int staleGatewayHeals;
+
+    /** boot 路径上接管网关端口的尝试次数；最多两次，防无限重启。 */
+    private static int gatewayTakeoverTries;
+
     /** 检测到的端口冲突（0 = 没冲突）。只用于提示，不改端口。 */
     static volatile int portConflict = 0;
     /** 端口占用者的显示名（空 = 我们自己的残留 或 未知）。 */
@@ -304,11 +315,31 @@ public class GatewayService extends Service {
 
     private void boot() {
         try {
-            // 后台线程里先探端口：服务被系统重建但旧内核还在监听时，跳过重复启动并把通知端正
-            // （这是「不在主线程 portOpen」的替代，见 #41）。
-            if (portOpen(Prefs.browserHost(this), webPort(this))) {
-                // 端口开着≠是我们的网关：用我们的 key 打一次 /api/state 才能确认
-                if (gatewayIsOurs(this, webPort(this))) {
+            // ===== 1. 更新后首次启动：无条件清扫 =====
+            //
+            // 为什么在启动前做、而且不管有没有旧进程都做：
+            // 「旧内核还占着端口」这件事的判据不该是猜名字，而应该是端口归属。
+            // 每次升级都先扫一遍，能修的一定修好，修不了的（被别人占）也会被下面
+            // 的校验明确报出来 —— 不会再出现「以为好了其实还坏着」。
+            String key = sweepKey(this);
+            boolean firstAfterUpdate = !key.equals(Prefs.lastSweepKey(this));
+            if (firstAfterUpdate) {
+                appendLog("版本或内核已变更，启动前清扫旧内核");
+                int n = sweepKernels(this);
+                appendLog("清扫完成，清理 " + n + " 个进程");
+                // 先落盘再继续：万一后面崩了，也不会每次都重新扫（避免反复中断）
+                Prefs.setLastSweepKey(this, key);
+            }
+
+            // ===== 2. 已有内核在服务？判断能不能直接复用 =====
+            if (portOpen(Prefs.browserHost(this), webPort(this))
+                    && gatewayIsOurs(this, webPort(this))) {
+                int webHolder = listeningPid(webPort(this));
+                int gwHolder = listeningPid(gatewayPort(this));
+                // 健康的判据：网页端口用我们的 key 应答，且网关端口要么空着（内核
+                // 正在绑），要么就是同一个进程在处理。两个端口不是同一个进程，
+                // 就说明有个旧内核只占着网关 —— 正是「0 个模型 / 404」那种情况。
+                if (gwHolder <= 0 || gwHolder == webHolder) {
                     synchronized (LOCK) {
                         ready = true;
                         starting = false;
@@ -316,39 +347,50 @@ public class GatewayService extends Service {
                     postState(this, ST_RUNNING);
                     portConflict = 0;
                     portConflictOwner = "";
-                    appendLog("网关已在运行（确认是我们的），跳过重复启动");
+                    appendLog("网关已在运行（两个端口同一个内核），跳过重复启动");
                     TimezoneFix.ensureAsync(this);
                     return;
                 }
-                // 端口开着但不是我们的 key —— 区分是我们自己的残留还是别的 App
-                int ownerUid = listeningUid(webPort(this));
+                appendLog("网关端口 " + gatewayPort(this) + " 由另一个内核（pid=" + gwHolder
+                        + "）占用，清扫后重新启动");
+                sweepKernels(this);
+                // 清扫把网页端口那个内核也清掉了，往下走正常启动流程
+            }
+
+            // ===== 3. 端口被占但不是我们的 key：分清是我们残留还是别的应用 =====
+            int gw = gatewayPort(this);
+            if (portBusy(gw) || portBusy(webPort(this))) {
+                int port = portBusy(gw) ? gw : webPort(this);
+                int ownerUid = listeningUid(port);
                 if (ownerUid == android.os.Process.myUid()) {
-                    // 我们自己的残留（升级前旧进程/旧 key）→ 自动清理，用户无感
-                    appendLog("端口 " + webPort(this) + " 被上次残留的 magpie 进程占用，自动清理");
-                    int n = killStaleMagpie(this);
+                    appendLog("端口 " + port + " 被上次残留的内核占用，自动清理");
+                    int n = sweepKernels(this);
                     appendLog("已清理 " + n + " 个残留进程，等待端口释放");
-                    for (int i = 0; i < 20 && portBusy(webPort(this)); i++) {
-                        try {
-                            Thread.sleep(150);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            break;
-                        }
+                    for (int i = 0; i < 40 && portBusy(port); i++) {
+                        sleep(150);
                     }
-                    portConflict = portBusy(webPort(this)) ? webPort(this) : 0;
-                    portConflictOwner = "";
-                } else {
-                    // 别人的 App 占着 → 杀不掉，但告诉用户是谁
-                    portConflict = webPort(this);
+                    if (portBusy(port)) {
+                        portConflict = port;
+                        portConflictOwner = "";
+                        appendLog("端口 " + port + " 仍未释放");
+                    }
+                } else if (ownerUid > 0) {
+                    portConflict = port;
                     portConflictOwner = appNameForUid(this, ownerUid);
-                    appendLog("端口 " + webPort(this) + " 被其他应用占用："
+                    appendLog("端口 " + port + " 被其他应用占用："
                             + (portConflictOwner.isEmpty() ? "未知" : portConflictOwner)
-                            + "（uid=" + ownerUid + "）");
+                            + "（uid=" + ownerUid + "）；没有 root 权限，无法自动清理");
                 }
             }
+
             patchPlugins(this);
             File bin = ensureBinary(this);
             startProcess(this, bin);
+            // ===== 4. 启动后校验：网关端口必须由「我刚拉起的那个进程」在服务 =====
+            //
+            // 这一步是防「假成功」的最后一道。1.8.259 就是没做这一步：日志写着
+            // 「新内核已接管网关」，实际 3425 还在旧内核手里。
+            verifyGatewayOwnership();
             // 关闭 magpie 自带更新后置到后台：两次 execQuiet 各可等 30s，别拖住首启（见 #48）。
             Thread q = new Thread(() -> quietOwnUpdater(bin), "magpie-quiet-updater");
             q.setDaemon(true);
@@ -590,9 +632,70 @@ public class GatewayService extends Service {
         appendLog("— magpie 的输出结束 —");
     }
 
+    /**
+     * magpie 打印「另一个 magpie 占着网关」时自愈。
+     *
+     * <p>原文：
+     * <pre>gateway: magpie 0.1.4738 (serve, pid 18863) serves http://127.0.0.1:3425,
+     * older than this one (0.1.5803); agents' requests go through it until it quits
+     * ! another magpie serves the gateway there: this one serves it once that one stops</pre>
+     *
+     * <p>这句话的意思是「新内核没接管网关」：网页是我们这个进程，/v1 却打到旧内核上。
+     * 用户侧表现就是「拉取到 0 个模型」「HTTP 404」，只有重启手机才能好。
+     *
+     * <p>处理：杀掉旧内核；端口释放后如果网关仍不是我们的，就重启一次服务
+     * （有些内核版本看到端口被占就直接放弃，不会自己接管）。
+     */
+    private void handleStaleGatewayLine(Context ctx, String line) {
+        if (line == null) {
+            return;
+        }
+        if (line.indexOf("another magpie serves the gateway") < 0
+                && line.indexOf("agents' requests go through it until it quits") < 0) {
+            return;
+        }
+        // 只自愈一次：否则每次重启后新内核又打印同一句，会无限重启下去
+        synchronized (GatewayService.class) {
+            if (staleGatewayHeals >= 1) {
+                appendLog("旧内核仍占着网关端口，已尝试接管过，不再自动重启");
+                return;
+            }
+            staleGatewayHeals++;
+        }
+        appendLog("检测到旧内核仍占着网关端口，正在接管");
+        portConflict = gatewayPort(ctx);
+        portConflictOwner = "";
+        new Thread(() -> {
+            int n = sweepKernels(ctx);
+            appendLog("已清理 " + n + " 个旧内核进程");
+            int gw = gatewayPort(ctx);
+            for (int i = 0; i < 40 && portBusy(gw); i++) {
+                sleep(150);
+            }
+            // 给新内核几秒钟自己接管（多数版本会）
+            //
+            // 判定必须看**网关端口**：网页端口一直是我们的，用它判定会永远"成功"。
+            // 实测 1.8.259 就踩了这个：日志写着「新内核已接管网关，端口冲突解除」，
+            // 而 3425 仍在旧内核手里。
+            for (int i = 0; i < 20; i++) {
+                if (!gatewayHeldByOther(ctx)) {
+                    appendLog("新内核已接管网关，端口冲突解除");
+                    portConflict = 0;
+                    portConflictOwner = "";
+                    return;
+                }
+                sleep(300);
+            }
+            // 没接管：重启一次，让新内核重新绑定网关端口
+            appendLog("新内核未自动接管网关，重启一次");
+            restartSoon();
+        }, "magpie-takeover").start();
+    }
+
     /** magpie 启动横幅带真实 key：抓到就对齐本地，避免 key 不同步导致全站 401。 */
     private void syncKeyFromLine(Context ctx, String line) {
         try {
+            handleStaleGatewayLine(ctx, line);
             if (line == null || line.indexOf("magpie web on") < 0) {
                 return;
             }
@@ -610,12 +713,52 @@ public class GatewayService extends Service {
             appendLog("检测到 magpie 实际 key 与本地不一致，已自动对齐：" + fp(local) + " → " + fp(real));
             // 让 WebView 自动重载（复用 401 自愈那套：MainActivity.onResume 看 webHealAt）
             MagpieApi.webHealAt = System.currentTimeMillis();
-            // 既然拿到了我们的 key，说明网关是我们自己的 → 清端口冲突误报
-            portConflict = 0;
-            portConflictOwner = "";
+            // 注意：**不能**在这里无条件清 portConflict。
+            // 拿到网页 key 只说明「网页端口是我们的」，不代表网关端口（3425）也是。
+            // 实测事故：旧内核占着 3425，网页端口是我们自己 → 这里把冲突清掉，
+            // 横幅消失，用户以为正常，实际 /v1 全打到旧内核（0 模型 / 404）。
+            if (!portBusy(gatewayPort(ctx))) {
+                portConflict = 0;
+                portConflictOwner = "";
+            }
         } catch (Throwable t) {
             appendLog("解析 magpie key 失败：" + t);
         }
+    }
+
+    /**
+     * 从日志尾巴里回读 magpie 真实 key 并对齐本地；有变化返回 true。
+     *
+     * <p>为什么需要它：{@link #syncKeyFromLine} 只在「日志行流进来」的那一刻生效。
+     * 如果 WebView 已经用旧 key 加载过、用户又没切后台，就没有第二次机会对齐。
+     * 页面自己认出「这是登录页」时调用这个方法，把最近一条横幅里的 key 取回来。
+     */
+    static synchronized boolean resyncKeyFromLog(Context ctx) {
+        String all;
+        synchronized (TAIL_LOCK) {
+            all = tail.toString();
+        }
+        if (all.isEmpty()) {
+            return false;
+        }
+        java.util.regex.Matcher m = KEY_LINE.matcher(all);
+        String last = null;
+        while (m.find()) {
+            last = m.group(1);
+        }
+        if (last == null || last.length() < 8) {
+            return false;
+        }
+        String local = Prefs.webKey(ctx);
+        if (last.equalsIgnoreCase(local)) {
+            return false;
+        }
+        Prefs.setWebKey(ctx, last);
+        appendLog("页面报告密钥不同步，已从日志回读并对齐：" + fp(local) + " → " + fp(last));
+        MagpieApi.webHealAt = System.currentTimeMillis();
+        portConflict = 0;
+        portConflictOwner = "";
+        return true;
     }
 
     /** Waits for the gateway to answer, then for it to go away. */
@@ -735,6 +878,22 @@ public class GatewayService extends Service {
         }, "magpie-restart");
         rt.setDaemon(true);
         rt.start();
+    }
+
+    /**
+     * 延迟一点再重启。
+     *
+     * <p>为什么不能直接调 {@link #restart()}：boot() 是在 restart 线程里执行的，
+     * 那时 {@code restarting} 还是 true，直接调会被「已有一次重启在进行」挡掉，
+     * 端口永远修不好。等 boot() 返回、finally 把标志清掉之后再调。
+     */
+    private void restartSoon() {
+        Thread t = new Thread(() -> {
+            sleep(1200);
+            restart();
+        }, "magpie-restart-soon");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** 结束当前 magpie 进程，等它真的退出（最多 5s），不行就强行结束（destroForcibly 后二次确认）。 */
@@ -1200,6 +1359,468 @@ public class GatewayService extends Service {
      * 杀掉所有 cmdline 指向我们 magpie 二进制的进程（同 uid 才有权限，hidepid=2 下也只看得见同 uid）。
      * 返回杀掉的个数。调用方必须已确认「端口监听者是我们自己」。
      */
+    /**
+     * 校验网关端口到底是谁在服务；不是我们刚拉起的那个内核就明确报出来。
+     *
+     * <p>只报不重启：重启要等 boot() 退出、restarting 标志清掉之后才允许，
+     * 而这一层只是「别说谎」。真正需要重启的场景由日志里的接管逻辑处理。
+     */
+    private void verifyGatewayOwnership() {
+        int gw = gatewayPort(this);
+        int mine = -1;
+        int holder = -1;
+        for (int i = 0; i < 24; i++) {
+            mine = ourKernelPid();
+            holder = listeningPid(gw);
+            if (mine > 0 && holder == mine) {
+                appendLog("网关端口 " + gw + " 已由我们的内核（pid=" + mine + "）服务");
+                portConflict = 0;
+                portConflictOwner = "";
+                return;
+            }
+            sleep(250);
+        }
+        if (holder > 0) {
+            int uid = procUid(holder);
+            portConflict = gw;
+            portConflictOwner = uid == android.os.Process.myUid()
+                    ? "" : appNameForUid(this, uid);
+            appendLog("网关端口 " + gw + " 仍由 pid=" + holder + " 服务（我们的内核 pid="
+                    + mine + "），请求会打到那个进程上");
+        } else {
+            int portUid = listeningUid(gw);
+            if (portUid > 0 && portUid != android.os.Process.myUid()) {
+                portConflict = gw;
+                portConflictOwner = appNameForUid(this, portUid);
+                appendLog("网关端口 " + gw + " 被其他应用占用："
+                        + (portConflictOwner.isEmpty() ? "未知" : portConflictOwner)
+                        + "（uid=" + portUid + "），没有 root 无法清理");
+            } else {
+                appendLog("网关端口 " + gw + " 迟迟没有监听者，内核可能启动失败");
+            }
+        }
+    }
+
+    /**
+     * 清扫指纹：版本号 + 内核二进制的大小/修改时间。
+     *
+     * <p>任何一个变了，就认为「刚升级过」，启动前做一次无条件清扫。
+     */
+    private String sweepKey(Context ctx) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            android.content.pm.PackageInfo pi = ctx.getPackageManager()
+                    .getPackageInfo(ctx.getPackageName(), 0);
+            sb.append(pi.versionCode).append(':').append(pi.versionName);
+        } catch (Throwable ignored) {
+            sb.append('?');
+        }
+        try {
+            File bin = new File(ourMagpiePath(ctx));
+            if (bin.isFile()) {
+                sb.append(':').append(bin.length()).append(':').append(bin.lastModified());
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 清掉所有「我们自己的内核」进程，不看名字。
+     *
+     * <p>判据按可靠性排序：
+     * <ol>
+     *   <li><b>端口归属</b>：3425 / 3430 的监听者，uid 是我们的 → 杀。
+     *       能破坏网关的进程必然占着端口，这条覆盖所有有破坏能力的情况，
+     *       而且完全不依赖进程叫什么。</li>
+     *   <li><b>数据目录</b>：exe 真实路径或 cmdline 落在我们自己的数据目录下 → 杀。
+     *       覆盖 linker64 启动（exe 是 linker64、路径在 cmdline 里）、
+     *       升级后被删的 "(deleted)"、以及任意改名的旧内核。</li>
+     *   <li><b>名字兜底</b>：exe 名以 magpie 开头（magpie.bak / magpie-bun 都算）。</li>
+     *   <li><b>子进程</b>：被清掉那些进程的直接子进程（插件宿主），避免变成孤儿。</li>
+     * </ol>
+     *
+     * <p>永远不会碰：不是我们 uid 的进程（没 root 也碰不到）、以及当前正在用的
+     * 内核和它的子进程。
+     *
+     * @return 清掉的进程数
+     */
+    private int sweepKernels(Context ctx) {
+        int myUid = android.os.Process.myUid();
+        int myPid = android.os.Process.myPid();
+        java.util.Set<Integer> killed = new java.util.HashSet<>();
+
+        // ① 端口归属
+        for (int port : new int[]{gatewayPort(ctx), webPort(ctx)}) {
+            int pid = listeningPid(port);
+            if (pid > 0 && pid != myPid && procUid(pid) == myUid
+                    && !killed.contains(pid) && killOne(pid)) {
+                killed.add(pid);
+            }
+        }
+
+        // ② 全量扫：数据目录 / 名字 / 子进程（两轮，第二轮清刚变成孤儿的子进程）
+        int mine = ourKernelPid();
+        for (int round = 0; round < 2; round++) {
+            for (File d : allProcDirs()) {
+                int pid = pidOf(d);
+                if (pid <= 0 || pid == myPid || killed.contains(pid)) {
+                    continue;
+                }
+                if (procUid(pid) != myUid) {
+                    continue;
+                }
+                if (mine > 0 && (pid == mine || procPpid(pid) == mine)) {
+                    continue;   // 正在用的内核和它的插件宿主
+                }
+                boolean ours;
+                if (round == 0) {
+                    String exe = procExe(pid);
+                    String cmd = procCmdline(pid);
+                    // 路径判据用包名做锚点：/data/data/<pkg> 与 /data/user/0/<pkg>
+                    // 是同一个目录的两种写法（前者是符号链接），只比 dataDir
+                    // 会漏掉另一种。uid 已经校验过，用包名做锚点是安全的。
+                    ours = underOwnData(exe) || underOwnData(cmd)
+                            || basenameStartsWithMagpie(exe);
+                } else {
+                    ours = killed.contains(procPpid(pid));
+                }
+                if (ours && killOne(pid)) {
+                    killed.add(pid);
+                }
+            }
+        }
+
+        if (!killed.isEmpty()) {
+            appendLog("已清理进程：" + killed.toString());
+        }
+        return killed.size();
+    }
+
+    private static File[] allProcDirs() {
+        File[] all = new File("/proc").listFiles();
+        return all == null ? new File[0] : all;
+    }
+
+    private static int pidOf(File dir) {
+        String n = dir.getName();
+        if (n.isEmpty() || !Character.isDigit(n.charAt(0))) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(n);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static String procCmdline(int pid) {
+        try {
+            byte[] b = new byte[1024];
+            java.io.FileInputStream in = new java.io.FileInputStream(
+                    new File("/proc/" + pid + "/cmdline"));
+            int len = in.read(b);
+            in.close();
+            if (len <= 0) {
+                return null;
+            }
+            return new String(b, 0, len, "UTF-8").replace('\0', ' ').trim();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 这个路径/命令行是不是落在我们自己的数据目录里。 */
+    private boolean underOwnData(String s) {
+        if (s == null || s.isEmpty()) {
+            return false;
+        }
+        return s.contains("/" + getPackageName() + "/")
+                || s.contains("/data/data/" + getPackageName())
+                || s.contains("/data/user/0/" + getPackageName());
+    }
+
+    private static boolean basenameStartsWithMagpie(String exe) {
+        if (exe == null) {
+            return false;
+        }
+        String base = new File(exe).getName();
+        if (base.endsWith(" (deleted)")) {
+            base = base.substring(0, base.length() - " (deleted)".length());
+        }
+        return base.startsWith("magpie");
+    }
+
+    /**
+     * 杀一个进程：先 SIGTERM 让它自己收尾（内核退出时会 flush usage.jsonl、
+     * 保存 settings），等 300ms 还活着再 SIGKILL。
+     *
+     * <p>直接 SIGKILL 有极小的概率把正在写的 jsonl 截断，所以先礼后兵。
+     */
+    private boolean killOne(int pid) {
+        try {
+            android.os.Process.sendSignal(pid, 15);   // SIGTERM
+        } catch (Throwable ignored) {
+            // 没权限就说明不是我们的进程，直接放弃
+            return false;
+        }
+        for (int i = 0; i < 6; i++) {
+            if (!new File("/proc/" + pid).exists()) {
+                return true;
+            }
+            sleep(50);
+        }
+        try {
+            android.os.Process.sendSignal(pid, 9);    // SIGKILL
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * 找出监听某个端口的进程 pid；找不到返回 -1。
+     *
+     * <p>做法：{@code /proc/net/tcp} 里按本地端口过滤出 LISTEN 行的 socket inode，
+     * 再扫 {@code /proc/<pid>/fd} 找指向 {@code socket:[inode]} 的那个进程。
+     * 只在启动时调用一次，进程数量级可接受。
+     */
+    private static int listeningPid(int port) {
+        String hexPort = String.format("%04X", port);
+        java.util.Set<String> inodes = new java.util.HashSet<>();
+        for (String f : new String[]{"/proc/net/tcp", "/proc/net/tcp6"}) {
+            java.io.BufferedReader r = null;
+            try {
+                r = new java.io.BufferedReader(new java.io.FileReader(f));
+                String line;
+                while ((line = r.readLine()) != null) {
+                    String[] t = line.trim().split("[ \\t]+");
+                    if (t.length < 10) {
+                        continue;
+                    }
+                    if (!"0A".equals(t[3])) {
+                        continue;   // 0A = LISTEN
+                    }
+                    int c = t[1].lastIndexOf(':');
+                    if (c < 0 || !hexPort.equalsIgnoreCase(t[1].substring(c + 1))) {
+                        continue;
+                    }
+                    inodes.add(t[9]);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (r != null) {
+                    try {
+                        r.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+        if (inodes.isEmpty()) {
+            return -1;
+        }
+        File[] all = new File("/proc").listFiles();
+        if (all == null) {
+            return -1;
+        }
+        for (File d : all) {
+            String n = d.getName();
+            if (n.isEmpty() || !Character.isDigit(n.charAt(0))) {
+                continue;
+            }
+            // 先按 uid 过滤：手机上几百个进程，全扫 /proc/*/fd 要几秒，
+            // 而真正可能占我们端口的只可能是我们这个 uid 的进程。
+            try {
+                int pid = Integer.parseInt(n);
+                if (procUid(pid) != android.os.Process.myUid()) {
+                    continue;
+                }
+            } catch (Throwable ignored) {
+                continue;
+            }
+            String[] fds = new File(d, "fd").list();
+            if (fds == null) {
+                continue;
+            }
+            for (String fd : fds) {
+                try {
+                    java.nio.file.Path target = java.nio.file.Files.readSymbolicLink(
+                            java.nio.file.Paths.get("/proc/" + n + "/fd/" + fd));
+                    String ts = target.toString();
+                    if (!ts.startsWith("socket:[")) {
+                        continue;
+                    }
+                    String ino = ts.substring(8, ts.length() - 1);
+                    if (inodes.contains(ino)) {
+                        try {
+                            return Integer.parseInt(n);
+                        } catch (Throwable ignored) {
+                            return -1;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** 我们 exec 出来的那个内核进程的 pid（PPID 是本 App）；找不到返回 -1。 */
+    private static int ourKernelPid() {
+        int myPid = android.os.Process.myPid();
+        File[] all = new File("/proc").listFiles();
+        if (all == null) {
+            return -1;
+        }
+        for (File d : all) {
+            String n = d.getName();
+            if (n.isEmpty() || !Character.isDigit(n.charAt(0))) {
+                continue;
+            }
+            int pid;
+            try {
+                pid = Integer.parseInt(n);
+            } catch (Throwable e) {
+                continue;
+            }
+            if (procPpid(pid) != myPid) {
+                continue;
+            }
+            String exe = procExe(pid);
+            if (exe != null && "magpie".equals(new File(exe).getName())) {
+                return pid;
+            }
+        }
+        return -1;
+    }
+
+    /** 读 /proc/<pid>/status 里的 PPid 行；读不到返回 -1。 */
+    private static int procPpid(int pid) {
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader("/proc/" + pid + "/status"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("PPid:")) {
+                    String[] t = line.trim().split("[ \\t]+");
+                    if (t.length >= 2) {
+                        return Integer.parseInt(t[1]);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (r != null) {
+                try {
+                    r.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** 网关端口被「不是我们内核」的进程占着吗？（只判端口归属，不管是谁） */
+    private static boolean gatewayHeldByOther(Context ctx) {
+        int gw = gatewayPort(ctx);
+        if (!portBusy(gw)) {
+            return false;
+        }
+        int holder = listeningPid(gw);
+        if (holder <= 0) {
+            return false;   // 查不出持有者：不贸然动手
+        }
+        int ours = ourKernelPid();
+        return ours <= 0 || holder != ours;
+    }
+
+    /**
+     * 如果网关端口被别的 magpie（旧内核 / bun 变体）占着，杀掉它并等我们的内核接管。
+     *
+     * @return true = 确实处理过
+     */
+    private boolean takeOverGatewayIfForeign(Context ctx) {
+        if (!gatewayHeldByOther(ctx)) {
+            return false;
+        }
+        int gw = gatewayPort(ctx);
+        int holder = listeningPid(gw);
+        // 先看持有者是不是「我们自己这个 uid 的进程」。
+        //
+        // 如果是别的应用 —— 杀不掉，也绝不能重启：boot() 里每次重启都会重新
+        // 走到这里，发现还被占着就再重启，会变成无限重启。这种情况只提示。
+        int holderUid = procUid(holder);
+        if (holderUid != android.os.Process.myUid()) {
+            portConflict = gw;
+            portConflictOwner = appNameForUid(this, holderUid);
+            appendLog("网关端口 " + gw + " 被其他应用占用："
+                    + (portConflictOwner.isEmpty() ? "未知" : portConflictOwner)
+                    + "（uid=" + holderUid + "），无法自动清理");
+            return false;
+        }
+        // 同一个 uid 的残留内核也最多接管两次，防止「杀了又来」的死循环
+        if (gatewayTakeoverTries >= 2) {
+            appendLog("网关端口 " + gw + " 已尝试接管 2 次仍未成功，不再自动重启");
+            portConflict = gw;
+            return false;
+        }
+        gatewayTakeoverTries++;
+        appendLog("网关端口 " + gw + " 被另一个 magpie 进程占用（pid=" + holder + "），清理它");
+        killStaleMagpie(ctx);
+        for (int i = 0; i < 40 && portBusy(gw); i++) {
+            sleep(150);
+        }
+        // 我们的内核看到端口空出来会自己接管（多数版本会）；等一小会儿确认
+        for (int i = 0; i < 20; i++) {
+            if (portBusy(gw) && !gatewayHeldByOther(ctx)) {
+                appendLog("网关端口 " + gw + " 已由我们的内核接管");
+                return true;
+            }
+            if (!portBusy(gw)) {
+                break;
+            }
+            sleep(300);
+        }
+        return true;
+    }
+
+    /** 读 /proc/<pid>/status 里的 Uid 行；读不到返回 -1。 */
+    private static int procUid(int pid) {
+        java.io.BufferedReader r = null;
+        try {
+            r = new java.io.BufferedReader(new java.io.FileReader("/proc/" + pid + "/status"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("Uid:")) {
+                    String[] t = line.trim().split("[ \\t]+");
+                    if (t.length >= 2) {
+                        return Integer.parseInt(t[1]);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (r != null) {
+                try {
+                    r.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** 读 /proc/<pid>/exe 指向的真实路径；读不到返回 null。 */
+    private static String procExe(int pid) {
+        try {
+            return java.nio.file.Files.readSymbolicLink(
+                    java.nio.file.Paths.get("/proc/" + pid + "/exe")).toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     static int killStaleMagpie(Context ctx) {
         int killed = 0;
         String bin = ourMagpiePath(ctx);
@@ -1235,8 +1856,33 @@ public class GatewayService extends Service {
             } catch (Throwable ignored) {
                 continue;
             }
-            if (!cmd.contains(bin)) {
-                continue; // 只杀 cmdline 含我们自己 magpie 路径的，绝不碰别人
+            // 匹配放宽：以前只认「cmdline 含我们当前内核路径」，
+            // 但旧版本内核、bun 变体都装在别的路径上，于是旧进程永远杀不掉
+            // （实测 1.8.258 用户：0.1.4738 一直占着 3425，新版只能干等）。
+            //
+            // 现在的判定：可执行文件名叫 magpie / magpie-bun，或者 cmdline 含我们的路径。
+            // 前提是「这个进程的 uid 是我们的」——绝不碰别的应用。
+            if (procUid(pid) != android.os.Process.myUid()) {
+                continue;
+            }
+            String exe = procExe(pid);
+            String base = exe == null ? "" : new File(exe).getName();
+            // 升级后旧内核的可执行文件已经被新包替换，exe 会读成
+            // "magpie (deleted)"；备份/旧版本也可能叫 magpie.bak、magpie.old。
+            // 只按 basename 全等匹配会漏掉这些 —— 实测就漏了 magpie.bak。
+            // 因此改成「去掉 (deleted) 后缀后以 magpie 开头」，再配合 uid 校验保证不误伤。
+            String bare = base.endsWith(" (deleted)")
+                    ? base.substring(0, base.length() - " (deleted)".length()) : base;
+            boolean isKernel = bare.startsWith("magpie") || cmd.contains(bin);
+            if (!isKernel) {
+                continue;
+            }
+            // 别杀我们自己正在用的那个内核，也别杀它的子进程（插件宿主 magpie-bun）：
+            // 它们才是要接管端口的那一套。boot() 阶段还没有子进程，
+            // ourKernelPid() 返回 -1，不影响正常清理。
+            int mine = ourKernelPid();
+            if (mine > 0 && (pid == mine || procPpid(pid) == mine)) {
+                continue;
             }
             appendLog("清理残留 magpie 进程 pid=" + pid);
             try {
