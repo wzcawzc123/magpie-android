@@ -1,0 +1,557 @@
+package com.magpie.android;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 完整设置页：把原来挤在菜单弹层里的二十多项收进来。
+ *
+ * <p>为什么这么改：菜单弹层一打开就是二十多张卡片，日常只用到其中五六项，
+ * 其余全在挡路。现在菜单默认只留 3 项固定入口（打开控制后台 / 赞赏作者 / 设置），
+ * 其余由用户自己挑（设置 → 自定义菜单）。
+ *
+ * <p>样式对齐系统设置页的惯例：分组的白卡片 + 行内一条细分隔线，行是
+ * 「线性图标 + 标题 + 右侧箭头」，比大卡片密得多，一屏能看十几项。
+ *
+ * <p>功能重合的项在这里已经合并过，点进去是二级小面板，不再各占一行：
+ * <ul>
+ *   <li>网页地址 → 复制登录链接 / 用浏览器打开</li>
+ *   <li>外观 → 界面主题 / 布局与字号</li>
+ *   <li>诊断 → 错误诊断 / AI 排查端口</li>
+ *   <li>保活 → 悬浮球 / 保活策略实验室</li>
+ *   <li>文件与存储 → 文件管理器 / 存储分析</li>
+ *   <li>检查更新 → 内核 + App 一起查（原来两个入口）</li>
+ * </ul>
+ */
+final class MenuAllSheet {
+
+    /** 菜单里永远存在的三项：不能移除，也不需要勾选。 */
+    static final String KEY_CONSOLE = "console";
+    static final String KEY_DONATE = "donate";
+    static final String KEY_SETTINGS = "settings";
+
+    /** 默认勾选的额外菜单项（对齐改造前那 5 项）。 */
+    static final String[] DEFAULT_EXTRA = {"about", "guide"};
+
+    private MenuAllSheet() {
+    }
+
+    /** 一级行：点一下要么直接执行，要么开02级面板。 */
+    static final class Item {
+        final String key;
+        final int icon;
+        final String title;
+        final String value;          // 右侧数值（如开关状态），可空
+        final boolean hasSwitch;     // 右侧放开关而不是箭头
+        final Item[] children;       // 非空 = 二级面板
+        final int group, index;      // children 为空时的分发坐标
+        final String actionTitle;    // 分发时回传给宿主
+        /**
+         * 点下去会不会跳到另一个页面（Activity）。
+         *
+         * <p>会跳页的项**不能**先把弹层关掉，否则用户从那边返回时直接落到
+         * 主界面、回不到这个列表（实测反馈）。
+         */
+        final boolean keepsSheet;
+
+        Item(String key, int icon, String title, String value, boolean hasSwitch,
+             Item[] children, int group, int index, String actionTitle, boolean keepsSheet) {
+            this.key = key;
+            this.icon = icon;
+            this.title = title;
+            this.value = value;
+            this.hasSwitch = hasSwitch;
+            this.children = children;
+            this.group = group;
+            this.index = index;
+            this.actionTitle = actionTitle;
+            this.keepsSheet = keepsSheet;
+        }
+
+        /** 留在本页弹层里的动作（弹窗、开关、复制之类）。 */
+        static Item act(String key, int icon, int group, int index, String title) {
+            return new Item(key, icon, title, null, false, null, group, index, title, false);
+        }
+
+        /** 会跳到别的页面的动作：不关弹层，返回时还在这里。 */
+        static Item nav(String key, int icon, int group, int index, String title) {
+            return new Item(key, icon, title, null, false, null, group, index, title, true);
+        }
+
+        static Item sub(String key, int icon, String title, Item... kids) {
+            return new Item(key, icon, title, null, false, kids, 0, 0, title, false);
+        }
+    }
+
+    /** 一个分组：标题 + 若干行。 */
+    static final class Section {
+        final String title;
+        final Item[] items;
+
+        Section(String title, Item... items) {
+            this.title = title;
+            this.items = items;
+        }
+    }
+
+    /** 菜单卡片上的一句话说明（自定义菜单里勾上的项在菜单里也要有说明）。 */
+    static String desc(String key) {
+        switch (key) {
+            case "console":
+                return "magpie 自己的完整网页界面：插件、脱敏、同步备份都在这里";
+            case "donate":
+                return "微信赞赏码 + 支付宝收款码；纯属自愿，不构成任何服务承诺";
+            case "settings":
+                return "全部功能入口：网关、插件、更新、外观、诊断都在这里";
+            case "webaddr":
+                return "复制带 k= 的网页登录地址，或用系统浏览器打开";
+            case "look":
+                return "界面主题与布局字号，选完立刻生效";
+            case "diag":
+                return "错误诊断与 AI 排查端口";
+            case "menu":
+                return "挑哪些按钮出现在菜单里；打开控制后台、赞赏作者、设置固定保留";
+            case "restart":
+                return "先停再起，改过密钥或配置后用得上";
+            case "keepalive":
+                return "悬浮球与保活策略实验室";
+            case "log":
+                return "网关最后写下的三百行输出";
+            case "copyaddr":
+                return "把 …:3425/v1 复制到剪贴板";
+            case "lockkey":
+                return "把当前的 k 锁住，之后不会自动变化";
+            case "hiderecent":
+                return "开启后最近任务里看不到 magpie，防手滑划掉";
+            case "topline":
+                return "选顶栏显示哪几个胶囊";
+            case "compat":
+                return "看本机能不能跑插件运行时";
+            case "agy":
+                return "给 Antigravity 供应商装 CLI";
+            case "importplugin":
+                return "从手机存储选文件夹或压缩包，拷进沙箱并交给 magpie";
+            case "chromelogin":
+                return "粘贴 Marvis 回调 / E2Sci / ChatExcel 网页登录";
+            case "files":
+                return "文件管理器与存储分析";
+            case "update":
+                return "内核和 App 一起查，有新版直接下载";
+            case "updatesettings":
+                return "内核与 App 各自的稳定/测试渠道和更新源";
+            case "appsettings":
+                return "端口、局域网访问、后台释放与开机启动";
+            case "about":
+                return "官方仓库、移植作者与许可证";
+            case "guide":
+                return "看一遍怎么用：长按图标自定义顶栏、打开控制后台";
+            default:
+                return "";
+        }
+    }
+
+    /** 设置页的所有分组。自定义菜单也从这里取目录。 */
+    static Section[] sections(Activity act) {
+        boolean hideOn = Prefs.hideFromRecents(act);
+        return new Section[]{
+                new Section("控制台",
+                        Item.nav(KEY_CONSOLE, R.drawable.ic_monitor_cog, 0, 1, "打开控制后台"),
+                        Item.act(KEY_DONATE, R.drawable.ic_hand_heart, 0, 0, "赞赏作者"),
+                        Item.sub("webaddr", R.drawable.ic_link, "网页地址",
+                                Item.act("", 0, 4, 0, "复制网页登录链接"),
+                                Item.act("", 0, 4, 1, "用浏览器打开")),
+                        Item.sub("look", R.drawable.ic_layout_dashboard, "外观",
+                                Item.act("", 0, 0, 2, "界面主题"),
+                                Item.act("", 0, 0, 5, "布局/字体大小")),
+                        Item.sub("diag", R.drawable.ic_stethoscope, "诊断",
+                                Item.act("", 0, 0, 3, "错误诊断"),
+                                Item.act("", 0, 0, 4, "AI 排查端口")),
+                        // 只有设置页里能进（菜单里不需要再放一个「自定义菜单」入口）
+                        Item.act("menu", R.drawable.ic_layout_dashboard, 6, 0, "自定义菜单")),
+
+                new Section("网关",
+                        Item.act("restart", R.drawable.ic_rotate_cw, 1, 0, "重启网关"),
+                        Item.sub("keepalive", R.drawable.ic_aperture, "保活",
+                                Item.act("", 0, 1, 1, "悬浮球保活"),
+                                Item.act("", 0, 1, 2, "保活策略实验室")),
+                        Item.act("log", R.drawable.ic_file_text, 1, 3, "查看日志"),
+                        Item.act("copyaddr", R.drawable.ic_copy, 1, 4, "复制网关地址"),
+                        Item.act("lockkey", R.drawable.ic_copy, 1, 6, "固定访问密钥（K值）"),
+                        new Item("hiderecent", R.drawable.ic_aperture, "隐藏最近任务",
+                                hideOn ? "已开启" : "关闭", true, null, 1, 7, "隐藏最近任务", false),
+                        Item.act("topline", R.drawable.ic_layout_dashboard, 1, 9, "自定义顶栏"),
+                        Item.act("compat", R.drawable.ic_battery, 1, 8, "设备兼容性"),
+                        Item.act("agy", R.drawable.ic_download, 1, 5, "安装 Antigravity CLI")),
+
+                new Section("插件",
+                        Item.act("importplugin", R.drawable.ic_folder, 2, 0, "导入本地插件"),
+                        Item.act("chromelogin", R.drawable.ic_external_link, 2, 1, "插件 Chrome 登录"),
+                        Item.sub("files", R.drawable.ic_folder_open, "文件与存储",
+                                Item.act("", 0, 2, 2, "文件管理器"),
+                                Item.act("", 0, 2, 3, "存储分析"))),
+
+                new Section("更新与系统",
+                        // 原来「检查 magpie 更新」和「检查 App 更新」是两行，点两次很烦；
+                        // 现在一行同时查内核和 App。
+                        Item.nav("update", R.drawable.ic_download, 5, 0, "检查更新"),
+                        Item.nav("updatesettings", R.drawable.ic_settings_2, 3, 2, "更新设置"),
+                        Item.nav("appsettings", R.drawable.ic_settings, 4, 2, "App 设置"),
+                        Item.act("about", R.drawable.ic_info, 4, 3, "关于"),
+                        Item.act("guide", R.drawable.ic_hand_heart, 4, 4, "新手引导")),
+        };
+    }
+
+    /** 可以放进菜单的候选（除三个固定项之外的全部一级项）。 */
+    static List<Item> catalog(Activity act) {
+        List<Item> out = new ArrayList<>();
+        for (Section s : sections(act)) {
+            for (Item it : s.items) {
+                if (KEY_CONSOLE.equals(it.key) || KEY_DONATE.equals(it.key)
+                        || "menu".equals(it.key)) {
+                    continue;   // 固定项 / 只在设置页出现的项，不参与自定义
+                }
+                out.add(it);
+            }
+        }
+        return out;
+    }
+
+    static Item byKey(Activity act, String key) {
+        for (Item it : catalog(act)) {
+            if (it.key.equals(key)) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 菜单里要显示的额外项：按用户勾的顺序，去掉已经失效的 key。
+     *
+     * <p>没有任何勾选记录时用默认两项，避免升级后菜单突然只剩 3 项。
+     */
+    static List<Item> menuExtras(Activity act) {
+        Set<String> saved = Prefs.menuExtra(act);
+        List<String> keys = new ArrayList<>();
+        if (saved.isEmpty()) {
+            for (String k : DEFAULT_EXTRA) {
+                keys.add(k);
+            }
+        } else {
+            keys.addAll(new LinkedHashSet<>(saved));
+        }
+        List<Item> out = new ArrayList<>();
+        for (String k : keys) {
+            Item it = byKey(act, k);
+            if (it != null) {
+                out.add(it);
+            }
+        }
+        return out;
+    }
+
+    /** 执行一行：面板类开二级，其它直接分发。菜单卡片和设置页共用这一份。 */
+    static void perform(Activity act, Ui ui, MenuSheet.Host host, Dialog parent, Item it) {
+        if (it.children != null) {
+            if (parent != null) {
+                parent.dismiss();
+            }
+            showSub(act, ui, host, it.title, it.children);
+            return;
+        }
+        // 跳页的项不关弹层：从那边返回时还停在这个列表上，不会一下被弹回主界面
+        if (parent != null && !it.keepsSheet) {
+            parent.dismiss();
+        }
+        host.onMenuAction(it.group, it.index, it.actionTitle);
+    }
+
+    static void show(final Activity act, final Ui ui, final MenuSheet.Host host) {
+        final Dialog dialog = new Dialog(act, R.style.Theme_Magpie_Sheet);
+        LinearLayout root = ui.column();
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ui.pageBg());
+        // 全屏页：不要圆角。原来那套「底部弹层 + 圆角 + 拖拽条」是给两三项的小面板用的，
+        // 二十多项塞进去还留 8% 的空白很奇怪。
+        root.setBackground(bg);
+        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+                ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
+
+        // 标题行：左箭头「返回」回菜单（用户对设置页的预期就是能退回去）
+        LinearLayout bar = ui.row();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, ui.dp(2), 0, ui.dp(8));
+        android.widget.ImageView back = ui.icon(R.drawable.ic_chevron_right, M3.ON_SURFACE, 20);
+        back.setRotation(180f);
+        LinearLayout backHit = ui.row();
+        backHit.setGravity(Gravity.CENTER);
+        backHit.setPadding(ui.dp(4), ui.dp(6), ui.dp(10), ui.dp(6));
+        backHit.setClickable(true);
+        backHit.setFocusable(true);
+        backHit.addView(back, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
+        backHit.setOnClickListener(v -> {
+            dialog.dismiss();
+            MenuSheet.show(act, ui, host);
+        });
+        bar.addView(backHit, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView title = ui.text("设置", 20, M3.ON_SURFACE, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = ui.dp(4);
+        bar.addView(title, tlp);
+        root.addView(bar);
+
+        ScrollView scroll = new ScrollView(act);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = ui.column();
+        scroll.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        boolean first = true;
+        for (Section s : sections(act)) {
+            TextView gh = ui.text(s.title, 11.5f, M3.ON_SURFACE_VARIANT, true);
+            gh.setLetterSpacing(0.06f);
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            glp.setMargins(ui.dp(6), ui.dp(first ? 2 : 14), 0, ui.dp(6));
+            first = false;
+            list.addView(gh, glp);
+
+            LinearLayout card = ui.column();
+            card.setBackground(ui.card(18));
+            if (ui.style.elevationDp > 0) {
+                card.setElevation(ui.dp(ui.style.elevationDp));
+            }
+            for (int i = 0; i < s.items.length; i++) {
+                if (i > 0) {
+                    View line = new View(act);
+                    line.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
+                    LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1)));
+                    llp.leftMargin = ui.dp(50);
+                    card.addView(line, llp);
+                }
+                card.addView(row(act, ui, dialog, host, s.items[i]));
+            }
+            list.addView(card);
+        }
+
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // 返回键：回菜单，而不是把整个流程关掉
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode != android.view.KeyEvent.KEYCODE_BACK) {
+                return false;
+            }
+            // DOWN 也要吃掉：只吃 UP 的话，DOWN 那一下会先走 Dialog 默认的 cancel()，
+            // 弹层已经关了，UP 再来就没意义了。
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                d.dismiss();
+                MenuSheet.show(act, ui, host);
+            }
+            return true;
+        });
+
+        dialog.setContentView(root);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.setGravity(Gravity.BOTTOM);
+            // 铺到状态栏下面（含状态栏区域）：否则顶部那一条会露着被压暗的
+            // 上层页面，看起来「上灰下白」两截。状态栏图标继续画在我们这层上面。
+            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dialog.show();
+        // 让内容从状态栏下面开始，而不是被状态栏压住
+        root.setPadding(ui.dp(16),
+                MainActivity.barHeightOf(act, "status_bar_height") + ui.dp(10),
+                ui.dp(16),
+                ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
+        // 状态栏图标跟着页面底色翻黑白：浅色页用深色图标，深色页用浅色图标。
+        // 弹层铺满了整个屏幕（含状态栏区域），图标画在我们这层上面，所以必须按
+        // 我们的底色来定，而不是按后面那个页面的底色。
+        try {
+            int page = ui.pageBg();
+            int lum = (((page >> 16) & 0xFF) * 299 + ((page >> 8) & 0xFF) * 587
+                    + (page & 0xFF) * 114) / 1000;
+            boolean light = lum > 140;
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (light && android.os.Build.VERSION.SDK_INT >= 23) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (light && android.os.Build.VERSION.SDK_INT >= 26) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            act.getWindow().getDecorView().setSystemUiVisibility(flags);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 一行：线性图标 + 标题 + 右侧（数值 / 开关 / 箭头）。 */
+    private static View row(final Activity act, final Ui ui, final Dialog parent,
+                            final MenuSheet.Host host, final Item it) {
+        LinearLayout r = ui.row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(ui.dp(16), ui.dp(13), ui.dp(14), ui.dp(13));
+        r.setClickable(true);
+        r.setFocusable(true);
+
+        if (it.icon != 0) {
+            android.widget.ImageView ic = ui.icon(it.icon, M3.ON_SURFACE_VARIANT, 19);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
+            ilp.rightMargin = ui.dp(15);
+            r.addView(ic, ilp);
+        }
+
+        TextView t = ui.text(it.title, 15, M3.ON_SURFACE, false);
+        t.setSingleLine(true);
+        r.addView(t, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (it.hasSwitch) {
+            android.widget.Switch sw = new android.widget.Switch(act);
+            sw.setChecked(Prefs.hideFromRecents(act));
+            try {
+                int on = ui.col(M3.PRIMARY);
+                int off = ui.col(M3.ERROR);
+                sw.setTrackTintList(new android.content.res.ColorStateList(
+                        new int[][]{{android.R.attr.state_checked}, {-android.R.attr.state_checked}},
+                        new int[]{on, off}));
+                sw.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            } catch (Exception ignored) {
+            }
+            sw.setOnClickListener(v -> {
+                parent.dismiss();
+                host.onMenuAction(it.group, it.index, it.actionTitle);
+            });
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.leftMargin = ui.dp(8);
+            r.addView(sw, slp);
+            r.setOnClickListener(v -> sw.performClick());
+            return r;
+        }
+
+        if (it.value != null && !it.value.isEmpty()) {
+            TextView v = ui.text(it.value, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            v.setSingleLine(true);
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            vlp.leftMargin = ui.dp(8);
+            r.addView(v, vlp);
+        }
+
+        android.widget.ImageView chev = ui.icon(R.drawable.ic_chevron_right,
+                M3.ON_SURFACE_VARIANT, 15);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ui.dp(15), ui.dp(15));
+        clp.leftMargin = ui.dp(6);
+        r.addView(chev, clp);
+
+        r.setOnClickListener(v -> perform(act, ui, host, parent, it));
+        return r;
+    }
+
+    /** 二级小面板：同一个弹层样式，只列这一组里的两三个动作。 */
+    static void showSub(final Activity act, final Ui ui,
+                        final MenuSheet.Host host, String title, final Item[] kids) {
+        final Dialog dialog = new Dialog(act, R.style.Theme_Magpie_Sheet);
+        LinearLayout root = ui.column();
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ui.pageBg());
+        float r = ui.dp(28);
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        root.setBackground(bg);
+        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+                ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
+
+        FrameLayout handleWrap = new FrameLayout(act);
+        handleWrap.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(24)));
+        View handle = new View(act);
+        handle.setBackground(ui.round(ui.col(M3.OUTLINE_VARIANT), 2));
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ui.dp(32), ui.dp(4));
+        hlp.gravity = Gravity.CENTER;
+        handleWrap.addView(handle, hlp);
+        handleWrap.setOnClickListener(v -> dialog.dismiss());
+        root.addView(handleWrap);
+
+        TextView t = ui.text(title, 18, M3.ON_SURFACE, true);
+        t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(10));
+        root.addView(t);
+
+        LinearLayout card = ui.column();
+        card.setBackground(ui.card(18));
+        for (int i = 0; i < kids.length; i++) {
+            if (i > 0) {
+                View line = new View(act);
+                line.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1)));
+                llp.leftMargin = ui.dp(16);
+                card.addView(line, llp);
+            }
+            final Item it = kids[i];
+            LinearLayout row = ui.row();
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(ui.dp(16), ui.dp(15), ui.dp(14), ui.dp(15));
+            row.setClickable(true);
+            row.setFocusable(true);
+            TextView label = ui.text(it.actionTitle, 15, M3.ON_SURFACE, false);
+            row.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            android.widget.ImageView chev = ui.icon(R.drawable.ic_chevron_right,
+                    M3.ON_SURFACE_VARIANT, 15);
+            row.addView(chev, new LinearLayout.LayoutParams(ui.dp(15), ui.dp(15)));
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                host.onMenuAction(it.group, it.index, it.actionTitle);
+            });
+            card.addView(row);
+        }
+        root.addView(card);
+
+        // 返回键：回到设置列表，不回主界面
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode != android.view.KeyEvent.KEYCODE_BACK) {
+                return false;
+            }
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                d.dismiss();
+                show(act, ui, host);
+            }
+            return true;
+        });
+
+        dialog.setContentView(root);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+    }
+}

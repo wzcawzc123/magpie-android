@@ -354,6 +354,9 @@ public class MainActivity extends Activity implements MenuSheet.Host {
     /** 网页最近一次上报的 --bg；0 = 还没报过（用壳主题色兜底）。 */
     private int webThemeColor = 0;
 
+    /** 已经为「登录页」自动重载过几次；最多两次，避免死循环。 */
+    private int signInRetries;
+
     /**
      * 网页自己用 env(safe-area-inset-*) 留了多少（CSS px，-1 = 还没报）。
      *
@@ -795,6 +798,7 @@ public class MainActivity extends Activity implements MenuSheet.Host {
                     }
                     hideOverlay();
                     jumpToRequestedView();
+                    detectSignInPage();
                     if (!GatewayService.isAlive()) {
                         confirmGatewayDown();
                     } else {
@@ -1102,6 +1106,94 @@ public class MainActivity extends Activity implements MenuSheet.Host {
     }
 
     /** 去多余空白 + 防 magpie 文字被更新按钮压扁（flex-shrink:0）。 */
+    /**
+     * 认出 magpie 的 Sign in 页并自愈。
+     *
+     * <p>为什么要这一步：magpie 在部分内核上不采纳 MAGPIE_WEB_KEY，自己另生成一个
+     * key。界面这边如果先用旧 key 把页面加载了，就会落到登录页；而 key 对齐之后
+     * 没有任何东西叫 WebView 重载 —— 用户不切后台就永远停在登录框。
+     *
+     * <p>识别依据（实测）：正常页 {@code body.class} 含 {@code web}
+     * （{@code window web masked}）；登录页的 body 没有 class，且有
+     * {@code input[type=password]}、正文含 "Sign in"。
+     *
+     * <p>页面是 JS 渲染的，{@code onPageFinished} 时可能还没画完，所以隔几个时间点
+     * 各查一次（0 / 400 / 1200 / 2400ms），任一次命中就处理。
+     */
+    private void detectSignInPage() {
+        final String js = "(function(){try{"
+                + "var b=document.body;if(!b)return 'unknown';"
+                + "if(b.classList&&b.classList.contains('web'))return 'ok';"
+                + "if(document.querySelector('input[type=password]'))return 'signin';"
+                + "var t=(b.innerText||'').slice(0,240);"
+                + "if(t.indexOf('Sign in')>=0||t.indexOf('Paste the key')>=0)return 'signin';"
+                + "return 'unknown';"
+                + "}catch(e){return 'unknown';}})();";
+        for (long delay : new long[]{0L, 400L, 1200L, 2400L}) {
+            ui.postDelayed(() -> {
+                WebView w = web;
+                if (w == null || isFinishing() || isDestroyed()) {
+                    return;
+                }
+                try {
+                    w.evaluateJavascript(js, value -> {
+                        if (value == null) {
+                            return;
+                        }
+                        if (value.contains("signin")) {
+                            onSignInDetected();
+                        } else if (value.contains("ok")) {
+                            // 正常页：清掉计数，下次再出问题还能自愈
+                            signInRetries = 0;
+                        }
+                    });
+                } catch (Throwable ignored) {
+                }
+            }, delay);
+        }
+    }
+
+    /**
+     * 确认落在登录页：先把 key 从日志对齐，再用新 key 重载；最多两次。
+     *
+     * <p>不对齐就直接重载是没用的 —— 同一个 key 再加载一次还是登录页。
+     * 所以先 {@link GatewayService#resyncKeyFromLog}，它返回 true 说明 key 变了。
+     * 如果 key 本来就是最新的（说明日志里也没有别的 key），重载两次后停在状态页
+     * 并说明原因，不再空转。
+     */
+    private void onSignInDetected() {
+        if (signInRetries >= 2) {
+            return;
+        }
+        boolean changed = GatewayService.resyncKeyFromLog(this);
+        if (!changed) {
+            // key 已经是最新的却还是登录页：可能日志里还没有横幅（magpie 还没打印完）。
+            // 等一会儿再看一次，不立刻判失败。
+            if (signInRetries == 0) {
+                signInRetries++;
+                ui.postDelayed(() -> {
+                    if (GatewayService.resyncKeyFromLog(this)) {
+                        reloadWithCurrentKey();
+                    }
+                }, 1500);
+            }
+            return;
+        }
+        signInRetries++;
+        reloadWithCurrentKey();
+    }
+
+    /** 用当前 Prefs 里的 key 重新拼 URL 加载（不动网关进程）。 */
+    private void reloadWithCurrentKey() {
+        WebView w = web;
+        if (w == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        loaded = false;
+        lastSeenHealAt = MagpieApi.webHealAt;
+        loadPage();
+    }
+
     private void injectAndroidCss() {
         if (web == null) {
             return;
@@ -1341,19 +1433,43 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         int port = GatewayService.webPort(this);
         ui.post(() -> statusTitle.setText(R.string.status_starting));
         new Thread(() -> {
+            // 不能只看「端口通了」就加载页面。
+            //
+            // magpie 在部分内核版本上不采纳 MAGPIE_WEB_KEY（实测 0.1.6011：
+            // 界面传 b37e86b7，magpie 自己生成了 f71d1e3b），所以端口刚打开那一刻
+            // 本地 key 很可能还是错的。这时 loadUrl 会落到 magpie 的 Sign in 页，
+            // 而之后即使 syncKeyFromLine 把 key 对齐了，也没人叫 WebView 重载 ——
+            // 用户就一直卡在登录框（除非切后台再回来触发 onResume）。
+            //
+            // 所以这里等「端口通 + key 校验通过」两个条件都满足。
+            // gatewayIsOurs() 就是带 Cookie 打 /api/state 的鉴权校验，
+            // key 被 syncKeyFromLine 对齐后它自然会变成 true。
+            boolean portUp = false;
+            int keyWaited = 0;
             for (int i = 0; i < 400; i++) {
                 if (GatewayService.portOpen(host, port)) {
-                    ui.post(() -> {
-                        polling = false;
-                        loadPage();
-                    });
-                    return;
+                    portUp = true;
+                    if (GatewayService.gatewayIsOursPublic(this, port)) {
+                        break;   // 端口通 + key 对得上：最理想，直接加载
+                    }
+                    // 端口通了但 key 还没对上（magpie 还没打印横幅）。最多再等约 6 秒，
+                    // 等不到就照常加载 —— 交给下面的登录页检测去自愈。
+                    // 不能无限等：万一端口被别的应用占着，gatewayIsOurs 每次都要等超时，
+                    // 一直等下去会让用户看到的是「网关未就绪」而不是真正的原因。
+                    if (++keyWaited >= 20) {
+                        break;
+                    }
                 }
                 GatewayService.sleep(300);
             }
+            final boolean go = portUp;
             ui.post(() -> {
                 polling = false;
-                showStatus();
+                if (go) {
+                    loadPage();
+                } else {
+                    showStatus();
+                }
             });
         }, "magpie-wait").start();
     }

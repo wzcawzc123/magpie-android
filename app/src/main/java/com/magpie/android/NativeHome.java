@@ -1413,6 +1413,23 @@ public class NativeHome extends Activity {
                         break;
                 }
                 break;
+            case 6: // 自定义菜单（只在设置页出现）
+                MenuCustomSheet.show(this, ui, this::runMenuAction);
+                break;
+            case 5: // 合并入口：检查更新（原来内核和 App 是两个菜单项）
+                switch (index) {
+                    case 0:
+                        // 两个都查：内核走 UpdateActivity，App 走 ShellUpdateFlow。
+                        // 用户点一次「检查更新」的预期就是「有没有新东西」，
+                        // 让他点两次、还要记住哪个是哪个，没道理。
+                        startActivity(new Intent(this, UpdateActivity.class));
+                        uiHandler.postDelayed(
+                                () -> ShellUpdateFlow.checkNow(this, this::styleDialog), 600);
+                        break;
+                    default:
+                        break;
+                }
+                break;
             default: // 其他：复制登录链接 / 浏览器 / 设置 / 关于
                 switch (index) {
                     case 0:
