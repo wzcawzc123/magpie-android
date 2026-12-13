@@ -60,6 +60,8 @@ final class LiveOutput {
     private long builtForId = Long.MIN_VALUE;
     private boolean builtBusy = false;
     private TextView tvModel, tvEffort, tvSpeed, tvTtft, tvAnswered, tvTail;
+    /** 正在呼吸的那个圆点（每次重建都是新 View，旧的要先停掉，否则动画挂在不存在的视图上）。 */
+    private View pulseDot;
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -109,6 +111,7 @@ final class LiveOutput {
         running = false;
         source.stop();
         host.cancel(ticker);
+        Motion.stopPulse(pulseDot);
     }
 
     /** 把一批路由并进来：留下最新那条「还没结束」的。 */
@@ -193,6 +196,8 @@ final class LiveOutput {
         builtForId = id;
         builtBusy = busy;
         tvModel = tvEffort = tvSpeed = tvTtft = tvAnswered = tvTail = null;
+        Motion.stopPulse(pulseDot);
+        pulseDot = null;
         body.removeAllViews();
 
         // 自带底板时用卡片；否则只出内容（调用方已经在画卡，套一层就是卡片套卡片）
@@ -216,14 +221,26 @@ final class LiveOutput {
 
         LinearLayout head = ui.row();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        // 标题左边一个小圆点：有请求在生成时是主色（呼吸感靠文字体现，不做动画），
-        // 空闲时是弱的发丝色，一眼能分辨「现在到底在不在跑」。
+        // 整行往右挪一点，别贴着卡片左边
+        head.setPadding(ui.dp(4), 0, 0, 0);
+        // 标题左边的状态圆点。
+        //
+        // 呼吸动画会把它放大到 1.5 倍，如果直接按 7dp 摆放，放大后就压到右边
+        // 的「实时输出」文字上（用户实测遮挡）。所以外面套一个 12dp 的定宽盒子，
+        // 圆点居中放在里面 —— 放大到 10.5dp 仍然在盒子里，永远不越界、不挤文字。
+        android.widget.FrameLayout dotBox = new android.widget.FrameLayout(host);
         View dot = new View(host);
         dot.setBackground(ui.round(ui.col(live != null ? M3.PRIMARY : M3.OUTLINE_VARIANT), 999));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(7), ui.dp(7));
-        dlp.gravity = Gravity.CENTER_VERTICAL;
-        dlp.rightMargin = ui.dp(7);
-        head.addView(dot, dlp);
+        dotBox.addView(dot, new android.widget.FrameLayout.LayoutParams(
+                ui.dp(7), ui.dp(7), Gravity.CENTER));
+        LinearLayout.LayoutParams dbLp = new LinearLayout.LayoutParams(ui.dp(14), ui.dp(14));
+        dbLp.gravity = Gravity.CENTER_VERTICAL;
+        dbLp.rightMargin = ui.dp(4);
+        head.addView(dotBox, dbLp);
+        pulseDot = dot;
+        if (live != null) {
+            Motion.startPulse(dot);   // 有请求在生成：呼吸
+        }
 
         TextView title = ui.text("实时输出", 13.5f, M3.ON_SURFACE, true);
         head.addView(title);

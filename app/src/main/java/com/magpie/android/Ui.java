@@ -491,6 +491,8 @@ final class Ui {
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), bg, null));
         v.setClickable(true);
         v.setFocusable(true);
+        // 按下轻微回弹（只改 scale，不动 LayoutParams，不会重新测量）
+        Motion.press(v);
     }
 
     // ------------------------------------------------------------------
@@ -1721,6 +1723,14 @@ final class Ui {
 
         @Override
         protected void onDetachedFromWindow() {
+            // 长按后 120ms 才弹浮窗；这期间切页/返回的话，延迟任务还在，
+            // 会对着已经离开窗口的图表 show —— 先把它撤掉。
+            try {
+                if (touchHandler != null && showTooltipRunnable != null) {
+                    touchHandler.removeCallbacks(showTooltipRunnable);
+                }
+            } catch (Throwable ignored) {
+            }
             closeTooltipPopup();
             super.onDetachedFromWindow();
         }

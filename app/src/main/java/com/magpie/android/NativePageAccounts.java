@@ -100,6 +100,19 @@ final class NativePageAccounts extends NativePage {
     }
 
     /** 从 providers(?last=1) 结果解析出「关掉的供应商」和账号/Key 开关状态。 */
+    /** 从 /api/providers 的结果里取 providers 数组（兼容裸数组与 {providers:[…]}）。 */
+    private static org.json.JSONArray providerArray(MagpieApi.Result r) {
+        if (r == null) {
+            return null;
+        }
+        org.json.JSONArray a = r.array();
+        if (a != null) {
+            return a;
+        }
+        org.json.JSONObject o = r.json();
+        return o == null ? null : NativeData.arr(o, "providers");
+    }
+
     private void parseProvidersInto(MagpieApi.Result prov, Map<String, String> off,
                                     Map<String, Boolean> state) {
         if (prov == null || !prov.ok()) {
@@ -201,6 +214,9 @@ final class NativePageAccounts extends NativePage {
                 MagpieApi.Result cp = MagpieApi.cached(host, "/api/providers?last=1");
                 if (cp != null) {
                     parseProvidersInto(cp, coff, cstate);
+                    // 顺手把用户自己上传的供应商图标拉到本地（已缓存的跳过）。
+                    // 下完这次画不出来，下次进页面就有了。
+                    ProviderIcons.prefetch(host, providerArray(cp));
                 }
                 MagpieApi.Result ccs = MagpieApi.cached(host, "/api/state?last=1");
                 final JSONObject cCheck = (ccs != null) ? ccs.json() : null;
@@ -1437,7 +1453,13 @@ final class NativePageAccounts extends NativePage {
         }
 
         wrap.addView(header);
-        wrap.addView(body);
+        // 账号卡要比供应商卡窄一圈，形成「台阶」。
+        // 注意 body 里的每一行由 addSafe 添加，那会用自己的 MATCH_PARENT/0 边距
+        // 覆盖掉子 View 自带的 margin，所以边距只能加在 body 上。
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bodyLp.setMargins(ui.dp(INDENT_L2), ui.dp(2), ui.dp(INDENT_L2 - 4), ui.dp(2));
+        wrap.addView(body, bodyLp);
         return wrap;
     }
 
@@ -1616,11 +1638,13 @@ final class NativePageAccounts extends NativePage {
                 break;
             }
         }
-        // 额度卡里没有 preset，靠 provider id 命中映射表就够
-        int res = ProviderIcons.of(host, icon, providerId, preset);
-        if (res != 0) {
+        // 额度卡里没有 preset，靠 provider id 命中映射表就够。
+        // 先看用户自己上传的图标（file:xxx），再退回内置矢量/PNG。
+        android.graphics.drawable.Drawable d =
+                ProviderIcons.drawable(host, icon, providerId, preset);
+        if (d != null) {
             ImageView iv = new ImageView(host);
-            iv.setImageResource(res);
+            iv.setImageDrawable(d);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             return iv;
         }

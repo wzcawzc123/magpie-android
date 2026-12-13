@@ -119,6 +119,8 @@ final class WbAuto {
                 return true;
             }
             boolean allOk = true;
+            // 用户在「自动签到跑哪些？」里勾的项；没勾的一律跳过
+            java.util.Set<String> tasks = Prefs.wbAutoTasks(ctx);
             for (String k : keys) {
                 String name = WbApi.nameFor(ctx, k);
                 try {
@@ -131,7 +133,7 @@ final class WbAuto {
                     JSONObject sign = WbApi.postFor(ctx, k,
                             "/v2/billing/meter/checkin-activity-status", new JSONObject());
                     boolean signed = "true".equals(WbApi.pick(sign, "data", "today_checked_in"));
-                    if (!signed && !signedDone) {
+                    if (tasks.contains("签到") && !signed && !signedDone) {
                         JSONObject r = WbApi.postFor(ctx, k,
                                 "/v2/billing/meter/daily-checkin", new JSONObject());
                         boolean good = r != null && r.optInt("code", -1) == 0;
@@ -145,7 +147,7 @@ final class WbAuto {
                     // 自动对话：活跃热力图靠它计分，Buddy 领养的前置也是它。
                     // 必须排在旅行之前 —— 没聊过的话 buddy/first 会被服务端拒。
                     boolean chatDone = WbLog.doneToday(ctx, name, "自动对话");
-                    if (!chatDone) {
+                    if (tasks.contains("对话") && !chatDone) {
                         String txt = WbApi.chat(ctx, k, "你好");
                         boolean good = txt != null && !txt.isEmpty();
                         WbLog.add(ctx, name, "自动对话", good, 0);
@@ -156,6 +158,8 @@ final class WbAuto {
                                 + (good ? " 成功" : " 失败"));
                     }
 
+                    // 旅行：整块受勾选控制（领取和派遣都算「旅行」这一项）
+                    if (tasks.contains("旅行")) {
                     JSONObject travel = WbApi.getFor(ctx, k,
                             "/v2/activity/growth/buddy/travel/status");
                     String st = WbApi.pick(travel, "data", "state");
@@ -198,11 +202,12 @@ final class WbAuto {
                             }
                         }
                     }
+                    }
 
                     JSONObject quota = WbApi.getFor(ctx, k,
                             "/v2/activity/growth/buddy/quota");
                     String aff = WbApi.pick(quota, "data", "affordable");
-                    if (!boxDone && !aff.isEmpty() && !"0".equals(aff)) {
+                    if (tasks.contains("盲盒") && !boxDone && !aff.isEmpty() && !"0".equals(aff)) {
                         JSONObject b = new JSONObject();
                         b.put("count", 1);
                         JSONObject r = WbApi.postFor(ctx, k,
@@ -214,10 +219,30 @@ final class WbAuto {
                         }
                     }
 
+                    // 连登兑换：把够档的活跃连签换成抽奖次数。放在抽奖前面，
+                    // 这样换来的次数当轮就能用掉。
+                    if (tasks.contains("连登")) {
+                        JSONObject st = WbApi.getFor(ctx, k, "/v2/activity/growth/streak");
+                        String tier = WbCenter.redeemableTier(st);
+                        if (!tier.isEmpty()) {
+                            JSONObject b = new JSONObject();
+                            b.put("tier", tier);
+                            b.put("client_token", "redeem-" + tier + "-"
+                                    + java.util.UUID.randomUUID());
+                            JSONObject r = WbApi.postFor(ctx, k,
+                                    "/v2/activity/growth/redeem", b);
+                            boolean good = r != null && r.optInt("code", -1) == 0;
+                            WbLog.add(ctx, name, "连登兑换", good, 0);
+                            if (!good) {
+                                allOk = false;
+                            }
+                        }
+                    }
+
                     JSONObject lot = WbApi.getFor(ctx, k,
                             "/v2/activity/growth/lottery/chances");
                     String lb = WbApi.pick(lot, "data", "balance");
-                    if (!drawDone && !lb.isEmpty() && !"0".equals(lb)) {
+                    if (tasks.contains("抽奖") && !drawDone && !lb.isEmpty() && !"0".equals(lb)) {
                         JSONObject b = new JSONObject();
                         b.put("client_token", "draw-" + java.util.UUID.randomUUID());
                         JSONObject r = WbApi.postFor(ctx, k,

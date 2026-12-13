@@ -127,7 +127,9 @@ final class NativeData {
     }
 
     private static String trim(double v) {
-        if (v >= 100) {
+        // 整数部分已经有两位数（10 及以上）就不再显示小数：
+        // 27.01K → 27K、128.0 → 128。一位数保留小数才有信息量（如 7.2M）。
+        if (v >= 10) {
             return String.valueOf(Math.round(v));
         }
         String s = String.format(Locale.US, "%.2f", v);
@@ -153,9 +155,11 @@ final class NativeData {
         if (usd < 10) {
             return String.format(Locale.US, "$%.2f", usd);
         }
-        if (usd < 1000) {
+        if (usd < 100) {
+            // 两位数：保留一位小数（$12.8）
             return String.format(Locale.US, "$%.1f", usd);
         }
+        // 三位数及以上不显示小数：$128.0 → $128
         return String.format(Locale.US, "$%.0f", usd);
     }
 

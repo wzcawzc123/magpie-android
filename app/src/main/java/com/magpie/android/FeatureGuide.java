@@ -23,7 +23,7 @@ import android.widget.TextView;
 final class FeatureGuide {
 
     /** 每一步：目标控件 + 标题 + 说明 + 指向方向（1=气泡在目标下方，-1=上方）。 */
-    private static final int N = 3;
+    private static final int N = 4;
 
     private FeatureGuide() {
     }
@@ -50,6 +50,9 @@ final class FeatureGuide {
         if (idx == 0) {
             return host.guideAvatar();
         }
+        if (idx == 2) {
+            return host.guideTabBar();   // 底栏：长按 300ms 弹菜单
+        }
         return host.guideMenu();
     }
 
@@ -59,6 +62,9 @@ final class FeatureGuide {
         }
         if (idx == 1) {
             return "点这里，打开控制后台";
+        }
+        if (idx == 2) {
+            return "长按底栏，随时呼出菜单";
         }
         return "省电策略：别让系统冻结网关";
     }
@@ -72,26 +78,80 @@ final class FeatureGuide {
             return "点右上角的 ⋮，选「打开控制后台」，进入 magpie 完整网页控制台："
                     + "装插件、加供应商、改模型、看用量都在里面。";
         }
+        if (idx == 2) {
+            return "在这条底栏上按住约 0.3 秒（不用点进某个页签），"
+                    + "就能直接呼出菜单：打开控制后台、设置、备份、关于都在里面，"
+                    + "比先点右上角的 ⋮ 更快。";
+        }
         return "小米等系统会在后台冻结 App，AI 会一直卡在「正在思考」。"
                 + "在 ⋮ → 网关 → 保活策略实验室 里可以一键设成「无限制」。点下面直接带你过去。";
     }
 
+    /** 目标还没布局好时等一会儿再试，返回 false 表示调用方直接 return。 */
+    private static boolean ready(final NativeHome host, final View target, final Runnable retry) {
+        if (target != null && target.getWidth() > 0) {
+            return true;
+        }
+        if (!host.isFinishing()) {
+            host.uiHandlerPostDelayed(retry, 200);
+        }
+        return false;
+    }
+
     static void show(final NativeHome host, final Ui ui, final int idx) {
-        final Activity act = host;
         final View target = targetOf(host, idx);
-        if (target == null || target.getWidth() == 0) {
-            // 控件还没布局好，等一下再试
-            if (!host.isFinishing()) {
-                host.uiHandlerPostDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        show(host, ui, idx);
-                    }
-                }, 200);
-            }
+        if (!ready(host, target, () -> show(host, ui, idx))) {
             return;
         }
+        final boolean last = idx == N - 1;
+        renderTip(host, ui, target, titleOf(idx), descOf(idx),
+                (idx + 1) + " / " + N, "跳过",
+                last ? "去看看" : "下一步",
+                () -> {
+                    if (!last) {
+                        show(host, ui, idx + 1);
+                    } else {
+                        Prefs.setFeatureGuideSeen(host, true);
+                        // 直接跳到保活策略实验室，省得用户自己翻菜单
+                        try {
+                            host.openPowerLabGuide();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                },
+                () -> Prefs.setFeatureGuideSeen(host, true));
+    }
 
+    /**
+     * 单条气泡提示（没有 1/N 步骤条）。
+     *
+     * <p>给「升级后介绍新功能」用：{@link FeatureNudge} 会针对每个新版本调它一次。
+     * 用户点「知道了」或点遮罩即算看过，{@code onDone} 负责记录。
+     */
+    static void showTip(final NativeHome host, final Ui ui, final View target,
+                        final String title, final String desc, final Runnable onDone) {
+        if (!ready(host, target, () -> showTip(host, ui, target, title, desc, onDone))) {
+            return;
+        }
+        renderTip(host, ui, target, title, desc, null, null, "知道了",
+                onDone, onDone);
+    }
+
+    /**
+     * 画一圈高亮 + 一个气泡。
+     *
+     * @param stepText   左下角步骤文字（如 "2 / 4"），null = 不显示
+     * @param leftLabel  左按钮文字，null = 不显示
+     * @param rightLabel 右按钮文字
+     * @param onRight    右按钮 / 点遮罩之外的动作（对话框已先 dismiss）
+     * @param onSkip     左按钮 / 点遮罩的动作
+     */
+    private static void renderTip(final NativeHome host, final Ui ui, final View target,
+                                  final String title, final String desc,
+                                  final String stepText, final String leftLabel,
+                                  final String rightLabel,
+                                  final Runnable onRight, final Runnable onSkip) {
+        final Activity act = host;
         final Dialog dlg = new Dialog(act,
                 android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
         FrameLayout root = new FrameLayout(act);
@@ -127,54 +187,43 @@ final class FeatureGuide {
         bubble.setBackground(bg);
         bubble.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(14));
 
-        TextView t = ui.text(titleOf(idx), 16, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, 16, M3.ON_SURFACE, true);
         bubble.addView(t);
-        TextView d = ui.text(descOf(idx), 13, M3.ON_SURFACE_VARIANT, false);
+        TextView d = ui.text(desc, 13, M3.ON_SURFACE_VARIANT, false);
         d.setLineSpacing(ui.dp(3), 1f);
         d.setLayoutParams(ui.matchWrap(10));
         bubble.addView(d);
 
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView stepTxt = ui.text((idx + 1) + " / " + N, 11.5f,
-                M3.ON_SURFACE_VARIANT, false);
-        row.addView(stepTxt);
+        if (stepText != null) {
+            row.addView(ui.text(stepText, 11.5f, M3.ON_SURFACE_VARIANT, false));
+        }
         row.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
-        TextView skip = ui.text("跳过", 13, M3.ON_SURFACE_VARIANT, false);
-        skip.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
-        skip.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Prefs.setFeatureGuideSeen(act, true);
+        if (leftLabel != null) {
+            TextView skip = ui.text(leftLabel, 13, M3.ON_SURFACE_VARIANT, false);
+            skip.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+            skip.setOnClickListener(v -> {
                 dlg.dismiss();
-            }
-        });
-        row.addView(skip);
+                if (onSkip != null) {
+                    onSkip.run();
+                }
+            });
+            row.addView(skip);
+        }
 
-        final boolean last = idx == N - 1;
-        TextView next = ui.text(last ? "去看看" : "下一步",
-                13, M3.ON_PRIMARY, true);
+        TextView next = ui.text(rightLabel, 13, M3.ON_PRIMARY, true);
         next.setGravity(Gravity.CENTER);
         next.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(10));
         next.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
         next.setClickable(true);
         LinearLayout.LayoutParams nlp = ui.wrap();
         nlp.leftMargin = ui.dp(8);
-        next.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dlg.dismiss();
-                if (!last) {
-                    show(host, ui, idx + 1);
-                } else {
-                    Prefs.setFeatureGuideSeen(act, true);
-                    // 直接跳到保活策略实验室，省得用户自己翻菜单
-                    try {
-                        host.openPowerLabGuide();
-                    } catch (Throwable ignored) {
-                    }
-                }
+        next.setOnClickListener(v -> {
+            dlg.dismiss();
+            if (onRight != null) {
+                onRight.run();
             }
         });
         row.addView(next, nlp);
@@ -209,11 +258,10 @@ final class FeatureGuide {
         root.addView(bubble, blp);
 
         // 点遮罩空白处 = 跳过
-        root.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Prefs.setFeatureGuideSeen(act, true);
-                dlg.dismiss();
+        root.setOnClickListener(v -> {
+            dlg.dismiss();
+            if (onSkip != null) {
+                onSkip.run();
             }
         });
 

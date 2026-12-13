@@ -201,6 +201,11 @@ final class ShellUpdateFlow {
             final File file = apk;
             final String why = error;
             act.runOnUiThread(() -> {
+                // 下载可能几十秒，用户早退出了：这时再 dismiss/show 会 BadTokenException
+                if (act.isFinishing()
+                        || (android.os.Build.VERSION.SDK_INT >= 17 && act.isDestroyed())) {
+                    return;
+                }
                 if (pd.isShowing()) {
                     pd.dismiss();
                 }

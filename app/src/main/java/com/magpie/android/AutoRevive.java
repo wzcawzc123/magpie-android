@@ -71,6 +71,9 @@ final class AutoRevive {
      * @return true = 探测时是健康的
      */
     static boolean quickCheckAndTrigger(Context ctx) {
+        if (stoppedByUser(ctx)) {
+            return false;   // 用户主动停的，不自作聪明
+        }
         int web = GatewayService.webPort(ctx);
         if (probe(ctx, web)) {
             return true;
@@ -98,7 +101,24 @@ final class AutoRevive {
      * @param waitSeconds 重启后最多等几秒。Alarm 通道要压到 8 秒以内：
      *                    {@code goAsync()} 的广播有 10 秒上限，超了会 ANR。
      */
+    /**
+     * 用户是否手动停过网关（存在 gateway.off 标记）。
+     *
+     * <p>自动恢复必须尊重这个标记：磁贴/设置里点「停止」之后，如果 15 分钟后又
+     * 被自检拉起来，用户会觉得「这软件停不掉」。
+     */
+    private static boolean stoppedByUser(Context ctx) {
+        try {
+            return new java.io.File(ctx.getFilesDir(), "gateway.off").exists();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     static boolean checkAndRevive(Context ctx, int waitSeconds) {
+        if (stoppedByUser(ctx)) {
+            return false;   // 用户主动停的，不自作聪明
+        }
         int web = GatewayService.webPort(ctx);
         // ① 健康就什么都不做。
         //

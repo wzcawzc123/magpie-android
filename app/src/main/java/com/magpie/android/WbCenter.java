@@ -40,9 +40,38 @@ final class WbCenter {
     private static TextView tvChatVal, tvChatSub;
     private static TextView btnSign, btnRefresh, acctSwitchRef;
 
+    /** 当前这一份弹层。{@link #show} 会被反复调用（切模式、切账号），
+     *  不先关掉旧的就会一层层往上叠，返回时露出下面那份过期界面。 */
+    private static Dialog cur;
+
+    /** 正在读数据。连点「刷新状态」时只允许一份在跑，否则旧结果会盖掉新结果。 */
+    private static volatile boolean loading;
+
     static void show(final Activity act, final Ui ui) {
+        // 先关掉上一份：切模式/切账号都会重进这里
+        try {
+            if (cur != null && cur.isShowing()) {
+                cur.dismiss();
+            }
+        } catch (Throwable ignored) {
+        }
         autoRan = false;
         final Dialog dlg = new Dialog(act, R.style.Theme_Magpie_Sheet);
+        cur = dlg;
+        // 关掉时清掉静态引用，否则会一直攥着这个 Activity
+        dlg.setOnDismissListener(d -> {
+            if (cur == d) {
+                cur = null;
+            }
+            // 这些控件是静态字段（后台回调要按名字刷新它们）。弹层关了还留着，
+            // 就等于把整个 Activity 的 View 树钉在内存里 —— 打开几次账号页就涨一截。
+            tvCredits = tvCreditsSub = tvCreditsSide = null;
+            tvIn = tvUsed = tvNet = null;
+            tvSignVal = tvSignSub = tvTravelVal = tvTravelSub = null;
+            tvBoxVal = tvBoxSub = tvLotteryVal = tvLotterySub = null;
+            tvStreakVal = tvStreakSub = tvChatVal = tvChatSub = null;
+            btnSign = btnRefresh = acctSwitchRef = null;
+        });
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(ui.pageBg());
@@ -242,12 +271,10 @@ final class WbCenter {
         seg.addView(segItem(act, ui, "自动", auto, new Runnable() {
             @Override
             public void run() {
-                if (!Prefs.wbAuto(act)) {
-                    Prefs.setWbAuto(act, true);
-                    // 刚切到自动：立刻跑一轮，不用等下次启动
-                    WbAuto.onLaunch(act);
-                    show(act, ui);
-                }
+                // 切到自动（或已经是自动时再点一下）都先让用户勾要跑哪几项：
+                // 自动任务里有几个是要消耗资源的（抽奖次数、连签），不先问就全跑
+                // 容易让人莫名其妙少东西。
+                chooseAutoTasks(act, ui, !Prefs.wbAuto(act));
             }
         }));
         LinearLayout.LayoutParams lp = ui.wrap();
@@ -262,6 +289,104 @@ final class WbCenter {
             }
         }), lp);
         return seg;
+    }
+
+    /**
+     * 「自动签到」要跑哪几项 —— 勾选面板。
+     *
+     * @param enableAfter true = 勾完顺手把模式切成自动并立刻跑一轮
+     */
+    private static void chooseAutoTasks(final Activity act, final Ui ui,
+                                        final boolean enableAfter) {
+        // 顺序照页面上的六行，用户好对照
+        final String[] keys = {"签到", "旅行", "盲盒", "抽奖", "连登", "对话"};
+        final String[] names = {"每日签到", "猫猫旅行", "能量盲盒", "限时抽奖", "连登兑换", "自动对话"};
+        final String[] subs = {
+                "每天固定领积分",
+                "派遣 / 领取旅行礼物",
+                "有次数就开",
+                "有次数就抽（会消耗次数）",
+                "档位到了就兑换（消耗连签换抽奖次数）",
+                "活跃热力图计分，Buddy 领养的前置",
+        };
+        final java.util.Set<String> picked = Prefs.wbAutoTasks(act);
+
+        LinearLayout box = ui.column();
+        int pad = ui.dp(20);
+        box.setPadding(pad, ui.dp(6), pad, 0);
+
+        TextView tip = ui.text("自动模式只跑勾上的项。没勾的保持手动，随时可以单独点。",
+                12, M3.ON_SURFACE_VARIANT, false);
+        tip.setLineSpacing(ui.dp(2), 1f);
+        box.addView(tip, ui.matchWrap(10));
+
+        final android.widget.CheckBox[] boxes = new android.widget.CheckBox[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            final int idx = i;
+            LinearLayout line = ui.row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0, ui.dp(4), 0, ui.dp(4));
+
+            final android.widget.CheckBox cb = new android.widget.CheckBox(act);
+            cb.setChecked(picked.contains(keys[i]));
+            cb.setClickable(false);
+            cb.setFocusable(false);
+            line.addView(cb, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout texts = ui.column();
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tlp.leftMargin = ui.dp(4);
+            line.addView(texts, tlp);
+
+            TextView nm = ui.text(names[i], 14.5f, M3.ON_SURFACE, false);
+            texts.addView(nm);
+            TextView sb = ui.text(subs[i], 11.5f, M3.ON_SURFACE_VARIANT, false);
+            sb.setLayoutParams(ui.matchWrap(1));
+            texts.addView(sb);
+
+            line.setOnClickListener(v -> cb.setChecked(!cb.isChecked()));
+            box.addView(line);
+            boxes[i] = cb;
+        }
+
+        TextView warn = ui.text("勾选只影响「自动」。单个动作在列表里点一下照样能手动跑。",
+                11, M3.ON_SURFACE_VARIANT, false);
+        warn.setLineSpacing(ui.dp(2), 1f);
+        LinearLayout.LayoutParams wlp = ui.matchWrap(8);
+        box.addView(warn, wlp);
+
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(act)
+                .setTitle("自动签到跑哪些？")
+                .setView(box)
+                .setPositiveButton(enableAfter ? "开启自动" : "保存", null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        // PositiveButton 的默认行为是点完就 dismiss —— 一项都没勾时要让它留在原地，
+        // 所以先 setPositiveButton(null)，再自己接管点击。
+        dlg.setOnShowListener(d -> dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    java.util.Set<String> sel = new java.util.HashSet<>();
+                    for (int i = 0; i < boxes.length; i++) {
+                        if (boxes[i].isChecked()) {
+                            sel.add(keys[i]);
+                        }
+                    }
+                    if (sel.isEmpty()) {
+                        toast(act, "至少勾一项，否则自动模式什么也不做");
+                        return;
+                    }
+                    Prefs.setWbAutoTasks(act, sel);
+                    if (enableAfter) {
+                        Prefs.setWbAuto(act, true);
+                        // 刚切到自动：立刻跑一轮，不用等下次启动
+                        WbAuto.onLaunch(act);
+                    }
+                    dlg.dismiss();
+                    show(act, ui);
+                }));
+        dlg.show();
     }
 
     private static TextView segItem(Activity act, Ui ui, String label,
@@ -572,10 +697,23 @@ final class WbCenter {
     private static boolean autoRan = false;
 
     private static void load(final Activity act, final Ui ui) {
+        if (loading) {
+            return;   // 上一轮还没回来，别叠着发
+        }
+        loading = true;
         final java.util.List<String> keys = WbApi.activeKeys(act);
         if (keys.isEmpty()) {
+            loading = false;
+            if (tvCredits == null) {
+                return;
+            }
             tvCredits.setText("—");
             tvCreditsSub.setText("没有找到 WorkBuddy 账号");
+            return;
+        }
+        // 面板可能在上一轮 await 期间被关掉（静态控件已置空），这里再判一次
+        if (tvCredits == null || tvCreditsSub == null || btnRefresh == null) {
+            loading = false;
             return;
         }
         final boolean all = WbApi.isAll(act);
@@ -607,6 +745,7 @@ final class WbCenter {
                 h.post(new Runnable() {
                     @Override
                     public void run() {
+                        loading = false;
                         snaps = out;
                         if (all) {
                             applyAll(act, out);
@@ -627,6 +766,9 @@ final class WbCenter {
 
     /** 全部账号：数字求和，状态汇总。 */
     private static void applyAll(Activity act, java.util.List<Snap> list) {
+        if (tvCredits == null) {
+            return;   // 弹层已经关了，别往已回收的视图里写
+        }
         double sumCredits = 0;
         int signedCount = 0, travelReady = 0, boxReady = 0, drawReady = 0;
         int travelCapped = 0;
@@ -741,7 +883,10 @@ final class WbCenter {
     private static void apply(Activity act, JSONObject credits, JSONObject sign,
                               JSONObject travel, JSONObject quota,
                               JSONObject lottery, JSONObject streak) {
-        lastSign = sign;
+
+        if (tvCredits == null) {
+            return;   // 弹层已经关了
+        }        lastSign = sign;
         lastTravel = travel;
 
         // 积分：data.TotalCredits
@@ -831,6 +976,12 @@ final class WbCenter {
      */
     private static void runAuto(final Activity act, final Ui ui,
                                 final java.util.List<Snap> list) {
+        // 弹层可能已经关了：静态控件会被 dismiss 清成 null。
+        // 这里必须判空，否则后台线程回来一执行就 NPE 崩整个 App
+        // （实测 2026-12-13 03:40 崩过一次：面板开着、auto 任务在跑，用户关掉面板）。
+        if (btnRefresh == null) {
+            return;
+        }
         btnRefresh.setText("自动执行中…");
         new Thread(new Runnable() {
             @Override
@@ -938,7 +1089,8 @@ final class WbCenter {
     private static JSONObject lastSign, lastTravel, lastStreak;
 
     /** 找出已解锁的兑换档位；全锁返回空串。 */
-    private static String redeemableTier(JSONObject streak) {
+    /** 连签里有没有可兑换的档位（7d/14d/28d），没有返回空串。WbAuto 也用。 */
+    static String redeemableTier(JSONObject streak) {
         try {
             JSONObject st = streak.optJSONObject("data").optJSONObject("redemption_status");
             String[] t = {"7d", "14d", "28d"};

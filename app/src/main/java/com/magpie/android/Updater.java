@@ -135,7 +135,13 @@ public final class Updater {
 
     /** 本机二进制的版本，例如 "0.1.3307"；自建的壳版本是 "android-1.0"。 */
     public static String localVersion(Context ctx) {
-        File bin = GatewayService.binary(ctx);
+        // 必须和真正在用的内核一致：老版本升上来时 binary(ctx) 那个文件已经不被采用了。
+        File bin;
+        try {
+            bin = GatewayService.ensureBinary(ctx);
+        } catch (Throwable t) {
+            bin = GatewayService.binary(ctx);
+        }
         if (!bin.exists()) {
             return "";
         }
@@ -405,6 +411,13 @@ public final class Updater {
      * <p>线程阻塞（70 MB 下载），只能在后台线程调。
      */
     public static String install(Context ctx, Release rel, Step step) throws IOException {
+        // 内置 bun 版的内核打包在 libmagpie.so 里（nativeLibraryDir），
+        // 换成 files/magpie/magpie 会退回 app 私有目录、在 Android 10+ 上 exec 不了。
+        // 所以这个变体不支持用户自己升级内核，直接明确拒绝，别让他下完再失败。
+        if (GatewayService.isBundledBun(ctx)) {
+            throw new IOException("内置 bun 版不支持单独升级内核：内核已随安装包更新，"
+                    + "请等 App 新版本一起升级。");
+        }
         if (rel == null || !rel.hasAsset()) {
             throw new IOException("这条发布里没有安卓用的二进制（" + assetName() + "）");
         }
@@ -520,6 +533,12 @@ public final class Updater {
 
     /** GET asset 到 part，支持断点续传；边下边报进度。 */
     private static void download(Context ctx, Release rel, File part, Step step) throws IOException {
+        download(ctx, rel, part, step, false);
+    }
+
+    /** @param retried416 已经因为 416 从头下过一次了，再 416 直接报错，不递归 */
+    private static void download(Context ctx, Release rel, File part, Step step,
+                                 boolean retried416) throws IOException {
         long have = part.exists() ? part.length() : 0;
         if (rel.size > 0 && have > rel.size) {
             part.delete();
@@ -543,7 +562,12 @@ public final class Updater {
         if (code == 416) { // 续传位置越界，从头来
             c.disconnect();
             part.delete();
-            download(ctx, rel, part, step);
+            // 只允许重来一次：镜像持续返回 416 时，旧写法会自己调自己（无上限），
+            // 最后 StackOverflowError，而且 running 标志还留在 true。
+            if (retried416) {
+                throw new IOException("下载地址一直返回 416（续传位置无效），换一个更新源再试");
+            }
+            download(ctx, rel, part, step, true);
             return;
         }
         if (code != 200 && code != 206) {

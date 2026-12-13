@@ -1,0 +1,166 @@
+package com.magpie.android;
+
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
+import android.widget.TextView;
+
+import java.util.function.LongFunction;
+
+/**
+ * 全站唯一的动效语言：零新依赖，只用 android.animation（API 24 就有）。
+ *
+ * <p>原则：只改 translation / alpha / scale，永远不动 LayoutParams，
+ * 所以不会触发重新测量，也不会让 40 秒那轮 refresh 闪一下。
+ * 颜色、圆角、字号一律不动 —— 风格还是原版设计稿那套。
+ */
+final class Motion {
+
+    /** 快：按压、切换选中态。 */
+    static final long DUR_FAST = 120;
+    /** 中：卡片入场、滑块滑动、数字滚动。 */
+    static final long DUR_MED = 250;
+    /** 慢：滑块弹簧回弹。 */
+    static final long DUR_SPRING = 320;
+
+    private Motion() {
+    }
+
+    /** FlClash 的 easeOutCubic 在 Android 里的近似：快出慢收。 */
+    static PathInterpolator fastOutSlowIn() {
+        return new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+    }
+
+    /** 回弹：滑块、选中态用。Overshoot 1.2 很克制，不会弹过头。 */
+    static OvershootInterpolator spring() {
+        return new OvershootInterpolator(1.2f);
+    }
+
+    /**
+     * 按压回弹：按下缩到 0.97，松开弹回 1.0。
+     * OnTouchListener 返回 false，所以原有的 OnClickListener 不受影响。
+     */
+    static void press(View v) {
+        if (v == null) {
+            return;
+        }
+        v.setOnTouchListener((view, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.animate().cancel();
+                    view.animate().scaleX(0.97f).scaleY(0.97f)
+                            .setDuration(DUR_FAST)
+                            .setInterpolator(new DecelerateInterpolator()).start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.animate().cancel();
+                    view.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(DUR_SPRING)
+                            .setInterpolator(spring()).start();
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
+    }
+
+    /**
+     * 一组卡片依次入场：alpha 0-&gt;1 + 上移 12dp-&gt;0，每张间隔 28ms。
+     * 调用方只在首次渲染时调一次（NativePage.painted 还是 false 时），
+     * refresh() 重建时不要调，否则 40 秒一轮就闪一次。
+     */
+    static void staggerIn(ViewGroup parent) {
+        if (parent == null || parent.getTag() != null) {
+            return;
+        }
+        parent.setTag("motion_staggered");
+        int n = parent.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View c = parent.getChildAt(i);
+            if (c == null) {
+                continue;
+            }
+            c.setAlpha(0f);
+            c.setTranslationY(12f);
+            c.animate().alpha(1f).translationY(0f)
+                    .setStartDelay(i * 28L)
+                    .setDuration(DUR_MED)
+                    .setInterpolator(fastOutSlowIn()).start();
+        }
+    }
+
+    /** 数字从 from 滚到 to（450ms），只改 TextView 的文字，不动视图树。 */
+    static void countTo(TextView tv, long from, long to, LongFunction<String> fmt) {
+        if (tv == null || fmt == null) {
+            return;
+        }
+        if (from == to) {
+            tv.setText(fmt.apply(to));
+            return;
+        }
+        ValueAnimator a = ValueAnimator.ofFloat((float) from, (float) to);
+        a.setDuration(450);
+        a.setInterpolator(fastOutSlowIn());
+        a.addUpdateListener(anim -> tv.setText(fmt.apply((long) (float) anim.getAnimatedValue())));
+        a.start();
+    }
+
+    /** 滑块水平滑动：translationX 从当前值到 toX，弹簧回弹。 */
+    static void slideThumb(View thumb, float toX) {
+        if (thumb == null) {
+            return;
+        }
+        thumb.animate().cancel();
+        thumb.animate().translationX(toX)
+                .setDuration(DUR_SPRING)
+                .setInterpolator(spring()).start();
+    }
+
+    /**
+     * 呼吸点：scale 1-&gt;1.5 + alpha 1-&gt;0.35 循环，2 秒一次。
+     * Animator 存在 dot 的 tag 里，stopPulse() 才能停掉，避免旧 dot 泄漏。
+     * 只在“有请求在生成”时开，空闲立刻停。
+     */
+    static void startPulse(View dot) {
+        if (dot == null) {
+            return;
+        }
+        stopPulse(dot);
+        ObjectAnimator sx = ObjectAnimator.ofFloat(dot, "scaleX", 1f, 1.5f);
+        ObjectAnimator sy = ObjectAnimator.ofFloat(dot, "scaleY", 1f, 1.5f);
+        ObjectAnimator al = ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.35f);
+        sx.setDuration(1000);
+        sy.setDuration(1000);
+        al.setDuration(1000);
+        sx.setRepeatCount(ValueAnimator.INFINITE);
+        sy.setRepeatCount(ValueAnimator.INFINITE);
+        al.setRepeatCount(ValueAnimator.INFINITE);
+        sx.setRepeatMode(ValueAnimator.REVERSE);
+        sy.setRepeatMode(ValueAnimator.REVERSE);
+        al.setRepeatMode(ValueAnimator.REVERSE);
+        sx.start();
+        sy.start();
+        al.start();
+        dot.setTag(new ObjectAnimator[]{sx, sy, al});
+    }
+
+    static void stopPulse(View dot) {
+        if (dot == null || !(dot.getTag() instanceof ObjectAnimator[])) {
+            return;
+        }
+        for (ObjectAnimator a : (ObjectAnimator[]) dot.getTag()) {
+            a.cancel();
+        }
+        dot.setTag(null);
+        dot.setScaleX(1f);
+        dot.setScaleY(1f);
+        dot.setAlpha(1f);
+    }
+}

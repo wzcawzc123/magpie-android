@@ -617,15 +617,17 @@ final class LivePanel {
         }
         head.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
 
-        int icon = ProviderIcons.of(host, NativeData.str(w0, "icon", ""),
+        // 先看用户自己上传的图标（file:xxx），再退回内置矢量/PNG；
+        // icon/preset 缺失时用 provider id 再查一次。
+        android.graphics.drawable.Drawable icon = ProviderIcons.drawable(host,
+                NativeData.str(w0, "icon", ""),
                 NativeData.str(w0, "provider", ""), NativeData.str(w0, "preset", ""));
-        if (icon == 0) {
-            // 兜底：用 provider id 再查一次（icon/preset 缺失时）
-            icon = ProviderIcons.of(host, "", provKey, "");
+        if (icon == null) {
+            icon = ProviderIcons.drawable(host, "", provKey, "");
         }
-        if (icon != 0) {
+        if (icon != null) {
             android.widget.ImageView iv = new android.widget.ImageView(host);
-            iv.setImageResource(icon);
+            iv.setImageDrawable(icon);
             iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             head.addView(iv, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)));
         } else {
@@ -842,11 +844,12 @@ final class LivePanel {
         clp.gravity = Gravity.CENTER_VERTICAL;
         row.addView(circle, clp);
 
-        int icon = ProviderIcons.of(host, NativeData.str(w, "icon", ""),
+        android.graphics.drawable.Drawable icon = ProviderIcons.drawable(host,
+                NativeData.str(w, "icon", ""),
                 NativeData.str(w, "provider", ""), NativeData.str(w, "preset", ""));
-        if (icon != 0) {
+        if (icon != null) {
             android.widget.ImageView iv = new android.widget.ImageView(host);
-            iv.setImageResource(icon);
+            iv.setImageDrawable(icon);
             iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(15), ui.dp(15));
             ilp.leftMargin = ui.dp(5);
@@ -1401,11 +1404,12 @@ final class LivePanel {
         clp.gravity = Gravity.CENTER_VERTICAL;
         row.addView(circle, clp);
 
-        int icon = ProviderIcons.of(host, NativeData.str(w, "icon", ""),
+        android.graphics.drawable.Drawable icon = ProviderIcons.drawable(host,
+                NativeData.str(w, "icon", ""),
                 NativeData.str(w, "provider", ""), NativeData.str(w, "preset", ""));
-        if (icon != 0) {
+        if (icon != null) {
             android.widget.ImageView iv = new android.widget.ImageView(host);
-            iv.setImageResource(icon);
+            iv.setImageDrawable(icon);
             iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(16), ui.dp(16));
             ilp.leftMargin = ui.dp(6);

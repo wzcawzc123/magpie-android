@@ -361,7 +361,19 @@ final class FileManager {
 
     /** 导出当前目录：>50MB 先确认，然后后台打包 zip 存下载目录。 */
     private static void exportDir(final Activity act, final Ui ui, final File dir) {
-        final long size = dirSize(dir);
+        // 体积统计是递归遍历，大目录在 UI 线程上会卡住甚至 ANR —— 扔后台算完再问。
+        new Thread(() -> {
+            final long size = dirSize(dir);
+            act.runOnUiThread(() -> {
+                if (act.isFinishing() || (android.os.Build.VERSION.SDK_INT >= 17 && act.isDestroyed())) {
+                    return;
+                }
+                askExport(act, ui, dir, size);
+            });
+        }, "magpie-dir-size").start();
+    }
+
+    private static void askExport(final Activity act, final Ui ui, final File dir, final long size) {
         if (size > 50L * 1024 * 1024) {
             AlertDialog dlg = new AlertDialog.Builder(act)
                     .setTitle("导出此目录")

@@ -97,6 +97,15 @@ public final class MenuSheet {
                     MenuAllSheet.show(act, ui, host);
                 }));
 
+        // 固定第 4 项：后台保活中心。和上面三项一样不可自定义去掉 ——
+        // 网关被杀是最高频的问题，这一页必须在随手够得到的地方。
+        list.addView(menuCard(act, ui, R.drawable.ic_aperture, "后台保活中心",
+                MenuAllSheet.desc("kacenter"),
+                () -> {
+                    dialog.dismiss();
+                    KeepAliveCenter.show(act, ui, host);
+                }));
+
         // ---- 用户勾的额外项（按勾选顺序） ----
         for (final MenuAllSheet.Item it : MenuAllSheet.menuExtras(act)) {
             Runnable run = () -> MenuAllSheet.perform(act, ui, host, dialog, it);

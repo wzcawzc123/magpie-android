@@ -20,10 +20,30 @@
 #   不显式传 VERSION_CODE 时，本脚本按 VERSION_NAME 自动推导；patch>999 直接报错。
 #   不要修改已发布历史 tag 的 versionCode。
 #
-# 内置 bun 变体（BUNDLE_BUN=1）：把 bun 以 STORED 塞进 lib/arm64-v8a/libmagpiebun.so，产物名加 -bun，
-#   targetSdk 仍为 28、内核仍走 assets/files 老路（不动 W^X 相关）。**用户硬规则：没说发布内置版，
-#   就不需要发布、也不用编译内置版**——内置版是按需构建，平时只出普通包（默认 BUNDLE_BUN=0）。
+# 内置 bun 变体（BUNDLE_BUN=1）：bun 以 STORED 塞进 lib/arm64-v8a/libmagpiebun.so，产物名加 -bun。
+#   targetSdk = 34（见文件顶部护栏注释），内核同样走 jniLibs/libmagpie.so。
+#   **用户硬规则：没说发布内置版，就不需要发布、也不用编译内置版**——按需构建，
+#   平时只出普通包（默认 BUNDLE_BUN=0）。
 set -eu
+
+# ============================================================================
+# ⚠️  构建三种变体，规则写死，不要凭感觉改（2026-12-13 事故后加固）
+#
+# 变体            触发             targetSdk   内核打包方式
+# 完整版          无              28          lib/arm64-v8a/libmagpie.so
+# 轻量包          SKIP_KERNEL=1   28          （不带内核）
+# 内置 bun 版     BUNDLE_BUN=1    34          libmagpie.so + libmagpiebun.so
+#
+# 硬约束：
+#  1) 只有 BUNDLE_BUN=1 可以是 targetSdk 34。targetSdk>=30 时系统禁止从 app
+#     私有目录 exec ELF，轻量包只能用已装内核（在私有目录），升到 34 就启动不了
+#     —— 表现为后台白屏（2026-12-13 犯过，1.8.302 紧急回滚）。
+#  2) 内核一律进 jniLibs（lib/*.so + STORED），不放 assets/bin。放 assets 首启要
+#     先拷到私有目录再 exec，Android 10+ 上会被 W^X 拒。
+#  3) App 侧内核优先级按包类型分流，见 GatewayService.ensureBinary()：完整版/轻量包
+#     「已安装内核优先」，只有内置 bun 版强制用包内 lib。
+# ============================================================================
+
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -33,6 +53,29 @@ SDK="${SDK%/}"
 BT_VER="${BUILD_TOOLS_VERSION:-}"
 OUT_DIR="${OUT_DIR:-$ROOT/dist}"
 VERSION_NAME="${VERSION_NAME:-1.0}"
+# 目标 SDK：默认 34（Android 14）。改成 28 可退回老行为（不需要声明前台服务类型）。
+# 目标 SDK 按变体区分（用户 2026-12-13 定的规则）：
+#   · 内置 bun 版 → 34（Android 14）：高版本安卓对声明了前台服务类型的应用后台更宽松
+#   · 完整版 / 轻量包 → 28（Android 9）：保持旧行为，内核仍可从 app 私有目录 exec
+#     。这不是保守，是必须：targetSdk 34 起系统拒绝从私有目录执行 ELF，
+#       而轻量包（SKIP_KERNEL=1）本身不带 libmagpie.so，只能靠私有目录里的已装内核。
+if [ "${BUNDLE_BUN:-0}" = "1" ]; then
+    TARGET_SDK="${TARGET_SDK:-34}"
+else
+    TARGET_SDK="${TARGET_SDK:-28}"
+fi
+
+# 平台 jar：按 TARGET_SDK 挑。34 才认 foregroundServiceType="specialUse"，
+# 28 必须用旧的 android-30 平台，否则 aapt2 会因不认识的属性直接报错。
+if [ -z "${ANDROID_JAR:-}" ]; then
+    if [ "$TARGET_SDK" -ge 34 ] && [ -f "$SDK/platforms/android-34/android.jar" ]; then
+        ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+    elif [ -f "$SDK/platforms/android-30/android.jar" ]; then
+        ANDROID_JAR="$SDK/platforms/android-30/android.jar"
+    else
+        ANDROID_JAR="$SDK/platforms/android-$TARGET_SDK/android.jar"
+    fi
+fi
 APP_ID="com.magpie.android"
 
 die() { echo "错误：$*" >&2; exit 1; }
@@ -159,8 +202,13 @@ if [ "${BUNDLE_BUN:-0}" = "1" ]; then
         | sed 's|<application|<application android:extractNativeLibs="true"|' \
         > "$BUILD/AndroidManifest.xml"
 else
+    # 非内置版 targetSdk 28：把 specialUse 前台服务类型摘掉。
+    # 该属性只在 targetSdk>=34 时才被系统要求；留着会在部分 ROM 上引发告警。
     sed "s|<manifest |<manifest package=\"$APP_ID\" |" \
-        app/src/main/AndroidManifest.xml > "$BUILD/AndroidManifest.xml"
+        app/src/main/AndroidManifest.xml \
+        | sed 's|android:foregroundServiceType="specialUse"||' \
+        | perl -0pe 's|<property\s+android:name="android\.app\.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\s+android:value="[^"]*"\s*/>||g' \
+        > "$BUILD/AndroidManifest.xml"
 fi
 
 echo "→ aapt2 compile"
@@ -173,7 +221,7 @@ echo "→ aapt2 link"
     --java "$BUILD/gen" \
     -R "$BUILD/res.zip" \
     --min-sdk-version 24 \
-    --target-sdk-version 28 \
+    --target-sdk-version "$TARGET_SDK" \
     --version-code "$VERSION_CODE" \
     --version-name "$VERSION_NAME" \
     --auto-add-overlay
@@ -241,8 +289,16 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
     if skip_kernel:
         print('    （壳子包：不含内核）')
     elif os.path.exists(os.path.join(root, 'app/src/main/assets/bin/magpie.bin')):
-        with open(os.path.join(root, 'app/src/main/assets/bin/magpie.bin'), 'rb') as f:
-            zout.writestr(zipfile.ZipInfo('assets/bin/magpie.bin', (2026, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_STORED)
+        # 内核改放 lib/arm64-v8a/libmagpie.so：安装时系统解到 nativeLibraryDir，
+        # 那里 exec 永远允许（不受 Android 10+ app data W^X 限制），Android 14+ 最稳。
+        # 同时不再放 assets/bin/magpie.bin，避免首启要拷贝 98MB。
+        zi = zipfile.ZipInfo('lib/arm64-v8a/libmagpie.so', date_time=(2026, 1, 1, 0, 0, 0))
+        zi.compress_type = zipfile.ZIP_STORED
+        zi.external_attr = 0o644 << 16
+        zi.file_size = os.path.getsize(os.path.join(root, 'app/src/main/assets/bin/magpie.bin'))
+        with open(os.path.join(root, 'app/src/main/assets/bin/magpie.bin'), 'rb') as f, zout.open(zi, 'w') as dst:
+            shutil.copyfileobj(f, dst, 1 << 20)
+        print('    lib/arm64-v8a/libmagpie.so', zi.file_size, 'bytes (bundled)')
     else:
         print('    （壳子包：不含内核）')
     # 内置 bun 变体：bun 以 STORED 放进 lib/arm64-v8a/libmagpiebun.so

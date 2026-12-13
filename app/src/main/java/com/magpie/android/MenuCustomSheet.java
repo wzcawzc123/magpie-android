@@ -39,7 +39,7 @@ final class MenuCustomSheet {
         // 没有任何记录时，菜单用的是默认两项（关于 / 新手引导）；
         // 这里把它们先勾上，避免「明明菜单里有、这里却没勾」的割裂感。
         final Set<String> picked = new LinkedHashSet<>(Prefs.menuExtra(act));
-        if (picked.isEmpty()) {
+        if (!Prefs.menuExtraChosen(act)) {
             for (String k : MenuAllSheet.DEFAULT_EXTRA) {
                 picked.add(k);
             }
@@ -110,10 +110,13 @@ final class MenuCustomSheet {
         TextView reset = ui.text("恢复默认", 13.5f, M3.ON_SURFACE_VARIANT, false);
         reset.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
         reset.setOnClickListener(v -> {
-            picked.clear();
+            // 直接落盘，别让用户以为点了没反应（以前只是把勾选重置在面板里，
+            // 还得再按一次「保存」才生效）
+            Set<String> d = new LinkedHashSet<>();
             for (String k : MenuAllSheet.DEFAULT_EXTRA) {
-                picked.add(k);
+                d.add(k);
             }
+            Prefs.setMenuExtra(act, d);
             dialog.dismiss();
             show(act, ui, host);
         });
@@ -168,9 +171,12 @@ final class MenuCustomSheet {
                                 final Set<String> picked) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(12));
+        // 二级项（key 带点）缩进一格，一眼看出它是上一项面板里的单个动作
+        int left = it.key != null && it.key.contains(".") ? 40 : 16;
+        row.setPadding(ui.dp(left), ui.dp(12), ui.dp(14), ui.dp(12));
         row.setClickable(true);
         row.setFocusable(true);
+        Motion.press(row);
 
         if (it.icon != 0) {
             android.widget.ImageView ic = ui.icon(it.icon, M3.ON_SURFACE_VARIANT, 19);

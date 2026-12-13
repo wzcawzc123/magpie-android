@@ -46,7 +46,11 @@ final class AddProviderSheet {
             MagpieApi.Result r = MagpieApi.providersLast(act);
             if (!r.ok()) {
                 final String why = r.why();
-                act.runOnUiThread(() -> toast(act, "读不到供应商列表：" + why));
+                act.runOnUiThread(() -> {
+                    if (alive(act)) {
+                        toast(act, "读不到供应商列表：" + why);
+                    }
+                });
                 return;
             }
             JSONObject o = r.json();
@@ -62,8 +66,18 @@ final class AddProviderSheet {
                 }
                 list.add(p);
             }
-            act.runOnUiThread(() -> show(act, ui, list, onAdded));
+            act.runOnUiThread(() -> {
+                if (alive(act)) {
+                    show(act, ui, list, onAdded);
+                }
+            });
         }, "magpie-presets").start();
+    }
+
+    /** Activity 还能不能弹 UI。后台线程回来时先问一句。 */
+    private static boolean alive(Activity act) {
+        return act != null && !act.isFinishing()
+                && (android.os.Build.VERSION.SDK_INT < 17 || !act.isDestroyed());
     }
 
     // ------------------------------------------------------------------

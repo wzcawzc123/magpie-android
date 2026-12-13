@@ -388,13 +388,27 @@ public final class Prefs {
 
     private static final String MENU_EXTRA = "menu_extra";
 
-    /** 已经勾上要显示在菜单里的额外项（key 见 MenuCatalog）。 */
+    /** 已经勾上要显示在菜单里的额外项（key 见 MenuAllSheet）。 */
     public static Set<String> menuExtra(Context ctx) {
         return new HashSet<>(sp(ctx).getStringSet(MENU_EXTRA, new HashSet<String>()));
     }
 
+    /**
+     * 用户有没有真的去「自定义菜单」里保存过。
+     *
+     * <p>为什么要单独记：集合本身为空有两种含义 ——「从没选过」和「主动全部取消」。
+     * 只看集合空就回退默认值的话，用户把「关于/新手引导」都取消掉之后，一保存
+     * 又被塞回来，等于取消不掉。
+     */
+    public static boolean menuExtraChosen(Context ctx) {
+        return sp(ctx).getBoolean("menu_extra_chosen", false);
+    }
+
     public static void setMenuExtra(Context ctx, Set<String> keys) {
-        sp(ctx).edit().putStringSet(MENU_EXTRA, new HashSet<>(keys)).apply();
+        sp(ctx).edit()
+                .putStringSet(MENU_EXTRA, new HashSet<>(keys))
+                .putBoolean("menu_extra_chosen", true)
+                .apply();
     }
 
     /** 是否已经把 magpie 自带的自动更新关掉（只做一次）。 */
@@ -415,6 +429,141 @@ public final class Prefs {
     public static final int BALL_ICON_DEFAULT = 0;
     public static final int BALL_ICON_CUSTOM = 1;
     public static final int BALL_ICON_TRANSPARENT = 2;
+
+    // ------------------------------------------------------------------
+    // 运行健康（被杀 / 冻结检测）
+    // ------------------------------------------------------------------
+
+    /** 上一次会话是否「正常结束」（onDestroy 走过）。false = 上次多半被系统回收了。 */
+    public static boolean runCleanExit(Context ctx) {
+        return sp(ctx).getBoolean("run_clean_exit", true);
+    }
+
+    public static void setRunCleanExit(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("run_clean_exit", v).apply();
+    }
+
+    /** 上次退到后台的时间（onStop 记录），用来算后台存活了多久。 */
+    public static long runLastStopAt(Context ctx) {
+        return sp(ctx).getLong("run_last_stop", 0);
+    }
+
+    public static void setRunLastStopAt(Context ctx, long v) {
+        sp(ctx).edit().putLong("run_last_stop", v).apply();
+    }
+
+    /** 上次弹「被系统清掉」提示的时间（6 小时节流）。 */
+    public static long runKillNoticeAt(Context ctx) {
+        return sp(ctx).getLong("run_kill_notice", 0);
+    }
+
+    public static void setRunKillNoticeAt(Context ctx, long v) {
+        sp(ctx).edit().putLong("run_kill_notice", v).apply();
+    }
+
+    /** 上次弹「疑似被冻结」提示的时间。 */
+    public static long runFreezeNoticeAt(Context ctx) {
+        return sp(ctx).getLong("run_freeze_notice", 0);
+    }
+
+    public static void setRunFreezeNoticeAt(Context ctx, long v) {
+        sp(ctx).edit().putLong("run_freeze_notice", v).apply();
+    }
+
+    /** 上一次会话结束时是否正常（启动时判定并存下，供诊断展示；不会被本次会话的中间态干扰）。 */
+    public static boolean runLastExitClean(Context ctx) {
+        return sp(ctx).getBoolean("run_last_exit_clean", true);
+    }
+
+    public static void setRunLastExitClean(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("run_last_exit_clean", v).apply();
+    }
+
+    /** 退到后台那一刻的进程内存（KB，Debug.getPss）。被杀后用它说明「当时多大」。 */
+    public static long runLastStopMemKb(Context ctx) {
+        return sp(ctx).getLong("run_last_stop_mem", 0);
+    }
+
+    public static void setRunLastStopMemKb(Context ctx, long kb) {
+        sp(ctx).edit().putLong("run_last_stop_mem", kb).apply();
+    }
+
+    /** 异常退出记录（每行一条，最新的在前，最多保留 15 条）。 */
+    public static String runAbnormalLog(Context ctx) {
+        return sp(ctx).getString("run_abnormal_log", "");
+    }
+
+    public static void appendRunAbnormal(Context ctx, String line) {
+        if (line == null || line.isEmpty()) {
+            return;
+        }
+        String old = runAbnormalLog(ctx);
+        String merged = old.isEmpty() ? line : (line + "\n" + old);
+        String[] parts = merged.split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length && i < 15; i++) {
+            if (i > 0) {
+                sb.append('\n');
+            }
+            sb.append(parts[i]);
+        }
+        sp(ctx).edit().putString("run_abnormal_log", sb.toString()).apply();
+    }
+
+    public static void clearRunAbnormal(Context ctx) {
+        sp(ctx).edit().remove("run_abnormal_log").apply();
+    }
+
+    // ------------------------------------------------------------------
+    // 保活统计（后台保活中心展示）
+    // ------------------------------------------------------------------
+
+    /** 用户是否开启过「Root 档位 B · 独立守护」。开着就每次启动 App 自动把它拉回来。 */
+    /** 是否已经问过一次通知权限（Android 13+），避免每次启动都弹。 */
+    public static boolean notifAsked(Context ctx) {
+        return sp(ctx).getBoolean("notif_asked", false);
+    }
+
+    public static void setNotifAsked(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("notif_asked", v).apply();
+    }
+
+    public static boolean kaWatcherOn(Context ctx) {
+        return sp(ctx).getBoolean("ka_watcher_on", false);
+    }
+
+    public static void setKaWatcherOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("ka_watcher_on", on).apply();
+    }
+
+    public static int kaRestartCount(Context ctx) {
+        return sp(ctx).getInt("ka_restart_count", 0);
+    }
+
+    public static void bumpKaRestart(Context ctx) {
+        sp(ctx).edit().putInt("ka_restart_count", kaRestartCount(ctx) + 1).apply();
+    }
+
+    public static int kaFailCount(Context ctx) {
+        return sp(ctx).getInt("ka_fail_count", 0);
+    }
+
+    public static void bumpKaFail(Context ctx) {
+        sp(ctx).edit().putInt("ka_fail_count", kaFailCount(ctx) + 1).apply();
+    }
+
+    public static long kaLastProbeAt(Context ctx) {
+        return sp(ctx).getLong("ka_last_probe", 0);
+    }
+
+    public static boolean kaLastProbeOk(Context ctx) {
+        return sp(ctx).getBoolean("ka_last_probe_ok", false);
+    }
+
+    public static void setKaProbe(Context ctx, boolean ok) {
+        sp(ctx).edit().putLong("ka_last_probe", System.currentTimeMillis())
+                .putBoolean("ka_last_probe_ok", ok).apply();
+    }
 
     public static boolean ballEnabled(Context ctx) {
         return sp(ctx).getBoolean("ball_enabled", false);
@@ -568,6 +717,37 @@ public final class Prefs {
 
     public static void setWbAuto(Context ctx, boolean v) {
         sp(ctx).edit().putBoolean("wbAuto", v).apply();
+    }
+
+    /**
+     * 自动签到要跑哪几项。
+     *
+     * <p>键：{@code 签到 / 对话 / 旅行 / 盲盒 / 连登 / 抽奖}。
+     * 从没设置过时返回「当前的自动行为」—— 前五项全开、连登关闭
+     * （连登兑换以前只能手动点，不该因为升级就悄悄开始消耗连签）。
+     */
+    public static Set<String> wbAutoTasks(Context ctx) {
+        Set<String> saved = sp(ctx).getStringSet("wbAutoTasks", null);
+        if (saved == null) {
+            Set<String> d = new HashSet<>();
+            d.add("签到");
+            d.add("对话");
+            d.add("旅行");
+            d.add("盲盒");
+            d.add("抽奖");
+            return d;
+        }
+        return new HashSet<>(saved);
+    }
+
+    /** 是否已经让用户选过自动任务（用来决定第一次切自动要不要弹勾选）。 */
+    public static boolean wbAutoTasksChosen(Context ctx) {
+        return sp(ctx).getStringSet("wbAutoTasks", null) != null;
+    }
+
+    public static void setWbAutoTasks(Context ctx, Set<String> keys) {
+        sp(ctx).edit().putStringSet("wbAutoTasks",
+                keys == null ? new HashSet<String>() : new HashSet<>(keys)).apply();
     }
 
     /** 签到站当前选中的 WorkBuddy 账号键（workbuddy / workbuddy#xxx）。 */
@@ -898,7 +1078,7 @@ public final class Prefs {
 
     /** 免 root 自动恢复：JobScheduler 定时自检（默认关）。 */
     public static boolean autoReviveJob(Context ctx) {
-        return sp(ctx).getBoolean("auto_revive_job", false);
+        return sp(ctx).getBoolean("auto_revive_job", true);   // 默认开启：定时自检并自动重启
     }
 
     public static void setAutoReviveJob(Context ctx, boolean on) {
@@ -907,7 +1087,7 @@ public final class Prefs {
 
     /** 免 root 自动恢复：AlarmManager 精确唤醒（默认关）。 */
     public static boolean autoReviveAlarm(Context ctx) {
-        return sp(ctx).getBoolean("auto_revive_alarm", false);
+        return sp(ctx).getBoolean("auto_revive_alarm", true);   // 默认开启：精确唤醒更准时
     }
 
     public static void setAutoReviveAlarm(Context ctx, boolean on) {

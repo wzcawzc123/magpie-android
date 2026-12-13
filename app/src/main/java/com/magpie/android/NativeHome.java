@@ -87,6 +87,11 @@ public class NativeHome extends Activity {
         return menuBtn;
     }
 
+    /** 新手引导：底栏（长按弹菜单）。 */
+    View guideTabBar() {
+        return tabBar;
+    }
+
     void uiHandlerPostDelayed(Runnable r, long ms) {
         uiHandler.postDelayed(r, ms);
     }
@@ -225,6 +230,19 @@ public class NativeHome extends Activity {
         applyHideFromRecents(this, Prefs.hideFromRecents(this));
         startGateway();
         pollGateway();
+        // 定时自检默认开着：确保开机/更新后 JobScheduler 真的排上了
+        try {
+            AutoRevive.apply(this);
+        } catch (Throwable ignored) {
+        }
+        // Android 13+ 通知是运行时权限：不申请的话前台服务的常驻通知直接被隐藏，
+        // 系统对没有可见通知的常驻服务更容易冻结（targetSdk 34 起这是硬要求）。
+        requestNotificationPermissionIfNeeded();
+        // 升级 App 后，把还在跑的旧版守护自动换成新脚本
+        try {
+            KeepAliveRoot.ensureCurrent(this);
+        } catch (Throwable ignored) {
+        }
         // WorkBuddy 登录保活：token 剩不到 20 天时主动续期。
         // 放在 startGateway 之后：先让网关起来，保活走后台线程不挡启动。
         WbKeepalive.maybeRun(this);
@@ -239,9 +257,20 @@ public class NativeHome extends Activity {
 
         // 版本更新弹窗 / 保活引导 / 两个自动检查：都排成固定字段，退后台时能撤销；
         // 回调里再判 resumed && !isFinishing()，避免已离开还弹框、拉 Activity。
+        // 上次是不是被系统杀的：读完标志就立刻标记「本会话未正常结束」
+        try {
+            RunHealth.onLaunch(this);
+        } catch (Throwable ignored) {
+        }
         uiHandler.postDelayed(launchWhatsNew, 1200);
         uiHandler.postDelayed(launchBackgroundGuide, 2500);
         uiHandler.postDelayed(launchFreezeNudge, 3200);
+        // 升级后介绍本版新功能（每个新功能在 FeatureNudge.ALL 里登记一条）
+        uiHandler.postDelayed(() -> {
+            if (uiAlive()) {
+                FeatureNudge.maybeShow(this);
+            }
+        }, 5200);
         uiHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -269,15 +298,112 @@ public class NativeHome extends Activity {
         // 从网页「原生菜单」按钮进来：等界面建好后弹菜单
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_MENU, false)) {
             getIntent().removeExtra(EXTRA_OPEN_MENU);
-            uiHandler.postDelayed(this::showMenu, 350);
+            uiHandler.postDelayed(() -> {
+                if (uiAlive()) {
+                    showMenu();
+                }
+            }, 350);
         }
         int runCode = getIntent() == null ? -1
                 : getIntent().getIntExtra(EXTRA_RUN_MENU_ACTION, -1);
         if (runCode >= 0) {
             getIntent().removeExtra(EXTRA_RUN_MENU_ACTION);
             final int code = runCode;
-            uiHandler.postDelayed(() -> runMenuAction(code / 1000, code % 1000, ""), 400);
+            uiHandler.postDelayed(() -> {
+                if (uiAlive()) {
+                    runMenuAction(code / 1000, code % 1000, "");
+                }
+            }, 400);
         }
+    }
+
+    /**
+     * 300ms 长按：系统的 OnLongClickListener 固定约 500ms（ViewConfiguration），
+     * 用户要求更快，所以自己计时。
+     *
+     * <p>OnTouchListener 返回 false，点击事件照常分发；长按已经触发过时，
+     * 由 {@link #consumeIfFired()} 在点击回调里吃掉那一次，避免「长按弹出菜单、
+     * 松手又切了个 tab」。
+     */
+    private static final class LongPress300 implements android.view.View.OnTouchListener {
+        private final android.os.Handler h;
+        private final Runnable action;
+        private final float[] down = new float[2];
+        private Runnable task;
+        private boolean fired;
+
+        LongPress300(NativeHome host, Runnable action) {
+            this.h = host.uiHandler;
+            this.action = action;
+        }
+
+        boolean consumeIfFired() {
+            if (fired) {
+                fired = false;
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    fired = false;
+                    down[0] = e.getRawX();
+                    down[1] = e.getRawY();
+                    task = () -> {
+                        fired = true;
+                        v.setPressed(false);
+                        action.run();
+                    };
+                    h.postDelayed(task, 300);
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (task != null
+                            && Math.hypot(e.getRawX() - down[0], e.getRawY() - down[1]) > 40) {
+                        h.removeCallbacks(task);   // 手指划走了：不算长按
+                        task = null;
+                    }
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (task != null) {
+                        h.removeCallbacks(task);
+                        task = null;
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        }
+    }
+
+    private static final int REQ_NOTIF = 0x50;
+
+    /** Android 13+ 请求通知权限；用户拒绝也继续（只是保活效果差一些）。 */
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        try {
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            if (Prefs.notifAsked(this)) {
+                return;   // 问过一次就别反复烦人
+            }
+            Prefs.setNotifAsked(this, true);
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 这个 Activity 还能不能安全弹 UI（延迟任务回来时先问一句）。 */
+    private boolean uiAlive() {
+        return !isFinishing() && !isDestroyed();
     }
 
     @Override
@@ -286,13 +412,21 @@ public class NativeHome extends Activity {
         setIntent(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_MENU, false)) {
             intent.removeExtra(EXTRA_OPEN_MENU);
-            uiHandler.postDelayed(this::showMenu, 250);
+            uiHandler.postDelayed(() -> {
+                if (uiAlive()) {
+                    showMenu();
+                }
+            }, 250);
         }
         int runCode = intent == null ? -1 : intent.getIntExtra(EXTRA_RUN_MENU_ACTION, -1);
         if (runCode >= 0) {
             intent.removeExtra(EXTRA_RUN_MENU_ACTION);
             final int code = runCode;
-            uiHandler.postDelayed(() -> runMenuAction(code / 1000, code % 1000, ""), 400);
+            uiHandler.postDelayed(() -> {
+                if (uiAlive()) {
+                    runMenuAction(code / 1000, code % 1000, "");
+                }
+            }, 400);
         }
     }
 
@@ -401,6 +535,11 @@ public class NativeHome extends Activity {
             WbAuto.onResume(this);
         } catch (Throwable ignored) {
         }
+        // 隔了很久才回来：探一次网关，判断是否被冻结/被杀
+        try {
+            RunHealth.onForeground(this);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -435,6 +574,12 @@ public class NativeHome extends Activity {
         if (!isChangingConfigurations() && App.startedActivities() <= 1) {
             FreezeGuard.markBackgrounded(this);
         }
+        // 记下退到后台的时刻 + 当时的进程内存：下次启动/回前台用它算「在外面待了多久、当时多大」
+        Prefs.setRunLastStopAt(this, System.currentTimeMillis());
+        try {
+            Prefs.setRunLastStopMemKb(this, android.os.Debug.getPss());
+        } catch (Throwable ignored) {
+        }
         // 后台把页面上的常驻任务全停掉（路由页的长轮询、额度重试），
         // 回到前台时 onResume 会把当前这个页重新挂上。
         for (NativePage p : pages) {
@@ -446,6 +591,11 @@ public class NativeHome extends Activity {
 
     @Override
     protected void onDestroy() {
+        // 走到这里就是「正常结束」（含切主题重建）：标记一下，下次启动不会误报被杀
+        Prefs.setRunCleanExit(this, true);
+        if (DiagServer.currentActivity == this) {
+            DiagServer.currentActivity = null;
+        }
         super.onDestroy();
         stopPolling();
         uiHandler.removeCallbacksAndMessages(null);
@@ -466,6 +616,11 @@ public class NativeHome extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 PluginTools.onFolderPicked(this, data.getData(), this::styleDialog);
             }
+            return;
+        }
+        if (requestCode == BackupCenter.REQ_RESTORE
+                || requestCode == BackupCenter.REQ_MAGPIE_RESTORE) {
+            BackupCenter.onPicked(this, requestCode, resultCode, data);
         }
     }
 
@@ -951,7 +1106,13 @@ public class NativeHome extends Activity {
             tlp.topMargin = ui.dp(3);
             item.addView(t, tlp);
 
+            final LongPress300 longPress = new LongPress300(this, this::showMenu);
+            item.setOnTouchListener(longPress);
             item.setOnClickListener(v -> {
+                // 长按已经弹过菜单：这次抬手不要再当点击处理
+                if (longPress.consumeIfFired()) {
+                    return;
+                }
                 // 已在这个 tab 上时再点：收起展开的卡片并回到顶部初始位置
                 if (index == tab) {
                     currentPage().collapseAndScrollTop();
@@ -967,6 +1128,12 @@ public class NativeHome extends Activity {
             tabGlyphs.add(glyph);
             tabItems.add(item);
         }
+        // 整条底栏也支持长按：点在 tab 之间的缝隙上也能弹菜单。
+        // 这里用系统的长按（约 500ms）兜底，主要入口仍是每个 tab 上的 300ms。
+        tabBar.setOnLongClickListener(v -> {
+            showMenu();
+            return true;
+        });
         return tabBar;
     }
 
@@ -1353,7 +1520,7 @@ public class NativeHome extends Activity {
                         FloatingBallSheet.show(this, ui);
                         break;
                     case 2:
-                        PowerLab.show(this, ui);
+                        KeepAliveCenter.show(this, ui, this::runMenuAction);
                         break;
                     case 3:
                         showLog();
@@ -1377,7 +1544,7 @@ public class NativeHome extends Activity {
                         TopBarSheet.show(this, ui);
                         break;
                     default:
-                        PowerLab.show(this, ui);
+                        KeepAliveCenter.show(this, ui, this::runMenuAction);
                         break;
                 }
                 break;
@@ -1412,6 +1579,15 @@ public class NativeHome extends Activity {
                         startActivity(new Intent(this, UpdateSettingsActivity.class));
                         break;
                 }
+                break;
+            case 9: // 后台保活中心
+                KeepAliveCenter.show(this, ui, this::runMenuAction);
+                break;
+            case 8: // 运行条件（权限体检，仍可从被杀提示里进来）
+                RunConditions.show(this, ui, this::runMenuAction);
+                break;
+            case 7: // 备份与恢复
+                BackupCenter.show(this, ui, this::runMenuAction);
                 break;
             case 6: // 自定义菜单（只在设置页出现）
                 MenuCustomSheet.show(this, ui, this::runMenuAction);

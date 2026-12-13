@@ -337,8 +337,24 @@ final class CacheCleaner {
         return total;
     }
 
+    /** 是不是符号链接。Java 的 isDirectory() 会跟随链接，递归删除前必须单独判。 */
+    private static boolean isSymlink(File f) {
+        try {
+            android.system.StructStat st = android.system.Os.lstat(f.getAbsolutePath());
+            return st != null && android.system.OsConstants.S_ISLNK(st.st_mode);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static void delete(File f) {
         if (f == null || !f.exists()) {
+            return;
+        }
+        if (isSymlink(f)) {
+            // 只删链接本身，绝不跟进目标
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
             return;
         }
         if (f.isDirectory()) {
@@ -1166,7 +1182,13 @@ final class CacheCleaner {
             String abs = f.getAbsolutePath();
             java.io.File data = GatewayService.dataDir(ctx).getAbsoluteFile();
             String dp = data.getAbsolutePath();
-            if (abs.equals(dp) || abs.startsWith(dp + java.io.File.separator)) {
+            // 根目录本身必须保护：以前这里直接去 substring(dp.length()+1)，
+            // abs 恰好等于 dp 时越界抛异常、被 catch 吞掉，于是返回「不受保护」，
+            // 用户勾上「magpie 数据」就能把整个 data 删光。
+            if (abs.equals(dp)) {
+                return true;
+            }
+            if (abs.startsWith(dp + java.io.File.separator)) {
                 String rel = abs.substring(dp.length() + 1);
                 String base = f.getName();
                 if (base.equals("plugin-auth.json") || base.startsWith("plugin-auth.json.")) return true;
@@ -1184,7 +1206,8 @@ final class CacheCleaner {
                 if (base.equals("plugins-local")) return true;
             }
             java.io.File root = GatewayService.rootDir(ctx).getAbsoluteFile();
-            String rp = root.getAbsolutePath();
+            if (abs.equals(root.getAbsolutePath())) return true;
+            if (abs.equals(GatewayService.homeDir(ctx).getAbsoluteFile().getAbsolutePath())) return true;
             if (abs.equals(new java.io.File(root, "magpie").getAbsolutePath())) return true;
             // magpie.bak 允许删除（删前单独二次确认，见删除逻辑），不列入保护
         } catch (Throwable ignored) {
@@ -1319,12 +1342,33 @@ final class CacheCleaner {
         }
     }
 
+    /** 这棵子树里有没有受保护的项（自己算一个）。 */
+    private static boolean hasProtectedChild(SNode n) {
+        if (n == null) {
+            return false;
+        }
+        if (n.prot) {
+            return true;
+        }
+        if (n.children == null) {
+            return false;
+        }
+        for (SNode c : n.children) {
+            if (hasProtectedChild(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 收集“最上层”被勾选且未保护的文件/目录（选中父项就跳过其子项）。 */
     private static void collectSelected(java.util.List<SNode> nodes, java.util.List<SNode> out,
                                         boolean hasBak, boolean[] bak) {
         if (nodes == null) return;
         for (SNode n : nodes) {
-            if (n.selected && !n.prot) {
+            // 选中的父目录里只要有一个受保护的子项，就不能整块删 ——
+            // 退化成逐个子项判断，把安全的那些选出来。
+            if (n.selected && !n.prot && !hasProtectedChild(n)) {
                 out.add(n);
                 if (n.file.getName().equals("magpie.bak")) bak[0] = true;
             } else {
@@ -1337,6 +1381,11 @@ final class CacheCleaner {
         if (f == null || !f.exists()) return 0;
         long sz = 0;
         try {
+            if (isSymlink(f)) {
+                sz = f.length();
+                f.delete();
+                return sz;
+            }
             if (f.isDirectory()) {
                 java.io.File[] kids = f.listFiles();
                 if (kids != null) {

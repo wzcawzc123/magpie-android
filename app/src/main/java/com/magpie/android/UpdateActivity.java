@@ -268,8 +268,10 @@ public class UpdateActivity extends Activity {
                     }
                     paint();
                 });
-            } catch (IOException e) {
-                final String why = e.getMessage();
+            } catch (Throwable e) {
+                // 不只 IOException：JSON 解析、OOM、SecurityException 都会逃出去，
+                // 一逃出去 busy 就永远是 true，之后所有检查和下载都被挡死。
+                final String why = e.getMessage() == null ? e.toString() : e.getMessage();
                 ui.post(() -> {
                     busy = false;
                     status.setText("检查失败：" + why + "\n可点「更换更新源」换镜像后重试。");
@@ -325,9 +327,11 @@ public class UpdateActivity extends Activity {
                         Updater.setProgress(done, total);
                     }
                 });
-            } catch (IOException e) {
-                failure = e.getMessage();
+            } catch (Throwable e) {
+                // 同上：非 IOException 逃出去会留下 Updater.running=true，之后再也点不动
+                failure = e.getMessage() == null ? e.toString() : e.getMessage();
                 Log.e(TAG, "更新失败", e);
+                Updater.markFailed(failure);
             }
             final String ok = installed;
             final String bad = failure;

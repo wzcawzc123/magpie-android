@@ -94,9 +94,29 @@
         <!-- No foregroundServiceType is declared on purpose: GatewayService
              calls the two-argument startForeground(), and targetSdk 28 keeps
              the Android 14 type requirements from applying. -->
+        <!-- foregroundServiceType 是 targetSdk 34 的硬性要求：
+             Android 14 起两参 startForeground 会抛 MissingForegroundServiceTypeException。
+             specialUse 意为「不属于其它类型的常驻服务」，网关正是这种。 -->
         <service
             android:name=".GatewayService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="本地 AI 网关：在前台保持 magpie 进程与端口存活" />
+        </service>
+
+        <!-- 下拉状态栏快捷磁贴：一键启停网关 -->
+        <service
+            android:name=".GatewayTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_aperture"
+            android:label="magpie 网关"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- 无障碍防冻结通道：不读屏（canRetrieveWindowContent=false），只为抬高进程优先级。 -->
         <service

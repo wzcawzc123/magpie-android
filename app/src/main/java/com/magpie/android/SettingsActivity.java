@@ -38,7 +38,6 @@ import android.widget.Toast;
 public class SettingsActivity extends Activity {
 
     private EditText port;
-    private Switch lan;
     private RadioGroup unitsGroup;
     private RadioGroup themeGroup;
     private Switch shellAutoCheck;
@@ -68,7 +67,6 @@ public class SettingsActivity extends Activity {
         }
 
         port = findViewById(R.id.port);
-        lan = findViewById(R.id.lan);
         webReleaseGroup = findViewById(R.id.web_release_group);
         webReleaseNever = findViewById(R.id.web_release_never);
         webRelease10 = findViewById(R.id.web_release_10);
@@ -85,17 +83,7 @@ public class SettingsActivity extends Activity {
         port.setText(String.valueOf(Prefs.port(this)));
         port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
 
-        lan.setChecked(Prefs.lan(this));
-        lan.setOnCheckedChangeListener((button, checked) -> {
-            // 两边一起写：壳这一侧决定下次启动的绑定地址，magpie 那一侧
-            // 决定它到底要不要对外服务（并生成默认网关密钥）。
-            LanSync.set(SettingsActivity.this, checked);
-            Toast.makeText(SettingsActivity.this,
-                    checked ? "已开启局域网共享（两侧同步）" : "已关闭局域网共享",
-                    Toast.LENGTH_SHORT).show();
-        });
-        // 打开设置时对一下：magpie 网页里改过共享的话，以那边为准回写壳
-        syncLanFromMagpie();
+        // 「允许局域网访问」已移到原生设置页（设置 → 网关），这里不再有入口。
 
         // 外观：深色 / 浅色 / 跟随系统
         themeGroup = findViewById(R.id.theme_group);
@@ -299,47 +287,6 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /**
-     * 打开设置时对一次：magpie 网页里改过局域网共享的话，以那边为准回写壳。
-     *
-     * <p>只在读到明确值时改，读不到（网关没起来）不动 —— 否则会把用户刚改的
-     * 值当成「对方是关的」又写回去。
-     */
-    private void syncLanFromMagpie() {
-        new Thread(() -> {
-            final Boolean now = LanSync.current(this);
-            if (now == null) {
-                return; // 网关没起来/读不到：什么都不动
-            }
-            final boolean shell = Prefs.lan(this);
-            if (now == shell) {
-                return; // 两边已一致
-            }
-            if (LanSync.hasPending()) {
-                // 壳这边有待同步的意图（用户刚拨/上次 POST 没成功）：把壳的值推过去，
-                // 绝不反过来用 magpie 旧值把开关改回去。
-                LanSync.pushIfNeeded(this);
-                runOnUiThread(() -> {
-                    if (lan.isChecked() != shell) {
-                        lan.setChecked(shell);
-                    }
-                    Toast.makeText(this, "正在把壳里的局域网设置同步到 magpie…",
-                            Toast.LENGTH_SHORT).show();
-                });
-                return;
-            }
-            // 壳没有待同步意图：说明是用户在 magpie 网页里改的，以 magpie 为准回写壳。
-            runOnUiThread(() -> {
-                Prefs.setLan(this, now);
-                lan.setChecked(now);
-                Toast.makeText(this,
-                        now ? "已按 magpie 的设置开启局域网共享"
-                                : "magpie 里的局域网共享是关的，已同步",
-                        Toast.LENGTH_SHORT).show();
-            });
-        }, "magpie-lan-read").start();
-    }
-
     private void openUrl(String url) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
@@ -356,7 +303,7 @@ public class SettingsActivity extends Activity {
         findViewById(R.id.settings_root).setBackgroundColor(surface);
         ((TextView) findViewById(R.id.settings_title)).setTextColor(c[M3.ON_SURFACE]);
 
-        int[] cards = {R.id.card_port, R.id.card_lan, R.id.card_background,
+        int[] cards = {R.id.card_port, R.id.card_background,
                 R.id.card_background_guide, R.id.card_appearance, R.id.card_units,
                 R.id.card_shell_update};
         for (int id : cards) {
@@ -372,7 +319,7 @@ public class SettingsActivity extends Activity {
         for (int id : labels) {
             ((TextView) findViewById(id)).setTextColor(c[M3.ON_SURFACE]);
         }
-        int[] hints = {R.id.hint_port, R.id.hint_lan, R.id.hint_web_memory,
+        int[] hints = {R.id.hint_port, R.id.hint_web_memory,
                 R.id.hint_background_guide, R.id.hint_appearance, R.id.hint_units,
                 R.id.hint_shell_auto_check,
                 R.id.hint_shell_lanzou};
@@ -382,7 +329,6 @@ public class SettingsActivity extends Activity {
 
         field(port);
         field(webReleaseCustomMinutes);
-        tintSwitch(lan);
         tintRadio(webReleaseNever);
         tintRadio(webRelease10);
         tintRadio(webRelease15);
@@ -391,7 +337,6 @@ public class SettingsActivity extends Activity {
         tintRadio((RadioButton) findViewById(R.id.theme_system));
         tintRadio((RadioButton) findViewById(R.id.theme_dark));
         tintRadio((RadioButton) findViewById(R.id.theme_light));
-        ((Switch) lan).setTextColor(c[M3.ON_SURFACE]);
         ((Switch) shellAutoCheck).setTextColor(c[M3.ON_SURFACE]);
         tintSwitch(shellAutoCheck);
 

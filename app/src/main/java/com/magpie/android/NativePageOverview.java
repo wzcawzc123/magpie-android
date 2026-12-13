@@ -169,8 +169,13 @@ final class NativePageOverview extends NativePage {
             UsageCache.put(host, cacheKey, u.toString());
         } catch (Exception ignored) {
         }
-        // 趋势桶明细（按模型拆分）已在上面的 t2 里与 usage 并行拉取，直接取结果
-        trendSeries = seriesBox[0];
+        // 趋势桶明细（按模型拆分）已在上面的 t2 里与 usage 并行拉取。
+        //
+        // 但它是「全量」的：/api/usage/requests 没带 provider/model 过滤。
+        // 一旦用户选了供应商/模型筛选，图上画的是筛选后的数，明细却还是全局的 ——
+        // 长按浮窗会把别人家的模型和 token 报出来。这种时候宁可不显示明细，
+        // 也不能给错数。
+        trendSeries = filtered ? null : seriesBox[0];
         boolean fresh = !quotaPending && cachedQuotas != null
                 && cachedQuotaVersion == QuotaCache.version()
                 && System.currentTimeMillis() - quotaAt < QUOTA_TTL;
@@ -204,6 +209,9 @@ final class NativePageOverview extends NativePage {
                 content.addView(quotaLoading(fresh));
             }
             content.addView(gatewayCard());
+            // 首次装配时卡片依次淡入上移（Motion 内部按 tag 只跑一次，
+            // 40 秒那轮 refresh 不会重放）
+            Motion.staggerIn(content);
         }));
 
         if (fresh) {
@@ -472,7 +480,7 @@ final class NativePageOverview extends NativePage {
         if (ui.design) {
             return designHero(in, out, cacheRead, cacheWrite, calls, errors, retried,
                     canceled, upBytes, downBytes, cost, unpriced, unknownCalls, hit,
-                    timed, ttftMs, decodeMs, decodeOut, total);
+                    timed, ttftMs, decodeMs, decodeOut, total, medianSpeed(usage));
         }
 
         LinearLayout card = ui.cardWithMargin();
@@ -532,7 +540,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout row2 = ui.row();
         String costStr = NativeData.cost(cost);
         // 「<$0.01」本身已经表示约等，不再叠 ≈；未计价次数在副文里说，数字后不加「+」
-        String costText = (unpriced > 0 && !costStr.startsWith("<") ? "≈ " : "") + costStr;
+        String costText = costStr;
         LinearLayout costCell = cell("费用", costText, null, null, null,
                 M3.TERTIARY, 1f, true);
         if (unpriced > 0) {
@@ -567,24 +575,36 @@ final class NativePageOverview extends NativePage {
         LinearLayout line = ui.row();
         line.setGravity(android.view.Gravity.BOTTOM);
         line.setLayoutParams(ui.matchWrap(2));
-        double speedVal = decodeMs > 0 ? decodeOut * 1000.0 / decodeMs : 0;
-        String speedText = speedVal > 0
-                ? (speedVal >= 100 ? String.valueOf(Math.round(speedVal))
-                : String.format(java.util.Locale.US, "%.0f", speedVal)) : "—";
-        line.addView(ui.bigNum(speedText));
-        TextView unit = ui.text(" token/秒", 13, M3.ON_SURFACE_VARIANT, false);
+        // 两个数并排：
+        //   实际 = decode_out/decode_ms（含思考、工具等待、首字等待的全程平均）
+        //   理论 = 每条回复自身速度的中位数（magpie 网页的口径，纯生成阶段）
+        double speedActual = decodeMs > 0 ? decodeOut * 1000.0 / decodeMs : 0;
+        double speedMedian = medianSpeed(usage);
+        line.addView(ui.bigNum(speedOf(speedActual)));
+        TextView unit = ui.text(" token/秒", 12, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams ulp = ui.wrap();
         ulp.bottomMargin = ui.dp(5);
         line.addView(unit, ulp);
         long decodeN = NativeData.lng(usage, "decode_n");
         if (decodeN > 0) {
-            TextView cnt = ui.text("  " + decodeN + " 次计时", 12,
+            TextView cnt = ui.text("  " + decodeN + " 次计时", 11.5f,
                     M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams clp = ui.wrap();
             clp.bottomMargin = ui.dp(5);
             line.addView(cnt, clp);
         }
         speed.addView(line);
+        // 两个峰值的说明行
+        LinearLayout dual = ui.row();
+        dual.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        dual.setPadding(0, ui.dp(6), 0, 0);
+        TextView labActual = ui.text("实际峰值 " + speedOf(speedActual), 11.5f,
+                M3.ON_SURFACE_VARIANT, false);
+        dual.addView(labActual, ui.weight(1));
+        TextView labPeak = ui.text("理论峰值 " + (speedMedian > 0 ? speedOf(speedMedian) : "—"),
+                11.5f, M3.PRIMARY, false);
+        dual.addView(labPeak);
+        speed.addView(dual);
 
         StringBuilder ttft = new StringBuilder();
         if (timed > 0) {
@@ -696,8 +716,7 @@ final class NativePageOverview extends NativePage {
 
         grid.addView(consoleReadoutRow(
                 ui.readout("Token 用量", NativeData.tokens(total)),
-                ui.readout("费用", (unpriced > 0 && !NativeData.cost(cost).startsWith("<") ? "≈ " : "")
-                        + NativeData.cost(cost))));
+                ui.readout("费用", NativeData.cost(cost))));
         grid.addView(ui.hairline());
         grid.addView(consoleReadoutRow(
                 ui.readout("输入", NativeData.tokens(in)),
@@ -713,12 +732,71 @@ final class NativePageOverview extends NativePage {
     }
 
     /** 输出速度读数：0 表示没有计时数据。 */
+    /**
+     * 纯生成速度：复刻 magpie 网页的算法。
+     *
+     * <p>网页不是拿 decode_out / decode_ms 算平均，而是取**每条回复自身速度的中位数**
+     * （rates.s 直方图，bin 号对应 1.02^(bin-399.5) tok/s）。这样「先卡两分钟再
+     * 一口气吐完」那种被拉长的样本不会把平均数拖低。
+     *
+     * @return tok/s，0 表示没有可用的计时数据
+     */
+    static double medianSpeed(org.json.JSONObject usage) {
+        try {
+            org.json.JSONObject rates = usage == null ? null : usage.optJSONObject("rates");
+            org.json.JSONObject hist = rates == null ? null : rates.optJSONObject("s");
+            if (hist != null) {
+                java.util.List<Integer> bins = new java.util.ArrayList<>();
+                java.util.Iterator<String> it = hist.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    int b;
+                    try {
+                        b = Integer.parseInt(k);
+                    } catch (NumberFormatException e) {
+                        continue;
+                    }
+                    int c = hist.optInt(k, 0);
+                    for (int j = 0; j < c; j++) {
+                        bins.add(b);
+                    }
+                }
+                if (bins.size() > 1) {
+                    java.util.Collections.sort(bins);
+                    int n = bins.size();
+                    double v1 = Math.pow(1.02, bins.get((n - 1) >> 1) - 399.5);
+                    double v2 = Math.pow(1.02, bins.get(n >> 1) - 399.5);
+                    return (v1 + v2) / 2.0;
+                }
+            }
+            double tps = usage == null ? 0 : usage.optDouble("tps", 0);
+            if (tps > 0) {
+                return tps;
+            }
+            long decodeMs = usage == null ? 0 : NativeData.num(usage, "decode_ms");
+            long decodeOut = usage == null ? 0 : NativeData.lng(usage, "decode_out");
+            if (decodeMs > 0 && decodeOut > 0) {
+                return decodeOut * 1000.0 / decodeMs;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
     private static String speedOf(long decodeOut, long decodeMs) {
         if (decodeMs <= 0 || decodeOut <= 0) {
             return "—";
         }
-        double v = decodeOut * 1000.0 / decodeMs;
-        return (v >= 10 ? String.valueOf(Math.round(v)) : String.format(java.util.Locale.US, "%.1f", v));
+        return speedOf(decodeOut * 1000.0 / decodeMs);
+    }
+
+    /** 速度数值转文本：≥100 取整，其余一位小数；0 显示破折号。 */
+    private static String speedOf(double v) {
+        if (v <= 0) {
+            return "—";
+        }
+        return v >= 100 ? String.valueOf(Math.round(v))
+                : String.format(java.util.Locale.US, "%.0f", v);
     }
 
     private LinearLayout consoleReadoutRow(View left, View right) {
@@ -736,7 +814,8 @@ final class NativePageOverview extends NativePage {
                             long calls, long errors, long retried, long canceled,
                             long upBytes, long downBytes, double cost, long unpriced,
                             long unknownCalls, double hit, long timed, long ttftMs,
-                            long decodeMs, long decodeOut, long total) {
+                            long decodeMs, long decodeOut, long total,
+                            double medianTps) {
         LinearLayout grid = ui.column();
         grid.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(4));
 
@@ -764,7 +843,7 @@ final class NativePageOverview extends NativePage {
         row2.setLayoutParams(r2lp);
         String costStr = NativeData.cost(cost);
         // 「<$0.01」本身已经表示约等，不再叠 ≈；未计价次数在副文里说，数字后不加「+」
-        String costText = (unpriced > 0 && !costStr.startsWith("<") ? "≈ " : "") + costStr;
+        String costText = costStr;
         row2.addView(designCell("费用", costText,
                 unpriced > 0 ? unpriced + " 次调用未计价" : "模型调用费用"), designCellLp());
 
@@ -775,10 +854,9 @@ final class NativePageOverview extends NativePage {
                 designCellLp(true));
         grid.addView(row2);
 
+        // 主数字 = 实际峰值（全程平均，含思考/工具/首字等待）
         double speedVal = decodeMs > 0 ? decodeOut * 1000.0 / decodeMs : 0;
-        String speedText = speedVal > 0
-                ? (speedVal >= 100 ? String.valueOf(Math.round(speedVal))
-                : String.format(java.util.Locale.US, "%.0f", speedVal)) : "—";
+        String speedText = speedOf(speedVal);
         StringBuilder ttft = new StringBuilder();
         if (timed > 0) {
             ttft.append("首字平均 ").append(NativeData.ms(ttftMs / Math.max(1, timed)))
@@ -786,12 +864,13 @@ final class NativePageOverview extends NativePage {
         } else {
             ttft.append("没有计时数据");
         }
+
         // 「实时输出」卡：正在生成的那条回答的模型 / 速度 / 首字 / 推理档位。
         // 插在「输出速度」（历史平均）上面——一个是此刻，一个是这段时期的均值，
         // 放一起才读得懂差别。
         grid.addView(liveCard());
 
-        LinearLayout speedCard = designCell("输出速度", speedText + " token/秒", ttft.toString());
+        LinearLayout speedCard = designSpeedCard(speedVal, medianTps, ttft.toString());
         LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // 和上面第二行卡片拉开距离，别贴死
@@ -860,6 +939,68 @@ final class NativePageOverview extends NativePage {
             lp.rightMargin = ui.dp(10);
         }
         return lp;
+    }
+
+    /**
+     * 设计稿风格的「输出速度」卡：两行同样字号的粗体大数字，各带一行说明。
+     *
+     * <pre>
+     * 输出速度
+     * 78 token/秒            ← 实际平均峰值（全程平均）
+     * 实际平均峰值
+     * 143 token/秒           ← 理论峰值（纯生成阶段中位数）
+     * 理论峰值
+     * </pre>
+     *
+     * <p>为什么不用 {@link #designCell}：那张卡只有一个大数字，第二个数只能挤进副文小字，
+     * 用户读不出来是两个口径。这里两行同权，各自都是可读的大字。
+     */
+    private LinearLayout designSpeedCard(double actual, double median, CharSequence sub) {
+        LinearLayout box = ui.card();
+        box.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
+        box.setGravity(Gravity.START);
+
+        TextView title = ui.text("输出速度", 13, M3.ON_SURFACE_VARIANT, false);
+        title.setSingleLine(true);
+        box.addView(title);
+
+        // ---- 第一组：实际平均峰值 ----
+        box.addView(speedNumberRow(actual));
+        TextView lab1 = ui.text("实际平均峰值", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        lab1.setLayoutParams(ui.matchWrap(1));
+        box.addView(lab1);
+
+        // ---- 第二组：理论峰值 ----
+        LinearLayout.LayoutParams n2lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        n2lp.topMargin = ui.dp(10);
+        TextView num2 = speedNumberRow(median);
+        num2.setLayoutParams(n2lp);
+        box.addView(num2);
+        TextView lab2 = ui.text("理论峰值", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        lab2.setLayoutParams(ui.matchWrap(1));
+        box.addView(lab2);
+
+        // ---- 底部说明（首字 / 计时次数）----
+        if (sub != null && sub.length() > 0) {
+            TextView s = ui.text(sub.toString(), 11.5f, M3.ON_SURFACE_VARIANT, false);
+            s.setLineSpacing(ui.dp(2), 1f);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = ui.dp(10);
+            box.addView(s, slp);
+        }
+        return box;
+    }
+
+    /**
+     * 一行速度读数：<b>整串</b>「数值 token/秒」交给 {@link Ui#bigNum}。
+     *
+     * <p>这就是 1.8.302 里 designCell 的做法（当时是 speedText + " token/秒" 一起传进去），
+     * 数字和单位本来就是同一段粗体文本。拆成两个 View 反而要额外处理字号和字重。
+     */
+    private TextView speedNumberRow(double v) {
+        return ui.bigNum(speedOf(v) + " token/秒");
     }
 
     /** 设计稿单张数据卡：标签 + 大号无衬线数字 + 副文，独立发光卡片。 */

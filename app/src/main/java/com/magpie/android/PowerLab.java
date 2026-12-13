@@ -80,7 +80,26 @@ final class PowerLab {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        root.addView(ui.text("保活策略实验室", 17, M3.ON_SURFACE, true));
+        buildInto(act, ui, root);
+
+        AlertDialog dlg = new AlertDialog.Builder(act)
+                .setView(scroll)
+                .setPositiveButton("关闭", null)
+                .create();
+        styleDialog(act, ui, dlg);
+        dlg.show();
+    }
+
+    /**
+     * 把「保活策略实验室」的全部内容画进调用方给的容器里（不含弹窗外壳）。
+     *
+     * <p>这样它既能自己弹窗（{@link #show}），也能被「后台保活中心」直接嵌进去，
+     * 避免两套界面各写一份、以后改一处忘一处。
+     *
+     * <p>不接收对话框参数：{@code 一键设为无限制} 只用到状态区，不需要父对话框。
+     * 以前传的是 {@code AlertDialog[]}，嵌入模式传空数组时点一下就数组越界崩溃。
+     */
+    static void buildInto(final Activity act, final Ui ui, final LinearLayout root) {
         View intro = ui.banner(R.drawable.ic_zap,
                 "小米 / 澎湃OS 可能在后台冻结整个 App，端口还在却不执行代码。"
                         + "这里的开关用来降低被冻结/被清理的概率，按需开启。");
@@ -348,13 +367,6 @@ final class PowerLab {
         rootCard.addView(openRow);
         root.addView(rootCard);
 
-        AlertDialog dlg = new AlertDialog.Builder(act)
-                .setView(scroll)
-                .setPositiveButton("关闭", null)
-                .create();
-        styleDialog(act, ui, dlg);
-        dlg.show();
-
         // ---- 行为 ----
         final Runnable load = () -> {
             loadStatus(act, ui, statusBox);
@@ -386,7 +398,7 @@ final class PowerLab {
         fix.setOnClickListener(v -> {
             toast(act, "准备修改省电策略…");
             try {
-                confirmAndFix(act, ui, dlg, statusBox);
+                confirmAndFix(act, ui, statusBox);
             } catch (Throwable e) {
                 Log.w(TAG, "打开确认框失败", e);
                 toast(act, "打不开确认框：" + e.getClass().getSimpleName());
@@ -702,7 +714,7 @@ final class PowerLab {
 
     /** 弹确认，然后写库。 */
     private static void confirmAndFix(final Activity act, final Ui ui,
-                                      final AlertDialog parent, final LinearLayout statusBox) {
+                                      final LinearLayout statusBox) {
         // 先确认权限：没有 su 也没有已授权的 Shizuku，改数据库一定失败，
         // 与其弹「确认修改」让人白点，不如直接说清楚该走哪条路。
         boolean canRoot = hasSuOrShizuku();

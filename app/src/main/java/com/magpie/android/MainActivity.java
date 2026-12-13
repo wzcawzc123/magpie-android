@@ -575,6 +575,10 @@ public class MainActivity extends Activity implements MenuSheet.Host {
 
     @Override
     protected void onDestroy() {
+        // 诊断端口别攥着已销毁的 Activity（会连带整棵 View 树一起泄漏）
+        if (DiagServer.currentActivity == this) {
+            DiagServer.currentActivity = null;
+        }
         webReturnAt = System.currentTimeMillis();
         ui.removeCallbacks(releaseWebTask);
         ui.removeCallbacks(heartbeat);
@@ -1216,7 +1220,17 @@ public class MainActivity extends Activity implements MenuSheet.Host {
                 // 页面按 max(12px, env(right)) 只给右边加，内容就整体偏左。
                 // 只在「左右真的不等」时才加 .magpie-asym-fix 覆盖，正常机型一点不碰
                 // （否则会把网页自己的 16px 边距压成 12px——实测过）。
-                + "+'@media (max-width:760px){html.magpie-asym-fix body.web .view{padding-left:max(12px,env(safe-area-inset-left)) !important;padding-right:max(12px,env(safe-area-inset-left)) !important;}}';"
+                + "+'@media (max-width:760px){html.magpie-asym-fix body.web .view{padding-left:max(12px,env(safe-area-inset-left)) !important;padding-right:max(12px,env(safe-area-inset-left)) !important;}}'"
+                // 顶栏别被长内容挤成两行：允许收缩、强制单行内容区
+                + "+'body.web .top{min-width:0 !important;max-width:100% !important;}'"
+                + "+'body.web .top .brand{min-width:0 !important;}'"
+                + "+'body.web .top .actions{min-width:0 !important;max-width:100% !important;}'"
+                // 更新胶囊浮起来：下载标签再长也不会把顶栏撑成第二行
+                // （不加 pointer-events:none，保持可点）
+                + "+'body.web .update-wrap{position:fixed !important;left:50% !important;top:calc(env(safe-area-inset-top) + 6px) !important;transform:translateX(-50%) !important;z-index:60;min-width:0;max-width:min(86vw,560px);margin:0 !important;}'"
+                // 库 / 插件页的吸顶子标题：顶部那条半透明缝补成实色（只影响这两页）
+                + "+'body.web #view-library .lib-head,body.web #view-plugins .pm-head{position:sticky !important;top:0 !important;}'"
+                + "+'body.web #view-library .lib-head::before,body.web #view-plugins .pm-head::before{opacity:1 !important;top:-16px !important;bottom:-6px !important;background:var(--bg) !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}';"
                 + "document.head.appendChild(st);"
                 + "})();";
         try {

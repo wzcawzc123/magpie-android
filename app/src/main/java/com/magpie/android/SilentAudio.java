@@ -303,7 +303,9 @@ final class SilentAudio {
             final short[] zeros = new short[Math.max(rate / 2, 256)]; // 0.5 秒静音
             streamFeeding = true;
             streamThread = new Thread(() -> {
-                while (streamFeeding && running) {
+                // 只看 streamFeeding：这条线程是在 initTrack 里起的，
+                // 那时 start() 还没把 running 置 true，带上 running 会一进循环就退出。
+                while (streamFeeding) {
                     try {
                         ft.write(zeros, 0, zeros.length);
                     } catch (Throwable e) {
