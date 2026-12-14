@@ -30,8 +30,8 @@ android {
         targetSdk 28
         minSdk 24
 
-        versionCode 18267
-        versionName "1.8.267"
+        versionCode 18268
+        versionName "1.8.268"
         resValue "string", "default_port", "3425"
     }
 

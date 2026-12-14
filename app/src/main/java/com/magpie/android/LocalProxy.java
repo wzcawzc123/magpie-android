@@ -162,6 +162,8 @@ public final class LocalProxy {
                 return;
             }
             boolean connect = "CONNECT".equalsIgnoreCase(parts[0]);
+            // 连接指令与请求头已读完，客户端侧也不再限时（同 up.setSoTimeout(0) 的理由）
+            client.setSoTimeout(0);
             String host;
             int port;
             String originPath = null;
@@ -250,7 +252,11 @@ public final class LocalProxy {
                         + (lastErr == null ? "无可用地址" : lastErr) + "）");
             }
             up = chosen;
-            up.setSoTimeout(180000);
+            // 隧道建立后不再限时：模型思考几分钟不出字是常态，读超时会把它当成死连接掐断
+            // （实测商汤 sn-minimax-m4 每次 60s 处 ECONNRESET）。真死的连接交给 TCP keepalive
+            // 与上层（插件 / 内核）处理，代理只负责转发。client 的 60s 只用于读连接指令，
+            // 读完后同样放开。
+            up.setSoTimeout(0);
 
             if (connect) {
                 out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes("UTF-8"));
