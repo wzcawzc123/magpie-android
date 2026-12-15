@@ -72,7 +72,10 @@ import java.util.Set;
  * only polls a TCP port and loads an URL, so a newer magpie needs no change
  * to the wrapper.
  */
-public class MainActivity extends Activity implements MenuSheet.Host {
+public class MainActivity extends Activity implements MenuSheet.Host, ChromeLoginSheet.Host {
+
+    /** 上一次返回键的弹层判定还没回结果，挡住连按。 */
+    private boolean overlayBusy = false;
 
     private static final String TAG = "MagpieActivity";
 
@@ -587,10 +590,69 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         super.onDestroy();
     }
 
+    /** 关掉网页里的二级页面（#modal / 插件自带的弹层）。命中返回 true。 */
+    private static final String CLOSE_OVERLAY_JS =
+            "(function(){"
+                    // magpie 所有二级页面（供应商详情、模型设置、插件详情…）
+                    // 全部渲染进同一个静态容器 #modal，由 app.js 的 closeModal() 收尾。
+                    + "var m=document.getElementById('modal');"
+                    + "if(m&&!m.hidden){"
+                    // 用官方函数：它会加 .out 播退场动画、恢复背景、清表单状态、
+                    // 动画结束才 hidden=true。自己写 hidden 会留下 out 类和悬挂的
+                    // Promise，下次打开时状态互相打架。
+                    + "if(typeof closeModal==='function'){closeModal();return '1';}"
+                    + "m.hidden=true;return '1';}"
+                    // 插件自己造的弹层（不是 #modal）
+                    + "var d=document.querySelector('[role=\"dialog\"]:not([hidden]),"
+                    + "[aria-modal=\"true\"]');"
+                    + "if(!d||!d.getClientRects().length)return '0';"
+                    + "var b=d.querySelector('[aria-label*=\"关闭\"],[aria-label*=\"lose\"],"
+                    + "[data-close],button.close');"
+                    + "if(b){b.click();return '1';}"
+                    + "var all=d.querySelectorAll('button');"
+                    + "for(var i=0;i<all.length;i++){"
+                    + "if(/^(关闭|Close|取消|Cancel)$/.test(all[i].textContent.trim()))"
+                    + "{all[i].click();return '1';}}"
+                    + "return '0';})()";
+
+    /**
+     * 返回键：先试着关网页里的二级页面，没有才走 WebView 历史 / 退出。
+     *
+     * <p>为什么需要这段：magpie 的二级页面是单页状态（{@code #modal} 的显隐），
+     * 打开和关闭都<b>不产生浏览器历史条目</b>，于是 {@code web.canGoBack()} 是 false，
+     * 返回键直接落到 {@code super.onKeyDown} → Activity 关闭 → 退回原生界面。
+     * 用户看到的就是「弹层还开着，却跳回了 App 主界面」。
+     *
+     * <p>{@code evaluateJavascript} 是异步的，回调时 key 事件早已返回，所以这里
+     * 一律先 {@code return true} 拦下，等脚本告诉结果：没有弹层再自己补一次后退/退出。
+     */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) {
-            web.goBack();
+        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && !overlayBusy) {
+            overlayBusy = true;
+            try {
+                web.evaluateJavascript(CLOSE_OVERLAY_JS, v -> {
+                    overlayBusy = false;
+                    // evaluateJavascript 返回的是 JSON 字面量：关掉了是 "1"，没关是 "0"
+                    String r = v == null ? "" : v.trim().replace("\"", "");
+                    boolean closed = "1".equals(r);
+                    if (closed) {
+                        return;
+                    }
+                    if (web != null && web.canGoBack()) {
+                        web.goBack();
+                    } else {
+                        finish();
+                    }
+                });
+            } catch (Throwable t) {
+                overlayBusy = false;
+                if (web.canGoBack()) {
+                    web.goBack();
+                } else {
+                    finish();
+                }
+            }
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -625,6 +687,16 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         } else if (requestCode == PluginTools.REQ_PLUGIN_DIR) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 PluginTools.onFolderPicked(this, data.getData(), this::styleDialog);
+            }
+        } else if (requestCode == FileManager.REQ_IMPORT_FILE) {
+            if (resultCode == RESULT_OK && data != null) {
+                FileManager.onFilePicked(this, new Ui(this), data.getData());
+            }
+        } else if (requestCode == BackupCenter.REQ_RESTORE
+                || requestCode == BackupCenter.REQ_MAGPIE_RESTORE) {
+            // 备份恢复也要能在网页上发起：这两个面板现在就地弹在 MainActivity 上
+            if (resultCode == RESULT_OK && data != null) {
+                BackupCenter.onPicked(this, requestCode, resultCode, data);
             }
         }
     }
@@ -1308,8 +1380,22 @@ public class MainActivity extends Activity implements MenuSheet.Host {
 
     /** MenuSheet.Host：优先把动作交给存活的 NativeHome 实例；没有就带 extra 拉起它执行。 */
     @Override
+    /**
+     * 菜单动作的分发。
+     *
+     * <p><b>为什么要就地弹</b>：以前这里一律把动作转给 {@link NativeHome}
+     * （{@code cur.runMenuAction(...)}），而 NativeHome 通常还活着（只是被网页盖住），
+     * 于是它把面板弹在自己身上 —— 用户明明在看 magpie 网页，却被推回了原生界面。
+     *
+     * <p>现在先试「就地弹」：这些面板本身都是 {@code Dialog} / {@code SheetPanel}，
+     * 宿主只需要一个 {@code Activity}，用 MainActivity 完全够。只有真正要跳页面的
+     * （检查更新、更新设置）才转发给 NativeHome。
+     */
     public void onMenuAction(int group, int index, String title) {
         try {
+            if (showLocally(group, index, title)) {
+                return;
+            }
             NativeHome cur = NativeHome.CURRENT == null ? null : NativeHome.CURRENT.get();
             if (cur != null && !cur.isFinishing() && !cur.isDestroyed()) {
                 cur.runMenuAction(group, index, title);
@@ -1321,6 +1407,76 @@ public class MainActivity extends Activity implements MenuSheet.Host {
             startActivity(i);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * 能在网页上直接弹的面板就地弹掉。
+     *
+     * @return true = 已经就地处理；false = 这一项必须跳到原生页面
+     */
+    private boolean showLocally(int group, int index, String title) {
+        Ui u = new Ui(this);
+        switch (group) {
+            case 0: // 控制台
+                switch (index) {
+                    case 0:   // 赞赏作者
+                        DonateSheet.show(this, this::styleDialog);
+                        return true;
+                    case 2:   // 界面主题
+                        ThemeSheet.show(this, u);
+                        return true;
+                    default:
+                        return false;
+                }
+            case 2: // 插件
+                switch (index) {
+                    case 0:   // 导入本地插件（走系统文件夹选择器，回来由 onActivityResult 接）
+                        PluginTools.pickFolder(this);
+                        return true;
+                    case 1:   // 插件 Chrome 登录
+                        ChromeLoginSheet.show(this, u);
+                        return true;
+                    case 2:   // 文件与存储
+                        FileManager.open(this, u, FileManager.root(this));
+                        return true;
+                    case 3:   // 存储分析
+                        CacheCleaner.show(this, u);
+                        return true;
+                    default:
+                        return false;
+                }
+            case 7:   // 备份与恢复
+                BackupCenter.show(this, u, this);
+                return true;
+            case 8:   // 运行条件
+                RunConditions.show(this, u, this);
+                return true;
+            case 9:   // 后台保活中心
+                KeepAliveCenter.show(this, u, this);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // ChromeLoginSheet.Host：网页壳也能直接打开这三条登录通道
+    @Override
+    public void chromeLoginMarvis() {
+        PluginTools.promptMarvisCallback(this, new Ui(this), this::styleDialog);
+    }
+
+    @Override
+    public void chromeLoginE2Sci() {
+        startActivity(new Intent(this, WebLoginActivity.class)
+                .putExtra(WebLoginActivity.EXTRA_URL, WebLoginActivity.URL_E2SCI)
+                .putExtra(WebLoginActivity.EXTRA_PROVIDER, "e2sci"));
+    }
+
+    @Override
+    public void chromeLoginChatExcel() {
+        startActivity(new Intent(this, WebLoginActivity.class)
+                .putExtra(WebLoginActivity.EXTRA_URL, WebLoginActivity.URL_CHATEXCEL)
+                .putExtra(WebLoginActivity.EXTRA_PROVIDER, "chatexcel"));
     }
 
     /** JS 桥回调：内部页时直接打开 E2Sci 网页登录（MainActivity 不 finish，回来还在网页）。 */

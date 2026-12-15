@@ -196,6 +196,45 @@ ANDROID_SDK=/root/android-sdk \
 
 ---
 
+## 八点五、签名：不要换钥，不要重签
+
+构建时一定会看到这条警告：
+
+```
+警告：未设置 KS_PASS，回退到调试默认口令（仅限本地调试；发布前必须用环境变量注入真实口令）
+```
+
+**这是本项目的长期现状，不是问题，不要处理。**
+
+事实：
+
+```
+· 所有已发布版本（1.8.258 ~ 1.8.322）都用仓库内 scripts/debug.keystore
+· 三个包的签名指纹完全一致：
+    b7662bc979aa4efe3618b6ade5537134e7af2480475619f0e844db9e8ad1c40a
+· 它虽然名字叫 debug，实际就是本项目的发布钥
+· 用户全靠这把钥覆盖升级
+```
+
+**换钥的后果：所有已安装用户无法更新，必须卸载重装（数据全丢）。这是灾难级事故。**
+
+所以：
+
+```
+✅ 保持默认，不要设 KS_PASS
+✅ 不要用别的 keystore 重签
+✅ 只要 md5 能复现，签名自然一致
+```
+
+如果你怀疑签名不一致，验证方法：
+
+```bash
+java -jar /root/android-sdk/build-tools/34.0.0/lib/apksigner.jar verify \
+  --print-certs dist/magpie-android-X.Y.Z-bun.apk | grep "SHA-256 digest"
+```
+
+应输出 `b7662bc979aa4efe...`。**对不上才需要报告。**
+
 ## 九、版本号约定
 
 ```

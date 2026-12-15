@@ -279,8 +279,20 @@ final class FloatingBall {
                         if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
                             moved = true;
                         }
-                        ballLp.x = startX + dx;
-                        ballLp.y = startY + dy;
+                        int nx = startX + dx;
+                        int ny = startY + dy;
+                        // 「允许拖到屏幕外」关掉时，夹在可视区域内。
+                        // 开着就完全不管（原有行为：可以停在屏幕边缘外沿、甚至状态栏里）。
+                        if (!Prefs.ballAllowOffscreen(ctx)) {
+                            int size = ballLp.width > 0 ? ballLp.width : ctx.getResources()
+                                    .getDimensionPixelSize(android.R.dimen.app_icon_size);
+                            int sw = ctx.getResources().getDisplayMetrics().widthPixels;
+                            int sh = ctx.getResources().getDisplayMetrics().heightPixels;
+                            nx = Math.max(0, Math.min(nx, sw - size));
+                            ny = Math.max(0, Math.min(ny, sh - size));
+                        }
+                        ballLp.x = nx;
+                        ballLp.y = ny;
                         try {
                             wm.updateViewLayout(ballView, ballLp);
                         } catch (Exception ignored) {

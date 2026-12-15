@@ -88,6 +88,16 @@ final class FloatingBallSheet {
                     FloatingBall.refresh(act);
                 })));
 
+        // 允许拖到屏幕外：默认开（原有行为）。关掉后拖动会被夹在可视区域内，
+        // 就不会出现「拖出去够不着、只能靠复位拉回来」的情况。
+        final android.widget.Switch offSw = switchRow(act, ui, "允许拖到屏幕外",
+                Prefs.ballAllowOffscreen(act));
+        offSw.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setBallAllowOffscreen(act, checked);
+            toast(act, checked ? "可以把球拖到屏幕边缘外" : "拖动会被限制在屏幕内");
+        });
+        ballCard.addView(offSw);
+
         // 复位位置：球拖到屏幕外（比如状态栏里）够不着时用这个拉回来
         TextView resetValue = valueText(act, ui, "复位");
         ballCard.addView(paramRow(act, ui, "位置",

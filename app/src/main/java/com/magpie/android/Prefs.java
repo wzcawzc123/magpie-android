@@ -632,6 +632,20 @@ public final class Prefs {
     }
 
     /** 把悬浮球位置复位到默认。 */
+    /**
+     * 是否允许把悬浮球拖到屏幕外（含状态栏里）。
+     *
+     * <p>默认允许 —— 这是原有的行为，很多人就是靠把它停在屏幕边缘外沿少挡内容。
+     * 关掉之后拖动会被夹在可视区域内，永远不会「拖出去够不着」。
+     */
+    public static boolean ballAllowOffscreen(Context ctx) {
+        return sp(ctx).getBoolean("ball_allow_offscreen", true);
+    }
+
+    public static void setBallAllowOffscreen(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("ball_allow_offscreen", on).apply();
+    }
+
     public static void resetBallPos(Context ctx) {
         setBallPos(ctx, BALL_DEFAULT_X, BALL_DEFAULT_Y);
     }

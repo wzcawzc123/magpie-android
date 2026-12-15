@@ -15,8 +15,18 @@ final class ChromeLoginSheet {
     private ChromeLoginSheet() {
     }
 
-    static void show(final NativeHome host, final Ui ui) {
+    /** 宿主要提供的三个动作 —— 原生首页和网页壳都能实现，不必是 NativeHome。 */
+    interface Host {
+        void chromeLoginMarvis();
+
+        void chromeLoginE2Sci();
+
+        void chromeLoginChatExcel();
+    }
+
+    static void show(final Activity host, final Ui ui) {
         final Activity act = host;
+        final Host h = (Host) host;
         SheetPanel.show(act, ui, "插件 Chrome 登录",
                 "在 App 内打开对应网页完成登录，登录完回到 magpie。",
                 new SheetPanel.Body() {
@@ -25,15 +35,15 @@ final class ChromeLoginSheet {
                         list.addView(row(act, ui, dlg, R.drawable.ic_link,
                                 "粘贴 Marvis 登录回调",
                                 "浏览器里登录完，把地址栏整条 URL 贴进来",
-                                () -> host.chromeLoginMarvis()));
+                                () -> h.chromeLoginMarvis()));
                         list.addView(row(act, ui, dlg, R.drawable.ic_external_link,
                                 "E2Sci 网页登录",
                                 "在 App 内登录 E2Sci（无需 Chromium）",
-                                () -> host.chromeLoginE2Sci()));
+                                () -> h.chromeLoginE2Sci()));
                         list.addView(row(act, ui, dlg, R.drawable.ic_external_link,
                                 "ChatExcel 网页登录",
                                 "在 App 内登录酷表 ChatExcel",
-                                () -> host.chromeLoginChatExcel()));
+                                () -> h.chromeLoginChatExcel()));
                     }
                 });
     }

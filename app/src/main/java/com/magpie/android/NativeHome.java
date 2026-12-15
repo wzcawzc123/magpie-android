@@ -55,7 +55,7 @@ import java.util.concurrent.Executors;
  * <p>WebView 那版整个留着（{@link MainActivity}），从 ⋮ 菜单进得去：
  * 插件安装、隐私脱敏、同步备份这些深度功能网页才全。
  */
-public class NativeHome extends Activity {
+public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
     private static final String TAG = "MagpieNative";
     /** 从网页「原生菜单」按钮进来时，直接弹菜单。 */
@@ -243,6 +243,12 @@ public class NativeHome extends Activity {
             KeepAliveRoot.ensureCurrent(this);
         } catch (Throwable ignored) {
         }
+        // 进程被系统杀掉再重开时，悬浮球窗口跟着进程一起没了，
+        // 但 Prefs.ballEnabled 还是 true —— 不在这里恢复，开关显示「开」却看不到球。
+        try {
+            FloatingBall.sync(this);
+        } catch (Throwable ignored) {
+        }
         // WorkBuddy 登录保活：token 剩不到 20 天时主动续期。
         // 放在 startGateway 之后：先让网关起来，保活走后台线程不挡启动。
         WbKeepalive.maybeRun(this);
@@ -262,6 +268,16 @@ public class NativeHome extends Activity {
             RunHealth.onLaunch(this);
         } catch (Throwable ignored) {
         }
+        // 装错包检测要排在所有引导之前：它比「新功能引导」重要得多
+        // （用户以为数据丢了，其实只是换了目录）。排在 WhatsNew 前 200ms。
+        uiHandler.postDelayed(() -> {
+            if (resumed && !isFinishing() && !isDestroyed()) {
+                try {
+                    InstallMismatch.maybeWarn(NativeHome.this);
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 1000);
         uiHandler.postDelayed(launchWhatsNew, 1200);
         uiHandler.postDelayed(launchBackgroundGuide, 2500);
         uiHandler.postDelayed(launchFreezeNudge, 3200);
@@ -538,6 +554,12 @@ public class NativeHome extends Activity {
         // 隔了很久才回来：探一次网关，判断是否被冻结/被杀
         try {
             RunHealth.onForeground(this);
+        } catch (Throwable ignored) {
+        }
+        // 回前台再对一次悬浮球：个别 ROM 会在后台把 overlay 窗口收掉，
+        // sync 是幂等的（已经在显示就什么都不做）。
+        try {
+            FloatingBall.sync(this);
         } catch (Throwable ignored) {
         }
     }
@@ -1472,15 +1494,18 @@ public class NativeHome extends Activity {
                 .putExtra(WebLoginActivity.EXTRA_PROVIDER, provider));
     }
 
-    void chromeLoginMarvis() {
+    @Override
+    public void chromeLoginMarvis() {
         PluginTools.promptMarvisCallback(this, ui, this::styleDialog);
     }
 
-    void chromeLoginE2Sci() {
+    @Override
+    public void chromeLoginE2Sci() {
         openWebLogin(WebLoginActivity.URL_E2SCI);
     }
 
-    void chromeLoginChatExcel() {
+    @Override
+    public void chromeLoginChatExcel() {
         openWebLogin(WebLoginActivity.URL_CHATEXCEL);
     }
 
@@ -1516,11 +1541,11 @@ public class NativeHome extends Activity {
                         toast("正在重启网关…");
                         pollGateway();
                         break;
-                    case 1:
+                    case 1: // 悬浮球（独立入口）
                         FloatingBallSheet.show(this, ui);
                         break;
-                    case 2:
-                        KeepAliveCenter.show(this, ui, this::runMenuAction);
+                    case 2: // 保活策略实验室（PowerLab 自己那页）
+                        PowerLab.show(this, ui);
                         break;
                     case 3:
                         showLog();
@@ -2072,104 +2097,11 @@ public class NativeHome extends Activity {
      * 本项目只是非官方 Android 移植。
      */
     private void showDonate() {
-        LinearLayout box = ui.column();
-        int pad = ui.dp(18);
-        box.setPadding(pad, ui.dp(6), pad, ui.dp(10));
-
-        TextView tip = ui.text("如果这个移植对你有用，可以请我喝杯咖啡。\n"
-                        + "赞赏纯属自愿，不构成任何服务承诺；magpie 本体由 yetone 开发，"
-                        + "本项目只是非官方 Android 移植。",
-                12, M3.ON_SURFACE_VARIANT, false);
-        tip.setLineSpacing(ui.dp(2), 1f);
-        tip.setLayoutParams(ui.matchWrap(8));
-        box.addView(tip);
-
-        // 支付宝一键跳转：收款码的二维码内容就是一个 https 链接，
-        // 点按钮直接拉起支付宝到付款页，不用扫码
-        TextView alipayBtn = ui.pill("用支付宝赞赏（不用扫码）",
-                M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        alipayBtn.setPadding(ui.dp(18), ui.dp(11), ui.dp(18), ui.dp(11));
-        alipayBtn.setLayoutParams(ui.matchWrap(10));
-        alipayBtn.setOnClickListener(v -> openAlipayDonate());
-        box.addView(alipayBtn);
-
-        // 微信赞赏码
-        box.addView(ui.text("微信", 13, M3.ON_SURFACE, true));
-        android.widget.ImageView wx = new android.widget.ImageView(this);
-        wx.setImageResource(R.drawable.donate_wechat);
-        wx.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        wx.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260));
-        wlp.topMargin = ui.dp(6);
-        wlp.bottomMargin = ui.dp(14);
-        box.addView(wx, wlp);
-        wx.setOnClickListener(v -> zoomDonate(R.drawable.donate_wechat, "微信赞赏码"));
-
-        // 支付宝收款码
-        box.addView(ui.text("支付宝", 13, M3.ON_SURFACE, true));
-        android.widget.ImageView ali = new android.widget.ImageView(this);
-        ali.setImageResource(R.drawable.donate_alipay);
-        ali.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        ali.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260));
-        alp.topMargin = ui.dp(6);
-        box.addView(ali, alp);
-        ali.setOnClickListener(v -> zoomDonate(R.drawable.donate_alipay, "支付宝收款码"));
-
-        TextView hint = ui.text("点图片可放大，长按保存或直接扫码", 11,
-                M3.ON_SURFACE_VARIANT, false);
-        hint.setLayoutParams(ui.matchWrap(8));
-        box.addView(hint);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.addView(box);
-
-        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
-                .setTitle("赞赏作者")
-                .setView(scroll)
-                .setPositiveButton("关闭", null)
-                .create();
-        styleDialog(dlg);
-        dlg.show();
+        // 实现搬到 DonateSheet：MainActivity（网页壳）也要用同一份，
+        // 两处各写一遍迟早会分叉。
+        DonateSheet.show(this, this::styleDialog);
     }
 
-    /** 支付宝收款码解出的 URL：点开直接跳支付宝付款页。 */
-    private static final String ALIPAY_DONATE_URL = "https://qr.alipay.com/fkx14569btoofplf4ketx74";
-
-    /** 一键跳支付宝赞赏：ACTION_VIEW 打开收款链接；没装支付宝则提示。 */
-    private void openAlipayDonate() {
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(ALIPAY_DONATE_URL));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Exception e) {
-            // 没装支付宝/浏览器：退回复制链接
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("magpie", ALIPAY_DONATE_URL));
-            }
-            toast("打不开支付宝，链接已复制：" + ALIPAY_DONATE_URL);
-        }
-    }
-
-    /** 点赞赏码放大看，方便对方扫码。 */
-    private void zoomDonate(int resId, String title) {
-        android.widget.ImageView iv = new android.widget.ImageView(this);
-        iv.setImageResource(resId);
-        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        iv.setAdjustViewBounds(true);
-        iv.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
-        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(iv)
-                .setPositiveButton("关闭", null)
-                .create();
-        styleDialog(dlg);
-        dlg.show();
-    }
 
     /**
      * 先弹确认（耗时 + 隐私脱敏说明），确认后带百分比进度条收集，

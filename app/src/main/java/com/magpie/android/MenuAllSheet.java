@@ -133,10 +133,14 @@ final class MenuAllSheet {
                 return "收集全局现场，发作者排查";
             case "diag.port":
                 return "本机开一个诊断端口给 AI 软件连";
+            case "ballonly":
+                return "开启桌面悬浮球：图标、大小、位置、能否拖出屏幕都在这一页";
             case "keepalive.ball":
                 return "悬浮球保活，图标与大小可调";
             case "keepalive.lab":
                 return "诊断后台被冻结的原因";
+            case "runcond2":
+                return "体检后台保活：按机型列出还差哪些权限没给，一键跳到设置";
             case "files.manager":
                 return "浏览、导入、删除 HOME 里的文件";
             case "files.storage":
@@ -214,14 +218,14 @@ final class MenuAllSheet {
                         Item.act("menu", R.drawable.ic_layout_dashboard, 6, 0, "自定义菜单")),
 
                 new Section("网关",
-                        Item.act("kacenter", R.drawable.ic_aperture, 9, 0, "后台保活中心"),
+                        Item.act("runcond2", R.drawable.ic_battery, 8, 0, "运行条件"),
                         Item.act("restart", R.drawable.ic_rotate_cw, 1, 0, "重启网关"),
                         new Item("lan", R.drawable.ic_external_link, act.getString(R.string.settings_lan),
                                 Prefs.lan(act) ? "已开启" : "关闭", true, null, 0, 0,
                                 "允许局域网访问", false),
-                        Item.sub("keepalive", R.drawable.ic_aperture, "保活",
-                                Item.act("keepalive.ball", R.drawable.ic_aperture, 1, 1, "悬浮球保活"),
-                                Item.act("keepalive.lab", R.drawable.ic_flask_conical, 1, 2, "保活策略实验室")),
+                        Item.act("ballonly", R.drawable.ic_aperture, 1, 1, "悬浮球"),
+                        Item.act("kacenter", R.drawable.ic_shield_check, 9, 0, "后台保活中心"),
+                        Item.act("keepalive.lab", R.drawable.ic_flask_conical, 1, 2, "保活策略实验室"),
                         Item.act("log", R.drawable.ic_file_text, 1, 3, "查看日志"),
                         Item.act("copyaddr", R.drawable.ic_copy, 1, 4, "复制网关地址"),
                         Item.act("lockkey", R.drawable.ic_copy, 1, 6, "固定访问密钥（K值）"),
@@ -265,6 +269,7 @@ final class MenuAllSheet {
             for (Item it : s.items) {
                 if (KEY_CONSOLE.equals(it.key) || KEY_DONATE.equals(it.key)
                         || KEY_SETTINGS.equals(it.key) || "kacenter".equals(it.key)
+                        || "runcond2".equals(it.key)
                         || "menu".equals(it.key)) {
                     continue;   // 固定项 / 只在设置页出现的项，不参与自定义
                 }
