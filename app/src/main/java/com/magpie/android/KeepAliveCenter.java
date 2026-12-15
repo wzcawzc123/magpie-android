@@ -541,6 +541,8 @@ final class KeepAliveCenter {
         sb.append('\n');
         sb.append("端口：网关 ").append(GatewayService.gatewayPort(ctx))
                 .append(" · 网页 ").append(GatewayService.webPort(ctx)).append('\n');
+        // 配置目录：换包类型时数据会落到不同位置，写出来用户自己能判断。
+        sb.append("配置目录：").append(InstallMismatch.statusLine(ctx)).append('\n');
         sb.append("重启次数：").append(Prefs.kaRestartCount(ctx)).append('\n');
         sb.append("静音音频：").append(SilentAudio.isRunning()
                 ? (SilentAudio.isYielding() ? "让路中" : "运行中") : "关").append('\n');

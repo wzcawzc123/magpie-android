@@ -428,6 +428,24 @@ public class GatewayService extends Service {
                 Prefs.setLastSweepKey(this, key);
             }
 
+            // ===== 1.5 数据目录统一（清扫旧内核之后、读配置之前）=====
+            //
+            // 为什么必须排在清扫之后：迁移会对 B 目录做「改名 → 建软链 → 删暂存」，
+            // 旧内核若还活着并正在读写 B，改名会失败、写到一半的文件会丢。
+            // 清扫（sweepKernels）先把所有旧内核干掉，这里才是安全的落点。
+            //
+            // 1.8.302 起内核改从 nativeLibraryDir 启动，那里没有 .portable 标记，
+            // 内核于是把配置目录从 files/magpie/data 换成了 files/home/.config/magpie。
+            // 老用户升级上来，WorkBuddy 账号和插件授权看起来"全没了"——其实还在老目录。
+            try {
+                DataDirMigration.Result mr = DataDirMigration.ensureLinked(this);
+                if (mr != DataDirMigration.Result.NOTHING) {
+                    appendLog("数据目录迁移：" + mr);
+                }
+            } catch (Throwable t) {
+                appendLog("数据目录迁移失败（不影响启动）：" + t);
+            }
+
             // ===== 2. 已有内核在服务？判断能不能直接复用 =====
             if (portOpen(Prefs.browserHost(this), webPort(this))
                     && gatewayIsOurs(this, webPort(this))) {
@@ -477,6 +495,22 @@ public class GatewayService extends Service {
                     appendLog("端口 " + port + " 被其他应用占用："
                             + (portConflictOwner.isEmpty() ? "未知" : portConflictOwner)
                             + "（uid=" + ownerUid + "）；没有 root 权限，无法自动清理");
+                } else {
+                    // ownerUid < 0：读不到 /proc/net/tcp（Android 10+ 常见，hidepid/SELinux 限制）。
+                    // 以前这里什么都不做，于是「旧内核还占着端口、新内核绑不上」会一直卡住，
+                    // 表现为内核自己报「由更旧的 magpie 提供」，而按钮点了也关不掉。
+                    // 兜底：不看端口归属，直接按 cmdline 扫同 uid 的 magpie 进程并清掉。
+                    appendLog("读不到端口归属（/proc/net/tcp 不可读），按进程名兜底清理");
+                    int n = sweepKernels(this);
+                    appendLog("按名字清理 " + n + " 个旧内核进程");
+                    for (int i = 0; i < 30 && portBusy(port); i++) {
+                        sleep(150);
+                    }
+                    if (portBusy(port)) {
+                        portConflict = port;
+                        portConflictOwner = "";
+                        appendLog("端口 " + port + " 仍被占用（旧内核可能属于别的应用）");
+                    }
                 }
             }
 
@@ -1186,12 +1220,18 @@ public class GatewayService extends Service {
             return dst;
         }
 
-        // ② 首次安装 / 内核丢失：完整版拿包内 libmagpie.so 当种子
-        File fromLib = nativeLib(ctx, "libmagpie.so");
-        if (fromLib != null) {
-            appendLog("首次安装，内核来自 nativeLibraryDir：" + fromLib.getAbsolutePath());
-            return fromLib;
-        }
+        // ② 完整版 / 轻量包：**不再从 nativeLibraryDir 取内核**。
+        //
+        // 2026-12-15 定（用户要求回归 assets 老做法）：完整版的内核改成打在
+        // assets/bin/magpie.bin，由下面的 assets 分支释放到 files/magpie/magpie。
+        // 那里的 .portable 标记会让内核走便携模式，数据稳定在 files/magpie/data。
+        //
+        // 以前的错误：完整版首装时直接 return nativeLibraryDir/libmagpie.so，
+        // 内核旁边没有 .portable → 数据落到 files/home/.config/magpie；
+        // 用户手动更新内核后文件进私有目录 → 目录切回 data → 「账号用量全没了」。
+        //
+        // 内置 bun 版必须留在 nativeLibraryDir（targetSdk 34 下私有目录 exec 被拒），
+        // 它在上面已经提前 return，走不到这里。
 
         // 壳子包（SKIP_KERNEL=1 构建产物）里没有 assets/bin/magpie.bin：
         // 手机上又没有已装内核 → 明确报错，而不是 AssetsNotFoundException 崩
@@ -1677,14 +1717,27 @@ public class GatewayService extends Service {
         }
     }
 
-    /** 这个路径/命令行是不是落在我们自己的数据目录里。 */
+    /**
+     * 这个路径/命令行是不是「我们自己的东西」。
+     *
+     * <p>除了数据目录，还必须认安装目录：内核现在打包成
+     * {@code lib/arm64-v8a/libmagpie.so}，从 {@code nativeLibraryDir} 启动时
+     * exe 是 {@code /data/app/~~xxx==/<pkg>-yyy==/lib/arm64/libmagpie.so}，
+     * 既不在 {@code /data/data/<pkg>} 下，basename 也不是 {@code magpie} 开头
+     * ——以前两条规则都命中不了，于是**旧内核占着端口杀不掉**，
+     * 新内核绑不上，界面上就显示「由更旧的 magpie 0.1.5916 提供」且按钮点了没反应。
+     */
     private boolean underOwnData(String s) {
         if (s == null || s.isEmpty()) {
             return false;
         }
-        return s.contains("/" + getPackageName() + "/")
-                || s.contains("/data/data/" + getPackageName())
-                || s.contains("/data/user/0/" + getPackageName());
+        String pkg = getPackageName();
+        return s.contains("/" + pkg + "/")
+                || s.contains("/data/data/" + pkg)
+                || s.contains("/data/user/0/" + pkg)
+                // APK 安装目录：/data/app/~~hash==/<pkg>-hash==/lib/arm64/libmagpie.so
+                || s.contains("/data/app/") && s.contains(pkg + "-")
+                || s.contains("/data/app/" + pkg);
     }
 
     private static boolean basenameStartsWithMagpie(String exe) {
@@ -1695,7 +1748,11 @@ public class GatewayService extends Service {
         if (base.endsWith(" (deleted)")) {
             base = base.substring(0, base.length() - " (deleted)".length());
         }
-        return base.startsWith("magpie");
+        if (base.startsWith("magpie")) {
+            return true;
+        }
+        // jniLibs 里的名字：libmagpie.so / libmagpiebun.so
+        return base.startsWith("libmagpie");
     }
 
     /**
@@ -2905,6 +2962,28 @@ public class GatewayService extends Service {
         }
         try (OutputStream out = new FileOutputStream(f)) {
             out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * 流式复制文件（8K 缓冲）。用于把包内内核从 nativeLibraryDir 释放到私有目录。
+     *
+     * <p>不用 {@code java.nio.file.Files}：那是 API 26，minSdk 24 的 7.x 上会抛 Error。
+     */
+    static void copyFile(File src, File dst) throws IOException {
+        File dir = dst.getParentFile();
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("无法创建目录 " + dir);
+        }
+        try (InputStream in = new BufferedInputStream(
+                new java.io.FileInputStream(src), 1 << 16);
+             OutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
         }
     }
 }

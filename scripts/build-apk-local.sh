@@ -30,7 +30,7 @@ set -eu
 # ⚠️  构建三种变体，规则写死，不要凭感觉改（2026-12-13 事故后加固）
 #
 # 变体            触发             targetSdk   内核打包方式
-# 完整版          无              28          lib/arm64-v8a/libmagpie.so
+# 完整版          无              28          assets/bin/magpie.bin
 # 轻量包          SKIP_KERNEL=1   28          （不带内核）
 # 内置 bun 版     BUNDLE_BUN=1    34          libmagpie.so + libmagpiebun.so
 #
@@ -38,8 +38,9 @@ set -eu
 #  1) 只有 BUNDLE_BUN=1 可以是 targetSdk 34。targetSdk>=30 时系统禁止从 app
 #     私有目录 exec ELF，轻量包只能用已装内核（在私有目录），升到 34 就启动不了
 #     —— 表现为后台白屏（2026-12-13 犯过，1.8.302 紧急回滚）。
-#  2) 内核一律进 jniLibs（lib/*.so + STORED），不放 assets/bin。放 assets 首启要
-#     先拷到私有目录再 exec，Android 10+ 上会被 W^X 拒。
+#  2) 内核位置按变体分流：完整版放 assets/bin（首启释放到私有目录，
+#     targetSdk 28 允许从私有目录 exec）；只有内置 bun 版放 jniLibs
+#     （它 targetSdk 34，Android 10+ 只能从 nativeLibraryDir exec）。
 #  3) App 侧内核优先级按包类型分流，见 GatewayService.ensureBinary()：完整版/轻量包
 #     「已安装内核优先」，只有内置 bun 版强制用包内 lib。
 # ============================================================================
@@ -289,16 +290,39 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
     if skip_kernel:
         print('    （壳子包：不含内核）')
     elif os.path.exists(os.path.join(root, 'app/src/main/assets/bin/magpie.bin')):
-        # 内核改放 lib/arm64-v8a/libmagpie.so：安装时系统解到 nativeLibraryDir，
-        # 那里 exec 永远允许（不受 Android 10+ app data W^X 限制），Android 14+ 最稳。
-        # 同时不再放 assets/bin/magpie.bin，避免首启要拷贝 98MB。
-        zi = zipfile.ZipInfo('lib/arm64-v8a/libmagpie.so', date_time=(2026, 1, 1, 0, 0, 0))
-        zi.compress_type = zipfile.ZIP_STORED
-        zi.external_attr = 0o644 << 16
-        zi.file_size = os.path.getsize(os.path.join(root, 'app/src/main/assets/bin/magpie.bin'))
-        with open(os.path.join(root, 'app/src/main/assets/bin/magpie.bin'), 'rb') as f, zout.open(zi, 'w') as dst:
-            shutil.copyfileobj(f, dst, 1 << 20)
-        print('    lib/arm64-v8a/libmagpie.so', zi.file_size, 'bytes (bundled)')
+        # 内核打包位置按变体分流（2026-12-15 定，修「完整版数据跑到 B 目录」）：
+        #
+        #   · 内置 bun 版 → lib/arm64-v8a/libmagpie.so（必须）
+        #     它 targetSdk 34，Android 10+ 禁止从 app 私有目录 exec ELF，
+        #     只能靠 nativeLibraryDir。代价是内核旁边没有 .portable 标记，
+        #     数据会落到 files/home/.config/magpie，靠 DataDirMigration 软链接回。
+        #
+        #   · 完整版 → assets/bin/magpie.bin（回归 1.8.267 老做法）
+        #     App 首启把它释放到 files/magpie/magpie，那里有 .portable，
+        #     内核对 appdir.Resolve 判定「便携模式」，数据稳定在 files/magpie/data。
+        #     完整版 targetSdk 28，从私有目录 exec 合法，不需要 jniLibs。
+        #
+        # 历史教训：1.8.302 把完整版也改成 jniLibs，首启内核留在 nativeLibraryDir，
+        # 于是数据写到另一个目录；用户手动更新内核后目录又切回来，表现为
+        # 「账号与用量全没了」。完整版必须走 assets。
+        bundled_bun = os.environ.get('BUNDLE_BUN', '0') == '1'
+        src_bin = os.path.join(root, 'app/src/main/assets/bin/magpie.bin')
+        if bundled_bun:
+            zi = zipfile.ZipInfo('lib/arm64-v8a/libmagpie.so', date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = 0o644 << 16
+            zi.file_size = os.path.getsize(src_bin)
+            with open(src_bin, 'rb') as f, zout.open(zi, 'w') as dst:
+                shutil.copyfileobj(f, dst, 1 << 20)
+            print('    lib/arm64-v8a/libmagpie.so', zi.file_size, 'bytes (bundled, bun variant)')
+        else:
+            zi = zipfile.ZipInfo('assets/bin/magpie.bin', date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = 0o644 << 16
+            zi.file_size = os.path.getsize(src_bin)
+            with open(src_bin, 'rb') as f, zout.open(zi, 'w') as dst:
+                shutil.copyfileobj(f, dst, 1 << 20)
+            print('    assets/bin/magpie.bin', zi.file_size, 'bytes (bundled, full variant)')
     else:
         print('    （壳子包：不含内核）')
     # 内置 bun 变体：bun 以 STORED 放进 lib/arm64-v8a/libmagpiebun.so
@@ -350,5 +374,44 @@ echo "→ apksigner"
     --out "$APK" "$BUILD/aligned.apk"
 
 rm -f "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
+
+# --- 变体自检（强制）------------------------------------------------
+# 事故来源（2026-12-15）：我改 bun 版的内核位置时，顺手把完整版一起改了，
+# 因为构建脚本里那段代码两个变体共用。改错后照样能编、能装、能跑，
+# 要等用户用几天才发现「账号和用量不见了」。所以在出包这一刻就断言。
+#
+# 规则（对不上直接失败，不产出可疑包）：
+#   完整版   必须有 assets/bin/magpie.bin，且【不能】有 libmagpie.so
+#   轻量包   两个都不能有（它靠手机上已装的内核）
+#   bun 版   必须有 libmagpie.so + libmagpiebun.so，且【不能】有 assets/bin/magpie.bin
+echo "→ 变体自检"
+python3 - "$APK" "${BUNDLE_BUN:-0}" "${SKIP_KERNEL:-0}" <<'PYCHK'
+import sys, zipfile
+apk, bun, skip = sys.argv[1], sys.argv[2] == '1', sys.argv[3] == '1'
+names = set(zipfile.ZipFile(apk).namelist())
+has_asset = 'assets/bin/magpie.bin' in names
+has_lib   = 'lib/arm64-v8a/libmagpie.so' in names
+has_bun   = 'lib/arm64-v8a/libmagpiebun.so' in names
+
+if skip:
+    want = '轻量包'
+    ok = (not has_asset) and (not has_lib) and (not has_bun)
+    detail = f'assets={has_asset} lib={has_lib} bun={has_bun}'
+elif bun:
+    want = '内置 bun 版'
+    ok = has_lib and has_bun and (not has_asset)
+    detail = f'assets={has_asset} lib={has_lib} bun={has_bun}'
+else:
+    want = '完整版'
+    ok = has_asset and (not has_lib) and (not has_bun)
+    detail = f'assets={has_asset} lib={has_lib} bun={has_bun}'
+
+if not ok:
+    print(f'  ✗ {want} 内核位置不对：{detail}', file=sys.stderr)
+    print('  完整版必须 assets/bin/magpie.bin；bun 版必须 lib/；轻量包不能带内核。', file=sys.stderr)
+    sys.exit(1)
+print(f'  ✓ {want}：{detail}')
+PYCHK
+
 echo
 echo "APK: $APK（$(du -h "$APK" | cut -f1)）"
