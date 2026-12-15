@@ -60,6 +60,21 @@ final class LiveOutput {
     private long builtForId = Long.MIN_VALUE;
     private boolean builtBusy = false;
     private TextView tvModel, tvEffort, tvSpeed, tvTtft, tvAnswered, tvTail;
+    /** 标题行右侧的「并发：N」。空闲显示「并发：无」。 */
+    private TextView tvRunning;
+    /** 当前在跑的请求数（done=false），和其中「卡太久」的数量。 */
+    private int runningCount, stuckCount;
+    /**
+     * 在跑请求的 id → 首次见到的时刻。
+     *
+     * <p>为什么不用「本批里数一下」：trace 是**增量**推送，每批只带有变化的 route。
+     * 如果 A 批来了 2 条在跑的、B 批又来了 1 条新的，按批计数只会得到 1，把 2 覆盖掉。
+     * 所以必须跨批维护集合：见到 done=false 就加入，见到 done=true 就移除。
+     */
+    private final java.util.Map<Long, Long> runningIds = new java.util.HashMap<>();
+
+    /** 一条请求跑了超过这个时长还没结束，就当它卡住了（只提示，不做别的）。 */
+    private static final long STUCK_MS = 300_000L;
     /** 正在呼吸的那个圆点（每次重建都是新 View，旧的要先停掉，否则动画挂在不存在的视图上）。 */
     private View pulseDot;
 
@@ -114,6 +129,22 @@ final class LiveOutput {
         Motion.stopPulse(pulseDot);
     }
 
+    /**
+     * 标题行右侧的并发读数。
+     *
+     * <p>取值来自 trace 里 {@code done=false} 的条数 —— 和「回答中/空闲」同一个判据。
+     * 有请求卡超过 5 分钟会补一句，方便发现「看着在跑其实早死了」。
+     */
+    private String concurrencyText() {
+        if (runningCount <= 0) {
+            return "并发：无";
+        }
+        if (stuckCount > 0) {
+            return "并发：" + runningCount + "（" + stuckCount + " 个超时）";
+        }
+        return "并发：" + runningCount;
+    }
+
     /** 把一批路由并进来：留下最新那条「还没结束」的。 */
     private void accept(JSONArray routes) {
         if (routes == null || routes.length() == 0) {
@@ -122,20 +153,32 @@ final class LiveOutput {
             return;
         }
         JSONObject best = null;
+        long nowMs = System.currentTimeMillis();
         for (int i = 0; i < routes.length(); i++) {
             JSONObject r = routes.optJSONObject(i);
             if (r == null) {
                 continue;
             }
-            if (NativeData.flag(r, "done")) {
+            long rid = NativeData.lng(r, "id");
+            if (rid <= 0) {
                 continue;
+            }
+            if (NativeData.flag(r, "done")) {
+                // 结束了：从在跑集合里移除
+                runningIds.remove(rid);
+                continue;
+            }
+            // 还在跑：登记首次见到的时间（用来判断卡住）
+            if (!runningIds.containsKey(rid)) {
+                runningIds.put(rid, nowMs);
             }
             // 取时间最新的一条（同一时刻可能并行多条会话）
             if (best == null
-                    || NativeData.lng(r, "id") > NativeData.lng(best, "id")) {
+                    || rid > NativeData.lng(best, "id")) {
                 best = r;
             }
         }
+        recomputeConcurrency(nowMs);
         if (best != null) {
             long id = NativeData.lng(best, "id");
             if (live == null || NativeData.lng(live, "id") != id) {
@@ -149,9 +192,38 @@ final class LiveOutput {
         dropIfStale();
     }
 
+    /**
+     * 按 runningIds 重算并发数与超时数。
+     *
+     * <p>顺手清掉「太久没消息」的登记：超过 10 分钟既没 done 也没新增量的 id，
+     * 多半是那次请求的结束事件在断线期间丢了，留着会让并发数虚高。
+     */
+    private void recomputeConcurrency(long nowMs) {
+        runningCount = 0;
+        stuckCount = 0;
+        java.util.Iterator<java.util.Map.Entry<Long, Long>> it =
+                runningIds.entrySet().iterator();
+        while (it.hasNext()) {
+            java.util.Map.Entry<Long, Long> e = it.next();
+            long seen = e.getValue() == null ? 0L : e.getValue();
+            long age = nowMs - seen;
+            if (age > 10 * 60_000L) {
+                it.remove();
+                continue;
+            }
+            runningCount++;
+            if (age > STUCK_MS) {
+                stuckCount++;
+            }
+        }
+    }
+
     /** 手上这条如果已经结束、或者很久没更新了，回落成空闲。 */
     private void dropIfStale() {
         if (live == null) {
+            // 手上没有「正在生成的回答」了，但别的会话可能还在跑：
+            // 按运行集合重算（超过 10 分钟没消息的会被剔掉），不能直接清零。
+            recomputeConcurrency(System.currentTimeMillis());
             render();
             return;
         }
@@ -182,12 +254,24 @@ final class LiveOutput {
         render();
     }
 
+    /** 只刷新标题行右侧的并发读数，不动视图树。 */
+    private void refreshConcurrency() {
+        if (tvRunning == null) {
+            return;
+        }
+        tvRunning.setText(concurrencyText());
+        tvRunning.setTextColor(ui.col(runningCount > 0
+                ? M3.ON_SURFACE_VARIANT : M3.OUTLINE));
+    }
+
     private void render() {
         if (body == null) {
             return;
         }
         long id = live == null ? 0L : NativeData.lng(live, "id");
         boolean busy = live != null;
+        // 并发读数每次都刷新（不重建 View，只改文字）
+        refreshConcurrency();
         if (id == builtForId && busy == builtBusy) {
             // 同一条请求：只更新会变的数字，不动视图树
             updateValues();
@@ -259,6 +343,11 @@ final class LiveOutput {
             ilp.leftMargin = ui.dp(7);
             head.addView(idle, ilp);
         }
+        // 右侧「并发：N / 并发：无」：靠右贴边，状态实时跟着 trace 变
+        head.addView(new View(host), new LinearLayout.LayoutParams(0, 1, 1f));
+        tvRunning = ui.text(concurrencyText(), 10.5f,
+                runningCount > 0 ? M3.ON_SURFACE_VARIANT : M3.OUTLINE, false);
+        head.addView(tvRunning, ui.wrap());
         card.addView(head);
 
         if (live == null) {

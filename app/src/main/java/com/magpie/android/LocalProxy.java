@@ -39,6 +39,14 @@ public final class LocalProxy {
 
     private static final String TAG = "MagpieProxy";
 
+    /**
+     * 建连阶段的读超时（毫秒）。
+     *
+     * <p>只用于「读请求行 / 读请求头 / 连上游」这些握手动作。隧道一旦建立就把超时
+     * 置 0，流式响应不受限制 —— 否则长回答会在 60 秒处被自己掐断。
+     */
+    private static final int HANDSHAKE_TIMEOUT_MS = 60_000;
+
     /** 试这些端口，第一个能绑上的就是它。 */
     private static final int FIRST_PORT = 7899;
     private static final int LAST_PORT = 7919;
@@ -130,11 +138,30 @@ public final class LocalProxy {
 
     // ------------------------------------------------------------------
 
+    /**
+     * 处理一条客户端连接。
+     *
+     * <p><b>超时的语义要分清</b>（2026-12-14 修）：
+     * <ul>
+     *   <li><b>建连阶段</b>（读请求行、读请求头、连上游）确实该有超时 ——
+     *       对端不说话就是有问题，短超时能快速释放。</li>
+     *   <li><b>隧道建好之后</b>，这条连接的生命周期由调用方（内核 / agent）决定，
+     *       代理<b>绝不能</b>用自己的读超时去判定「对方发完了」。流式回答时
+     *       请求体早就发完，内核在等响应、不再发数据，一超时就等于把正在传的
+     *       正文掐断（表现为 {@code connection lost mid-reply (ECONNRESET)}，
+     *       而且每次都精确卡在 60 秒）。</li>
+     * </ul>
+     *
+     * <p>所以：建连用短超时，进入隧道后置 0（不限），靠 TCP keepalive 探活 +
+     * EOF 收尾。这和 magpie 官方（Go 直连、http.Client 不设读超时）的语义一致。
+     */
     private void serve(Socket client) {
         Socket up = null;
         try {
-            client.setSoTimeout(60000);
+            // 建连阶段：60 秒足够读完一个请求头
+            client.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
             client.setTcpNoDelay(true);
+            client.setKeepAlive(true);
             InputStream in = new BufferedInputStream(client.getInputStream(), 8192);
             OutputStream out = client.getOutputStream();
 
@@ -250,7 +277,10 @@ public final class LocalProxy {
                         + (lastErr == null ? "无可用地址" : lastErr) + "）");
             }
             up = chosen;
-            up.setSoTimeout(180000);
+            // 上游建连后同样不该用读超时判死，理由见 serve() 的注释
+            up.setSoTimeout(0);
+            up.setKeepAlive(true);
+            up.setTcpNoDelay(true);
 
             if (connect) {
                 out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes("UTF-8"));
@@ -261,6 +291,10 @@ public final class LocalProxy {
                 up.getOutputStream().write(rebuilt.getBytes("UTF-8"));
                 up.getOutputStream().flush();
             }
+
+            // 隧道已建立：从这里开始，两个方向都不设读超时。
+            // 请求体发完后内核不会再发数据，那是「正常等待响应」而不是「连接死了」。
+            client.setSoTimeout(0);
 
             final Socket upstream = up;
             Thread toUp = new Thread(() -> copy(in, upstream), "magpie-proxy-up");
@@ -280,27 +314,43 @@ public final class LocalProxy {
         }
     }
 
+    /**
+     * 单向转发，读到 EOF 才半关闭目标。
+     *
+     * <p><b>为什么不能无条件 shutdownOutput()</b>：以前这里放在 finally 里，
+     * 于是「读超时」也会触发半关闭 —— 上游会以为客户端不要了，直接断开，
+     * 正在传的正文就断在半截。现在只有真正读到 EOF（对端确实发完了）才半关闭；
+     * 其它异常（含超时）只记录，不动目标连接的写方向。
+     */
     private static void copy(InputStream in, Socket to) {
+        boolean eof = false;
         try {
             copy(in, to.getOutputStream());
-        } catch (IOException ignored) {
+            eof = true;      // copy 正常返回 = 读到 EOF
+        } catch (IOException e) {
+            Log.i(TAG, "转发中断（不半关闭）: " + e);
         } finally {
-            try {
-                to.shutdownOutput();
-            } catch (IOException ignored) {
+            if (eof) {
+                try {
+                    to.shutdownOutput();
+                } catch (IOException ignored) {
+                }
             }
         }
     }
 
-    private static void copy(InputStream in, OutputStream out) {
+    /**
+     * 原样搬运字节直到 EOF。
+     *
+     * <p>EOF（返回 -1）正常返回；读/写异常向外抛，让调用方决定要不要收尾。
+     * 以前这里把异常吞了，调用方分不清「对端发完了」和「出错了」。
+     */
+    private static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] buf = new byte[8192];
-        try {
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-                out.flush();
-            }
-        } catch (IOException ignored) {
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            out.flush();
         }
     }
 

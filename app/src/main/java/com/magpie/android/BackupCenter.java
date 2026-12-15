@@ -596,8 +596,16 @@ final class BackupCenter {
                 // ① 停网关（和 restore 一样的理由）
                 GatewayService.stop(act);
                 int gw = GatewayService.gatewayPort(act);
-                for (int i = 0; i < 40 && GatewayService.portBusy(gw); i++) {
+                boolean freed = !GatewayService.portBusy(gw);
+                for (int i = 0; i < 40 && !freed; i++) {
                     sleep(150);
+                    freed = !GatewayService.portBusy(gw);
+                }
+                if (!freed) {
+                    // 端口还在被占：此刻写文件会被 magpie 缓存里的旧值覆盖回去，
+                    // 还原等于白做。宁可报错让用户手动停止网关，也不要假装成功。
+                    throw new IOException("网关端口 " + gw + " 还在被占用，"
+                            + "请先在菜单里停止网关再重试");
                 }
                 // ② 先把当前状态整份备份，失败就放弃
                 File safe = makeBackup(act);

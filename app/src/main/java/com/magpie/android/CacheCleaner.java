@@ -347,8 +347,27 @@ final class CacheCleaner {
         }
     }
 
+    /**
+     * 删除一个节点。
+     *
+     * <p><b>最后一道闸</b>：受保护的关键配置（providers.json / logins.json /
+     * plugin-auth.json / settings.json 等）在这里被硬拦下 —— 调用方即使漏了
+     * {@link #isProtected} 判断也删不掉，防止「误传一个目录把用户配置全删光」。
+     */
     private static void delete(File f) {
         if (f == null || !f.exists()) {
+            return;
+        }
+        // 拿不到 Context 时一律不删：isProtected 在 ctx 为 null 时会因异常返回
+        // false（等于「不受保护」），那就成了闸门失效。清理任务都在 App 初始化
+        // 之后才跑，正常情况不会走到这里。
+        Context app = App.context();
+        if (app == null) {
+            AppTrace.add("clean", "skip (no context) " + f.getName());
+            return;
+        }
+        if (isProtected(app, f)) {
+            AppTrace.add("clean", "skip protected " + f.getName());
             return;
         }
         if (isSymlink(f)) {

@@ -49,11 +49,9 @@ public final class ShellUpdater {
      * 内置版只能更新到内置版（Release tag 以 -bun 结尾），否则会被升级成普通版、bun 又没了。
      */
     static boolean bundledBun(Context ctx) {
-        try {
-            return GatewayService.nativeLib(ctx, "libmagpiebun.so") != null;
-        } catch (Throwable t) {
-            return false;
-        }
+        // 统一走 GatewayService 的判定，避免两处实现将来跑偏
+        // （2026-12-13 事故中「变体判定不一致」是诱因之一）。
+        return GatewayService.isBundledBun(ctx);
     }
 
     /** 内置镜像前缀（空串 = GitHub 官方直连）。用户可在设置页手动添加更多。 */
