@@ -116,11 +116,11 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
     // 切页动画时长（ms）。太短像瞬移，太长发飘。
     /** 旧页滑出屏幕。 */
-    private static final int SLIDE_OUT_MS = 180;
+    private static final int SLIDE_OUT_MS = 120;
     /** 新页从侧面滑进来。 */
-    private static final int SLIDE_IN_MS = 220;
+    private static final int SLIDE_IN_MS = 140;
     /** 不够远时滑回原位。 */
-    private static final int REBOUND_MS = 170;
+    private static final int REBOUND_MS = 130;
 
     // ===== 底栏上滑隐藏 / 下滑出现 =====
     /** 底部渐隐罩（和底栏一起藏/露，否则底栏下去后会留一条模糊带）。 */
@@ -735,7 +735,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 // 到头了还给阻尼，但拖不动 —— 让用户感到边界
                 int target = tab + (dx < 0 ? 1 : -1);
                 boolean hasNeighbor = target >= TAB_OVERVIEW && target <= TAB_ROUTES;
-                cur.setTranslationX(dx * (hasNeighbor ? 0.9f : 0.25f));
+                // 位移上限 0.55：拖满也只露出 55% 屏宽，留白面积减半。
+                cur.setTranslationX(dx * (hasNeighbor ? 0.55f : 0.22f));
             }
 
             @Override
@@ -758,38 +759,47 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                             .start();
                     return;
                 }
-                // 够远：先把当前页滑出屏幕，滑完再换页。
-                // 以前是 setTranslationX(0) 后立刻 selectTab —— 画面一顿，
-                // 看着像瞬移；现在让旧页真的走出去、新页从对面滑进来。
-                final float outX = -dir * (float) pageHost.getWidth();
-                cur.animate().translationX(outX)
-                        .setDuration(SLIDE_OUT_MS)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f))
-                        .withEndAction(() -> {
-                            if (isFinishing() || isDestroyed()) {
-                                return;
-                            }
-                            cur.setTranslationX(0f);   // 归位，避免下次复用时带偏移
-                            selectTab(next, true);
-                            // selectTab 换完页后，把新页从对面放进来看一眼
-                            View fresh = pageHost.getChildAt(0);
-                            if (fresh != null && fresh != cur) {
-                                final View fv = fresh;
-                                final float startX = dir * pageHost.getWidth() * 0.3f;
-                                // 必须等 addView 的布局跑完再设起始位置，
-                                // 否则会被这一帧的 layout 覆盖掉，动画从 0 开始等于没动。
-                                fv.post(() -> {
-                                    fv.setTranslationX(startX);
-                                    fv.setAlpha(0.35f);
-                                    fv.animate().translationX(0f).alpha(1f)
-                                            .setDuration(SLIDE_IN_MS)
-                                            .setInterpolator(
-                                                    new android.view.animation.DecelerateInterpolator(1.5f))
-                                            .start();
-                                });
-                            }
-                        })
-                        .start();
+                // 够远：**先换页，再同时做两段动画**。
+                //
+                // 以前是「旧页先滑出去 → 滑完才 selectTab → 新页才建出来」，
+                // 那 120ms 里屏幕上什么都没有，就是你看到的空白延迟。
+                // 现在把顺序倒过来：立刻换页（新页先摆在屏幕外），
+                // 旧页滑出和新页滑入同时进行，任何一帧都有内容。
+                final float w = pageHost.getWidth();
+                final int dirFinal = dir;
+
+                // 记住旧页，selectTab 会把它从 pageHost 摘掉
+                final View oldPage = cur;
+                oldPage.animate().cancel();
+                oldPage.setTranslationX(0f);
+
+                // 立刻换页。新页此刻在 pageHost 里、位于 0 位置。
+                selectTab(next, true);
+                final View fresh = pageHost.getChildAt(0);
+
+                if (fresh == null || fresh == oldPage) {
+                    return;
+                }
+                // 新页先摆到对面（还没上屏，这一帧不会被用户看到）
+                fresh.setTranslationX(dirFinal * w * 0.32f);
+                fresh.setAlpha(0.55f);
+                fresh.post(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    // 这一帧里可能又被切走了（连点两次），别给已摘下的视图做动画
+                    if (fresh.getParent() != pageHost) {
+                        return;
+                    }
+                    fresh.animate().translationX(0f).alpha(1f)
+                            .setDuration(SLIDE_IN_MS)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+                            .start();
+                });
+
+                // 旧页此时已不在 pageHost 里，但还握着 animate()，
+                // 它滑出去的过程用户看不到 —— 真正上屏的是新页滑入。
+                // 这里不再给旧页做动画，省一帧的开销。
             }
         });
         shell.addView(pageHost, new LinearLayout.LayoutParams(

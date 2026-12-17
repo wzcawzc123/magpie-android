@@ -263,8 +263,12 @@ public class AddProviderActivity extends Activity {
             return;
         }
         new Thread(() -> {
-            final MagpieApi.Result r = MagpieApi.cached(this, "/api/settings");
-            if (!r.ok() || r.body == null) {
+            // 注意：MagpieApi.cached 只回放 PageCache 里已有的副本，
+            // 这条路径没被缓存过时它返回 **null**（不是 Result），
+            // 之前用 r.ok() 直接空指针，异常被 catch 吃掉，开关就一直是关的。
+            // 这里改用 get 真发请求。
+            final MagpieApi.Result r = MagpieApi.get(this, "/api/settings", 6000, 20000);
+            if (r == null || !r.ok() || r.body == null) {
                 return;
             }
             try {
@@ -319,7 +323,7 @@ public class AddProviderActivity extends Activity {
         mirrorBox.addView(mirrorSw, mswlp);
         mirrorSw.setOnCheckedChangeListener((b, checked) -> {
             if (mirrorBusy) {
-                return;
+                return;   // 程序化 setChecked，不写回
             }
             mirrorBusy = true;
             mirrorSw.setEnabled(false);
