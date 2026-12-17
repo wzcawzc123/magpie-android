@@ -806,11 +806,12 @@ final class NativePageAccounts extends NativePage {
         allModels.setOnClickListener(v -> showAllModels());
         row.addView(allModels, mlp);
 
-        // 添加供应商：跳到 magpie 网页的「供应商」页
+        // 添加供应商：打开原生管理页（不再跳 magpie 网页后台）
         LinearLayout addProvider = ui.actionButton(R.drawable.ic_link, "添加供应商", 0, false, Pastel.SAND);
         LinearLayout.LayoutParams alp = ui.wrap();
         alp.leftMargin = ui.dp(8);
-        addProvider.setOnClickListener(v -> host.openProvidersPage());
+        addProvider.setOnClickListener(v -> host.startActivity(
+                new android.content.Intent(host, AddProviderActivity.class)));
         row.addView(addProvider, alp);
 
         // 「全部展开 / 全部收起」那颗切换胶囊已按用户要求去掉：

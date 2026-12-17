@@ -75,6 +75,13 @@
             android:exported="false"
             android:label="@string/settings_title"
             android:parentActivityName=".MainActivity" />
+        <!-- 原生供应商/插件管理页（移植自 weisyr/magpie-android） -->
+        <activity
+            android:name=".AddProviderActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
 
         <activity
             android:name=".UpdateSettingsActivity"

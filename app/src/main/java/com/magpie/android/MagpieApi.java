@@ -75,6 +75,11 @@ final class MagpieApi {
         /** magpie 说「额度正读着，这还只是旧卡」时为 true（X-Magpie-Reading: 1）。 */
         boolean reading;
 
+        /** 失败原因：优先用 error，没有就给一句兜底文案。 */
+        String detail() {
+            return error == null || error.isEmpty() ? "核心未响应" : error;
+        }
+
         boolean ok() {
             // 截断的响应 body 是残缺串，解析会失败：当成失败走 why() 提示，别让调用方进成功分支后拿到 null。
             return error == null && code == 200 && body != null && !truncated;

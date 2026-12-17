@@ -2,6 +2,10 @@ package com.magpie.android;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.app.Activity;
+import android.os.Build;
+import android.view.Window;
+import android.view.WindowManager;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -496,6 +500,40 @@ final class Ui {
             }
             p.setBackground(bg);
         }
+    }
+
+    /**
+     * 让内容铺到系统栏下面（沉浸式）。
+     *
+     * <p>和 {@code clearSystemBarContrast} 配套：这里负责「系统栏本身透明」，
+     * 那边负责「系统栏不要再叠一层半透明遮罩」。两个都做才真的透。
+     */
+    static void setupImmersive(Activity act, Ui ui) {
+        Window w = act.getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android 10+ 关掉系统栏的对比度遮罩，不然透明系统栏底下会垫一层
+            // 半透明的深色/白色，缝就是这么来的。
+            w.setNavigationBarContrastEnforced(false);
+            w.setStatusBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // 刘海/挖孔屏也让内容铺到短边下面。
+            w.getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+    }
+
+    /** 状态栏高度（px）。 */
+    static int statusBarHeight(Activity act) {
+        return MainActivity.barHeightOf(act, "status_bar_height");
+    }
+
+    /** 导航栏高度（px）。 */
+    static int navBarHeight(Activity act) {
+        return MainActivity.barHeightOf(act, "navigation_bar_height");
     }
 
     /** 关掉系统栏对比度遮罩的共用入口（见方法体注释）。 */
@@ -1286,6 +1324,16 @@ final class Ui {
      * 拆开：{@code fillPct} 是条的长度（0..100），{@code remainingPct} 只用来
      * 选颜色（快用完了变红）。
      */
+    /**
+     * 带固定高度的额度条（第三方页面移植过来的调用口径）。
+     *
+     * <p>heightDp 忽略：这里的条高一直跟着行高走，多传一个高度没有意义。
+     * 保留这个重载只是为了不改上游调用点。
+     */
+    View quotaBar(double fillPct, double remainingPct, float heightDp) {
+        return quotaBar(fillPct, remainingPct);
+    }
+
     View quotaBar(double fillPct, double remainingPct) {
         LinearLayout wrapBox = new LinearLayout(ctx);
         wrapBox.setOrientation(LinearLayout.VERTICAL);
