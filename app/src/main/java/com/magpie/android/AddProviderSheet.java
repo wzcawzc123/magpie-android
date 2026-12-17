@@ -227,6 +227,60 @@ final class AddProviderSheet {
         klp.topMargin = ui.dp(12);
         box.addView(key, klp);
 
+        // 「粘贴识别」：很多中转站的接入说明是一整段 curl 命令或 env 行，
+        // 用户照抄时要把 URL、key、模型名分开填，很容易漏。这里读剪贴板，
+        // 拆出 key（能拆到就填进去），拆不到就当普通文本不打扰。
+        TextView pasteBtn = ui.pill("从剪贴板识别", M3.SECONDARY_CONTAINER,
+                M3.ON_SECONDARY_CONTAINER);
+        pasteBtn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = ui.dp(8);
+        box.addView(pasteBtn, plp);
+        final TextView pasteHint = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        pasteHint.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        phlp.topMargin = ui.dp(4);
+        box.addView(pasteHint, phlp);
+
+        pasteBtn.setOnClickListener(v -> {
+            CharSequence clip = null;
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) act.getSystemService(
+                                android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip()
+                        && cm.getPrimaryClip() != null
+                        && cm.getPrimaryClip().getItemCount() > 0) {
+                    clip = cm.getPrimaryClip().getItemAt(0).coerceToText(act);
+                }
+            } catch (Throwable ignored) {
+            }
+            if (clip == null || clip.toString().trim().isEmpty()) {
+                pasteHint.setText("剪贴板是空的，先复制接入说明再来");
+                pasteHint.setVisibility(android.view.View.VISIBLE);
+                return;
+            }
+            PasteParse.Draft d = PasteParse.parse(clip.toString());
+            if (d == null || (d.key == null || d.key.isEmpty())) {
+                pasteHint.setText("这段文本里没认出 key，手动填吧");
+                pasteHint.setVisibility(android.view.View.VISIBLE);
+                return;
+            }
+            key.setText(d.key);
+            StringBuilder b = new StringBuilder("已填入 key");
+            if (d.baseUrl != null && !d.baseUrl.isEmpty()) {
+                b.append(" · 地址 ").append(PasteParse.hostOf(d.baseUrl));
+            }
+            if (d.model != null && !d.model.isEmpty()) {
+                b.append(" · 模型 ").append(d.model);
+            }
+            b.append("（地址和模型请在下一屏确认）");
+            pasteHint.setText(b.toString());
+            pasteHint.setVisibility(android.view.View.VISIBLE);
+        });
+
         final EditText nameInput = new EditText(act);
         nameInput.setHint("名字（可留空，默认 " + presetName + "）");
         nameInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13));
