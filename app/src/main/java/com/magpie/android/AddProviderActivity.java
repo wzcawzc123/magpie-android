@@ -263,32 +263,37 @@ public class AddProviderActivity extends Activity {
             return;
         }
         new Thread(() -> {
-            // 镜像状态不在 /api/settings 里：chinaMirror 是个只读的派生标志，
-            // 写它不落盘（实测 POST update-mirror {chinaMirror:false} 回包仍是 true）。
-            // 真正的开关是插件源 registry.url，在 /api/plugins 里：
+            // 镜像状态不在 /api/settings 里：chinaMirror 是只读派生标志，
+            // 写它不落盘。真正的开关是插件源 registry.url，在 /api/plugins：
             //   {"registry":{"url":"https://registry.npmmirror.com","from":"china"}}
-            // from 为 "china" 或 url 含 npmmirror 就算国内镜像。
-            final MagpieApi.Result r = MagpieApi.get(this, "/api/plugins", 6000, 20000);
-            if (r == null || !r.ok() || r.body == null) {
-                return;
-            }
+            boolean on = false;
             try {
-                org.json.JSONObject o = new org.json.JSONObject(r.body);
-                org.json.JSONObject reg = o.optJSONObject("registry");
-                String url = reg == null ? "" : reg.optString("url", "");
-                String from = reg == null ? "" : reg.optString("from", "");
-                final boolean on = "china".equals(from)
-                        || url.contains("npmmirror")
-                        || url.contains("taobao")
-                        || url.contains("cnpmjs");
-                runOnUiThread(() -> {
-                    chinaMirror = on;
-                    mirrorBusy = true;      // 程序设置，不触发写回
-                    sw.setChecked(on);
-                    mirrorBusy = false;
-                });
+                final MagpieApi.Result r = MagpieApi.get(this, "/api/plugins", 6000, 20000);
+                if (r != null && r.ok() && r.body != null) {
+                    org.json.JSONObject o = new org.json.JSONObject(r.body);
+                    org.json.JSONObject reg = o.optJSONObject("registry");
+                    String url = reg == null ? "" : reg.optString("url", "");
+                    String from = reg == null ? "" : reg.optString("from", "");
+                    on = "china".equals(from)
+                            || url.contains("npmmirror")
+                            || url.contains("taobao")
+                            || url.contains("cnpmjs");
+                }
             } catch (Exception ignored) {
             }
+            final boolean finalOn = on;
+            runOnUiThread(() -> {
+                chinaMirror = finalOn;
+                // 用 mirrorBusy 包住 setChecked，避免触发写回；
+                // 无论成功失败都要复位，否则之后所有点击都被
+                // `if (mirrorBusy) return;` 吃掉 —— 之前「开关打不开」就是这个。
+                mirrorBusy = true;
+                try {
+                    sw.setChecked(finalOn);
+                } finally {
+                    mirrorBusy = false;
+                }
+            });
         });
     }
 
@@ -344,9 +349,10 @@ public class AddProviderActivity extends Activity {
                 runOnUiThread(() -> {
                     mirrorBusy = false;
                     mirrorSw.setEnabled(true);
-                    if (!r.ok()) {
+                    if (r == null || !r.ok()) {
                         mirrorSw.setChecked(!checked);
-                        toast(r.error == null ? "设不上：核心未响应" : "设不上：" + r.error);
+                        toast(r == null || r.error == null
+                                ? "设不上：核心未响应" : "设不上：" + r.error);
                         return;
                     }
                     chinaMirror = checked;

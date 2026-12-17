@@ -45,9 +45,6 @@ final class NativePageAccounts extends NativePage {
 
     private final Map<String, String> offProviders = new LinkedHashMap<>();
 
-    /** 国内镜像（内核 settings.chinaMirror）：影响 npm 插件源与部分供应商端点。 */
-    private Boolean chinaMirror;
-
     /** 签到的 /api/state 快照（开关+今日状态），签到动作后刷新。 */
     private volatile org.json.JSONObject checkinState;
     /** 账号级「今日缓存命中率」映射：key = provider + "|" + account，value = 0-100。 */
@@ -787,92 +784,6 @@ final class NativePageAccounts extends NativePage {
         return vendor;
     }
 
-    /**
-     * 读插件源状态；一次成功后缓存，避免每次画工具栏都请求。
-     *
-     * <p>镜像状态不在 /api/settings 里：chinaMirror 是只读派生标志，写不进去。
-     * 真正的开关是插件源 registry.url，在 /api/plugins：
-     * {@code {"registry":{"url":"https://registry.npmmirror.com","from":"china"}}}
-     *
-     * <p>注意不能再走 {@code MagpieApi.cached}：那条路径没被缓存过时返回
-     * <b>null</b>（不是 Result），直接 r.ok() 会空指针闪退 —— 之前切主题、
-     * 滑到账号页必崩就是这个。
-     */
-    private void loadChinaMirror() {
-        if (chinaMirror != null) {
-            return;
-        }
-        host.bg(() -> {
-            final MagpieApi.Result r = MagpieApi.get(host, "/api/plugins", 6000, 20000);
-            if (r == null || !r.ok() || r.body == null) {
-                return;
-            }
-            try {
-                org.json.JSONObject o = new org.json.JSONObject(r.body);
-                org.json.JSONObject reg = o.optJSONObject("registry");
-                String url = reg == null ? "" : reg.optString("url", "");
-                String from = reg == null ? "" : reg.optString("from", "");
-                final boolean on = "china".equals(from)
-                        || url.contains("npmmirror")
-                        || url.contains("taobao")
-                        || url.contains("cnpmjs");
-                host.post(() -> {
-                    chinaMirror = on;
-                    if (toolbarRef != null) {
-                        refreshMirrorLabel(toolbarRef);
-                    }
-                });
-            } catch (Exception ignored) {
-            }
-        });
-    }
-
-    /** 工具栏上那颗镜像按钮的引用，状态回来后就地改文字，不整页重画。 */
-    private LinearLayout toolbarRef;
-
-    /** 把镜像按钮的文字/颜色刷成当前状态。 */
-    private void refreshMirrorLabel(LinearLayout btn) {
-        if (btn == null || btn.getChildCount() == 0) {
-            return;
-        }
-        for (int i = 0; i < btn.getChildCount(); i++) {
-            android.view.View c = btn.getChildAt(i);
-            if (c instanceof TextView) {
-                ((TextView) c).setText(chinaMirror != null && chinaMirror
-                        ? "镜像 · 开" : "国内镜像");
-                ((TextView) c).setTextColor(ui.col(
-                        chinaMirror != null && chinaMirror ? M3.PRIMARY : M3.ON_SURFACE_VARIANT));
-            }
-        }
-    }
-
-    /** 切换 chinaMirror：写内核，回包是整份 settings。 */
-    private void toggleChinaMirror(LinearLayout btn) {
-        final boolean target = !(chinaMirror != null && chinaMirror);
-        btn.setEnabled(false);
-        host.bg(() -> {
-            // 写插件源：开 → npmmirror（国内），关 → 官方 registry.npmjs.org
-            final String url = target
-                    ? "https://registry.npmmirror.com"
-                    : "https://registry.npmjs.org";
-            final MagpieApi.Result r = MagpieApi.post(host, "/api/plugins/registry",
-                    "{\"url\":\"" + url + "\"}", 20000);
-            final boolean ok = r != null && r.ok();
-            host.post(() -> {
-                btn.setEnabled(true);
-                if (!ok) {
-                    host.toastPublic("设不上：" + (r.error == null ? "核心未响应" : r.error));
-                    return;
-                }
-                chinaMirror = target;
-                refreshMirrorLabel(btn);
-                host.toastPublic(target
-                        ? "国内镜像已开：插件走国内源"
-                        : "国内镜像已关：插件走国际源");
-            });
-        });
-    }
-
     /** 工具栏一行：刷新模型 / 全部模型 / 添加供应商（横向可滑动）。 */
     private View expandAllBar() {
         // 天光这类「只有一个亮蓝作强调」的主题：三颗马卡龙色胶囊会跳出去，
@@ -903,22 +814,9 @@ final class NativePageAccounts extends NativePage {
                 new android.content.Intent(host, AddProviderActivity.class)));
         row.addView(addProvider, alp);
 
-        // 国内镜像开关：放在工具栏最后一格。
-        // 内核 settings.chinaMirror 一开，npm 插件源和部分供应商端点会走国内镜像，
-        // 国内网络下装插件快很多。状态从 /api/settings 读，点一下写回。
-        LinearLayout mirrorBtn = ui.actionButton(R.drawable.ic_link,
-                chinaMirror != null && chinaMirror ? "镜像 · 开" : "国内镜像",
-                0, false, Pastel.MINT);
-        LinearLayout.LayoutParams mlp2 = ui.wrap();
-        mlp2.leftMargin = ui.dp(8);
-        mirrorBtn.setOnClickListener(v -> toggleChinaMirror(mirrorBtn));
-        row.addView(mirrorBtn, mlp2);
-
         // 「全部展开 / 全部收起」那颗切换胶囊已按用户要求去掉：
         // 每家供应商卡片自己就有展开箭头，整页一键展开用得少，还占掉一行右侧的位置。
         // 想一键收起仍然可以再点一次底部「账号」tab（见 collapseAllOnRetap）。
-        toolbarRef = row;
-        loadChinaMirror();
         return ui.hScroll(row);
     }
 
