@@ -712,17 +712,44 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         pageHost = new SwipePager(this, ui);
-        // 横向滑动切 tab（方案 A：抬手直接切，不做跟手拖动）
-        ((SwipePager) pageHost).setOnSwipe(direction -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
+        // 横向滑动切 tab：跟手拖动 + 松手吸附/回弹。
+        //
+        // 以前是「纯抬手判定」——手指滑过去屏幕纹丝不动，松手才突然换页，
+        // 手感发飘。现在拖动时当前页跟着手指平移（乘 0.9 做阻尼），
+        // 松手按位移或甩动速度决定切还是弹回。
+        ((SwipePager) pageHost).setOnSwipe(new SwipePager.OnSwipe() {
+            @Override
+            public void onDrag(float dx, float width) {
+                View cur = pageHost.getChildAt(0);
+                if (cur == null) {
+                    return;
+                }
+                // 到头了还给阻尼，但拖不动 —— 让用户感到边界
+                int target = tab + (dx < 0 ? 1 : -1);
+                boolean hasNeighbor = target >= TAB_OVERVIEW && target <= TAB_ROUTES;
+                cur.setTranslationX(dx * (hasNeighbor ? 0.9f : 0.25f));
             }
-            int next = tab + direction;
-            // 到底/到顶就不动，不做循环
-            if (next < TAB_OVERVIEW || next > TAB_ROUTES) {
-                return;
+
+            @Override
+            public void onRelease(boolean cut, int dir) {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                View cur = pageHost.getChildAt(0);
+                int next = tab + dir;
+                boolean canGo = next >= TAB_OVERVIEW && next <= TAB_ROUTES;
+                if (cur != null) {
+                    if (!cut || !canGo) {
+                        // 不够远或到头：弹回原位
+                        cur.animate().translationX(0f).setDuration(160).start();
+                        return;
+                    }
+                    cur.setTranslationX(0f);
+                }
+                if (cut && canGo) {
+                    selectTab(next, true);
+                }
             }
-            selectTab(next, true);
         });
         shell.addView(pageHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
