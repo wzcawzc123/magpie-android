@@ -114,6 +114,14 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     private FrameLayout pageHost;
     private LinearLayout tabBar;
 
+    // 切页动画时长（ms）。太短像瞬移，太长发飘。
+    /** 旧页滑出屏幕。 */
+    private static final int SLIDE_OUT_MS = 180;
+    /** 新页从侧面滑进来。 */
+    private static final int SLIDE_IN_MS = 220;
+    /** 不够远时滑回原位。 */
+    private static final int REBOUND_MS = 170;
+
     // ===== 底栏上滑隐藏 / 下滑出现 =====
     /** 底部渐隐罩（和底栏一起藏/露，否则底栏下去后会留一条模糊带）。 */
     private View fade;
@@ -735,20 +743,53 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 if (isFinishing() || isDestroyed()) {
                     return;
                 }
-                View cur = pageHost.getChildAt(0);
-                int next = tab + dir;
-                boolean canGo = next >= TAB_OVERVIEW && next <= TAB_ROUTES;
-                if (cur != null) {
-                    if (!cut || !canGo) {
-                        // 不够远或到头：弹回原位
-                        cur.animate().translationX(0f).setDuration(160).start();
-                        return;
-                    }
-                    cur.setTranslationX(0f);
+                final View cur = pageHost.getChildAt(0);
+                final int next = tab + dir;
+                final boolean canGo = next >= TAB_OVERVIEW && next <= TAB_ROUTES;
+                if (cur == null) {
+                    return;
                 }
-                if (cut && canGo) {
-                    selectTab(next, true);
+                if (!cut || !canGo) {
+                    // 不够远或到头：滑回原位。用 Decelerate 收尾，
+                    // 比线性更像「被弹回来」。
+                    cur.animate().translationX(0f)
+                            .setDuration(REBOUND_MS)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                            .start();
+                    return;
                 }
+                // 够远：先把当前页滑出屏幕，滑完再换页。
+                // 以前是 setTranslationX(0) 后立刻 selectTab —— 画面一顿，
+                // 看着像瞬移；现在让旧页真的走出去、新页从对面滑进来。
+                final float outX = -dir * (float) pageHost.getWidth();
+                cur.animate().translationX(outX)
+                        .setDuration(SLIDE_OUT_MS)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f))
+                        .withEndAction(() -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            cur.setTranslationX(0f);   // 归位，避免下次复用时带偏移
+                            selectTab(next, true);
+                            // selectTab 换完页后，把新页从对面放进来看一眼
+                            View fresh = pageHost.getChildAt(0);
+                            if (fresh != null && fresh != cur) {
+                                final View fv = fresh;
+                                final float startX = dir * pageHost.getWidth() * 0.3f;
+                                // 必须等 addView 的布局跑完再设起始位置，
+                                // 否则会被这一帧的 layout 覆盖掉，动画从 0 开始等于没动。
+                                fv.post(() -> {
+                                    fv.setTranslationX(startX);
+                                    fv.setAlpha(0.35f);
+                                    fv.animate().translationX(0f).alpha(1f)
+                                            .setDuration(SLIDE_IN_MS)
+                                            .setInterpolator(
+                                                    new android.view.animation.DecelerateInterpolator(1.5f))
+                                            .start();
+                                });
+                            }
+                        })
+                        .start();
             }
         });
         shell.addView(pageHost, new LinearLayout.LayoutParams(

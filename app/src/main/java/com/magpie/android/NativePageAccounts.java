@@ -931,7 +931,9 @@ final class NativePageAccounts extends NativePage {
                 v -> showAllModels()), weight());
         strip.addView(trackSplit());
         strip.addView(trackAction(R.drawable.ic_link, "添加供应商",
-                v -> host.openProvidersPage()), weight());
+                v -> host.startActivity(
+                        new android.content.Intent(host, AddProviderActivity.class))),
+                weight());
 
         wrap.addView(strip);
         return wrap;
