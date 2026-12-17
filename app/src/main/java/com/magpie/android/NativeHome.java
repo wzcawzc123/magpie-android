@@ -720,6 +720,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         pageHost = new SwipePager(this, ui);
+        // 铺一层页面底色：双页并排万一某帧还没就位，露出的也是「页面边缘」
+        // 而不是 Activity 的灰底，看着不像掉了块内容。
+        pageHost.setBackgroundColor(ui.col(M3.SURFACE));
         // 横向滑动切 tab：跟手拖动 + 松手吸附/回弹。
         //
         // 以前是「纯抬手判定」——手指滑过去屏幕纹丝不动，松手才突然换页，
@@ -732,10 +735,50 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 if (cur == null) {
                     return;
                 }
-                // 到头了还给阻尼，但拖不动 —— 让用户感到边界
                 int target = tab + (dx < 0 ? 1 : -1);
                 boolean hasNeighbor = target >= TAB_OVERVIEW && target <= TAB_ROUTES;
-                cur.setTranslationX(dx * (hasNeighbor ? 0.9f : 0.25f));
+                if (!hasNeighbor) {
+                    // 到头了：给强阻尼，拖不动 —— 让用户感到边界
+                    cur.setTranslationX(dx * 0.25f);
+                    return;
+                }
+                // 双页并排：把目标页也摆进来，两页一起跟手走，
+                // 中间就不会露出空白。目标页优先用已缓存的实例。
+                View nxt = ensureNeighborPage(target, width, dx < 0);
+                float shift = dx * 0.9f;
+                cur.setTranslationX(shift);
+                if (nxt != null) {
+                    nxt.setTranslationX(shift + (dx < 0 ? width : -width));
+                }
+            }
+
+            /** 把 target 页摆进 pageHost（摆在屏幕另一侧），返回它。 */
+            private View ensureNeighborPage(int target, float width, boolean toLeft) {
+                NativePage np = pages[target];
+                if (np == null) {
+                    np = createPage(target);
+                    pages[target] = np;
+                }
+                View v = np.view();
+                if (v.getParent() != pageHost) {
+                    if (v.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) v.getParent()).removeView(v);
+                    }
+                    pageHost.addView(v, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT));
+                }
+                return v;
+            }
+
+            /** 松手后把临时摆进来的邻居页撤掉，只留当前页。 */
+            private void dropNeighbors(View keep) {
+                for (int i = pageHost.getChildCount() - 1; i >= 0; i--) {
+                    View c = pageHost.getChildAt(i);
+                    if (c != keep) {
+                        pageHost.removeViewAt(i);
+                    }
+                }
             }
 
             @Override
@@ -749,6 +792,17 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 if (cur == null) {
                     return;
                 }
+                // 找到拖动时摆进来的邻居页（如果有）
+                View neigh = null;
+                for (int i = 0; i < pageHost.getChildCount(); i++) {
+                    View c = pageHost.getChildAt(i);
+                    if (c != cur) {
+                        neigh = c;
+                        break;
+                    }
+                }
+                final View fNeigh = neigh;
+                final float w = pageHost.getWidth();
                 if (!cut || !canGo) {
                     // 不够远或到头：滑回原位。用 Decelerate 收尾，
                     // 比线性更像「被弹回来」。
@@ -756,12 +810,53 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                             .setDuration(REBOUND_MS)
                             .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
                             .start();
+                    if (fNeigh != null) {
+                        final float nx = fNeigh.getTranslationX();
+                        final float back = nx > 0 ? w : -w;
+                        fNeigh.animate().translationX(back)
+                                .setDuration(REBOUND_MS)
+                                .setInterpolator(
+                                        new android.view.animation.DecelerateInterpolator(1.6f))
+                                .withEndAction(() -> dropNeighbors(cur))
+                                .start();
+                    }
                     return;
                 }
                 // 够远：先把当前页滑出屏幕，滑完再换页。
                 // 以前是 setTranslationX(0) 后立刻 selectTab —— 画面一顿，
                 // 看着像瞬移；现在让旧页真的走出去、新页从对面滑进来。
-                final float outX = -dir * (float) pageHost.getWidth();
+                final float outX = -dir * w;
+                // 有邻居页：两页一起滑到位，滑完只留新页 —— 这是真正的翻页。
+                // 没邻居（预建失败）：退回旧做法，滑出去再换。
+                cur.animate().translationX(outX)
+                        .setDuration(SLIDE_OUT_MS)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f))
+                        .start();
+                if (fNeigh != null) {
+                    fNeigh.animate().translationX(0f)
+                            .setDuration(SLIDE_OUT_MS)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f))
+                            .withEndAction(() -> {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+                                // 换 tab 但不重建视图：pages[] 里已经有这一页，
+                                // selectTab 会复用同一个实例
+                                selectTab(next, true);
+                                View now = pages[next] == null ? null : pages[next].view();
+                                if (now != null) {
+                                    now.setTranslationX(0f);
+                                    now.setAlpha(1f);
+                                }
+                                if (cur != now) {
+                                    cur.setTranslationX(0f);
+                                    cur.setAlpha(1f);
+                                }
+                                dropNeighbors(now == null ? cur : now);
+                            })
+                            .start();
+                    return;
+                }
                 cur.animate().translationX(outX)
                         .setDuration(SLIDE_OUT_MS)
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f))
@@ -769,27 +864,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                             if (isFinishing() || isDestroyed()) {
                                 return;
                             }
-                            cur.setTranslationX(0f);   // 归位，避免下次复用时带偏移
+                            cur.setTranslationX(0f);
                             selectTab(next, true);
-                            // selectTab 换完页后，把新页从对面放进来看一眼
-                            View fresh = pageHost.getChildAt(0);
-                            if (fresh != null && fresh != cur) {
-                                final View fv = fresh;
-                                final float startX = dir * pageHost.getWidth() * 0.3f;
-                                // 必须等 addView 的布局跑完再设起始位置，
-                                // 否则会被这一帧的 layout 覆盖掉，动画从 0 开始等于没动。
-                                fv.post(() -> {
-                                    fv.setTranslationX(startX);
-                                    fv.setAlpha(0.35f);
-                                    fv.animate().translationX(0f).alpha(1f)
-                                            .setDuration(SLIDE_IN_MS)
-                                            .setInterpolator(
-                                                    new android.view.animation.DecelerateInterpolator(1.5f))
-                                            .start();
-                                });
-                            }
-                        })
-                        .start();
+                        }).start();
             }
         });
         shell.addView(pageHost, new LinearLayout.LayoutParams(

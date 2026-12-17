@@ -74,6 +74,11 @@ public class AddProviderActivity extends Activity {
 
     private Ui ui;
     private int tab; // 0 供应商 / 1 插件 / 2 已安装，唯一导航状态
+
+    /** 内核 settings.chinaMirror（国内镜像）：影响 npm 插件源与部分供应商端点。 */
+    private Boolean chinaMirror;
+    /** 写镜像设置时置位，避免开关回调互相打断。 */
+    private boolean mirrorBusy;
     private SwipePager pager;
     private LinearLayout strip;
     private final ScrollView[] pageScroll = new ScrollView[3];
@@ -251,6 +256,31 @@ public class AddProviderActivity extends Activity {
     // 外壳：标题 + 双 tag + SwipePager
     // ------------------------------------------------------------------
 
+    /** 读一次 chinaMirror 并刷开关；成功后缓存，不重复请求。 */
+    private void loadChinaMirror(final ToggleSwitch sw, final TextView label) {
+        if (chinaMirror != null) {
+            sw.setChecked(chinaMirror);
+            return;
+        }
+        new Thread(() -> {
+            final MagpieApi.Result r = MagpieApi.cached(this, "/api/settings");
+            if (!r.ok() || r.body == null) {
+                return;
+            }
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(r.body);
+                final boolean on = o.optBoolean("chinaMirror", false);
+                runOnUiThread(() -> {
+                    chinaMirror = on;
+                    mirrorBusy = true;      // 程序设置，不要触发写回
+                    sw.setChecked(on);
+                    mirrorBusy = false;
+                });
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
     private void buildShell() {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(ui.pageBg());
@@ -274,7 +304,44 @@ public class AddProviderActivity extends Activity {
         title.setContentDescription("供应商管理标题");
         titleRow.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // 右上角「国内镜像」开关：内核 settings.chinaMirror 一开，
+        // npm 插件源和部分供应商端点走国内镜像，国内网络下装插件快很多。
+        LinearLayout mirrorBox = ui.row();
+        mirrorBox.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mirrorLabel = ui.text("国内镜像", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        mirrorBox.addView(mirrorLabel);
+        final ToggleSwitch mirrorSw = new ToggleSwitch(this, ui,
+                chinaMirror != null && chinaMirror);
+        LinearLayout.LayoutParams mswlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mswlp.leftMargin = ui.dp(8);
+        mirrorBox.addView(mirrorSw, mswlp);
+        mirrorSw.setOnCheckedChangeListener((b, checked) -> {
+            if (mirrorBusy) {
+                return;
+            }
+            mirrorBusy = true;
+            mirrorSw.setEnabled(false);
+            new Thread(() -> {
+                final MagpieApi.Result r = MagpieApi.post(this, "/api/settings/update-mirror",
+                        "{\"chinaMirror\":" + checked + "}", 15000);
+                runOnUiThread(() -> {
+                    mirrorBusy = false;
+                    mirrorSw.setEnabled(true);
+                    if (!r.ok()) {
+                        mirrorSw.setChecked(!checked);
+                        toast(r.error == null ? "设不上：核心未响应" : "设不上：" + r.error);
+                        return;
+                    }
+                    chinaMirror = checked;
+                    toast(checked ? "国内镜像已开：插件走国内源" : "国内镜像已关：插件走国际源");
+                });
+            });
+        });
+        titleRow.addView(mirrorBox);
         shell.addView(titleRow);
+        loadChinaMirror(mirrorSw, mirrorLabel);
 
         shell.addView(buildTags());
         shell.addView(buildSearchHost());
