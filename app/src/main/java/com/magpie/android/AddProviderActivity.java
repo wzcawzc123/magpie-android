@@ -263,20 +263,27 @@ public class AddProviderActivity extends Activity {
             return;
         }
         new Thread(() -> {
-            // 注意：MagpieApi.cached 只回放 PageCache 里已有的副本，
-            // 这条路径没被缓存过时它返回 **null**（不是 Result），
-            // 之前用 r.ok() 直接空指针，异常被 catch 吃掉，开关就一直是关的。
-            // 这里改用 get 真发请求。
-            final MagpieApi.Result r = MagpieApi.get(this, "/api/settings", 6000, 20000);
+            // 镜像状态不在 /api/settings 里：chinaMirror 是个只读的派生标志，
+            // 写它不落盘（实测 POST update-mirror {chinaMirror:false} 回包仍是 true）。
+            // 真正的开关是插件源 registry.url，在 /api/plugins 里：
+            //   {"registry":{"url":"https://registry.npmmirror.com","from":"china"}}
+            // from 为 "china" 或 url 含 npmmirror 就算国内镜像。
+            final MagpieApi.Result r = MagpieApi.get(this, "/api/plugins", 6000, 20000);
             if (r == null || !r.ok() || r.body == null) {
                 return;
             }
             try {
                 org.json.JSONObject o = new org.json.JSONObject(r.body);
-                final boolean on = o.optBoolean("chinaMirror", false);
+                org.json.JSONObject reg = o.optJSONObject("registry");
+                String url = reg == null ? "" : reg.optString("url", "");
+                String from = reg == null ? "" : reg.optString("from", "");
+                final boolean on = "china".equals(from)
+                        || url.contains("npmmirror")
+                        || url.contains("taobao")
+                        || url.contains("cnpmjs");
                 runOnUiThread(() -> {
                     chinaMirror = on;
-                    mirrorBusy = true;      // 程序设置，不要触发写回
+                    mirrorBusy = true;      // 程序设置，不触发写回
                     sw.setChecked(on);
                     mirrorBusy = false;
                 });
@@ -328,8 +335,12 @@ public class AddProviderActivity extends Activity {
             mirrorBusy = true;
             mirrorSw.setEnabled(false);
             new Thread(() -> {
-                final MagpieApi.Result r = MagpieApi.post(this, "/api/settings/update-mirror",
-                        "{\"chinaMirror\":" + checked + "}", 15000);
+                // 写插件源：开 → npmmirror（国内），关 → 官方 registry.npmjs.org
+                final String url = checked
+                        ? "https://registry.npmmirror.com"
+                        : "https://registry.npmjs.org";
+                final MagpieApi.Result r = MagpieApi.post(this, "/api/plugins/registry",
+                        "{\"url\":\"" + url + "\"}", 20000);
                 runOnUiThread(() -> {
                     mirrorBusy = false;
                     mirrorSw.setEnabled(true);
