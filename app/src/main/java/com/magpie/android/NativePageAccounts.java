@@ -787,26 +787,42 @@ final class NativePageAccounts extends NativePage {
         return vendor;
     }
 
-    /** 读内核的 chinaMirror；一次成功后缓存，避免每次画工具栏都请求。 */
+    /**
+     * 读插件源状态；一次成功后缓存，避免每次画工具栏都请求。
+     *
+     * <p>镜像状态不在 /api/settings 里：chinaMirror 是只读派生标志，写不进去。
+     * 真正的开关是插件源 registry.url，在 /api/plugins：
+     * {@code {"registry":{"url":"https://registry.npmmirror.com","from":"china"}}}
+     *
+     * <p>注意不能再走 {@code MagpieApi.cached}：那条路径没被缓存过时返回
+     * <b>null</b>（不是 Result），直接 r.ok() 会空指针闪退 —— 之前切主题、
+     * 滑到账号页必崩就是这个。
+     */
     private void loadChinaMirror() {
         if (chinaMirror != null) {
             return;
         }
         host.bg(() -> {
-            MagpieApi.Result r = MagpieApi.cached(host, "/api/settings");
-            if (r.ok() && r.body != null) {
-                try {
-                    org.json.JSONObject o = new org.json.JSONObject(r.body);
-                    final boolean on = o.optBoolean("chinaMirror", false);
-                    host.post(() -> {
-                        chinaMirror = on;
-                        // 状态变了要重画工具栏上的文字
-                        if (toolbarRef != null) {
-                            refreshMirrorLabel(toolbarRef);
-                        }
-                    });
-                } catch (Exception ignored) {
-                }
+            final MagpieApi.Result r = MagpieApi.get(host, "/api/plugins", 6000, 20000);
+            if (r == null || !r.ok() || r.body == null) {
+                return;
+            }
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(r.body);
+                org.json.JSONObject reg = o.optJSONObject("registry");
+                String url = reg == null ? "" : reg.optString("url", "");
+                String from = reg == null ? "" : reg.optString("from", "");
+                final boolean on = "china".equals(from)
+                        || url.contains("npmmirror")
+                        || url.contains("taobao")
+                        || url.contains("cnpmjs");
+                host.post(() -> {
+                    chinaMirror = on;
+                    if (toolbarRef != null) {
+                        refreshMirrorLabel(toolbarRef);
+                    }
+                });
+            } catch (Exception ignored) {
             }
         });
     }
@@ -835,9 +851,13 @@ final class NativePageAccounts extends NativePage {
         final boolean target = !(chinaMirror != null && chinaMirror);
         btn.setEnabled(false);
         host.bg(() -> {
-            MagpieApi.Result r = MagpieApi.post(host, "/api/settings/update-mirror",
-                    "{\"chinaMirror\":" + target + "}", 15000);
-            final boolean ok = r.ok();
+            // 写插件源：开 → npmmirror（国内），关 → 官方 registry.npmjs.org
+            final String url = target
+                    ? "https://registry.npmmirror.com"
+                    : "https://registry.npmjs.org";
+            final MagpieApi.Result r = MagpieApi.post(host, "/api/plugins/registry",
+                    "{\"url\":\"" + url + "\"}", 20000);
+            final boolean ok = r != null && r.ok();
             host.post(() -> {
                 btn.setEnabled(true);
                 if (!ok) {
