@@ -189,11 +189,15 @@ public class UpdateActivity extends Activity {
     }
 
     private void showTestResult(String result) {
-        new AlertDialog.Builder(this)
+        AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle(R.string.update_test_result)
                 .setMessage(result)
                 .setPositiveButton(android.R.string.ok, null)
-                .show();
+                .create();
+        // 检测结果要让用户看到：点外部不再静默关掉
+        d.setCanceledOnTouchOutside(false);
+        d.setCancelable(false);
+        d.show();
     }
 
     private int dp(int v) {
@@ -365,11 +369,15 @@ public class UpdateActivity extends Activity {
         if (busy || Updater.isRunning()) {
             return;
         }
-        new AlertDialog.Builder(this)
+        AlertDialog d = new AlertDialog.Builder(this)
                 .setMessage(R.string.update_confirm_rollback)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, w) -> doRollback())
-                .show();
+                .setPositiveButton(android.R.string.ok, (d2, w) -> doRollback())
+                .create();
+        // 回滚是不可逆操作：必须明确点「取消」或「确定」
+        d.setCanceledOnTouchOutside(false);
+        d.setCancelable(false);
+        d.show();
     }
 
     private void doRollback() {

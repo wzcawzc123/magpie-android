@@ -72,6 +72,10 @@ final class ShellUpdateFlow {
             if (onStyle != null) {
                 onStyle.apply(dlg);
             }
+                        // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
+            // 六个提示都带按钮，不会出现「关不掉」。
+            dlg.setCanceledOnTouchOutside(false);
+            dlg.setCancelable(false);
             dlg.show();
         });
     }
@@ -92,7 +96,11 @@ final class ShellUpdateFlow {
                 if (onStyle != null) {
                     onStyle.apply(dlg);
                 }
-                dlg.show();
+                            // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
+            // 六个提示都带按钮，不会出现「关不掉」。
+            dlg.setCanceledOnTouchOutside(false);
+            dlg.setCancelable(false);
+            dlg.show();
                 return;
             }
             if (!ShellUpdater.newer(r.latestTag, local)) {
@@ -104,7 +112,11 @@ final class ShellUpdateFlow {
                 if (onStyle != null) {
                     onStyle.apply(dlg);
                 }
-                dlg.show();
+                            // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
+            // 六个提示都带按钮，不会出现「关不掉」。
+            dlg.setCanceledOnTouchOutside(false);
+            dlg.setCancelable(false);
+            dlg.show();
                 return;
             }
             final String mirror = Prefs.shellMirror(act);
@@ -128,6 +140,10 @@ final class ShellUpdateFlow {
             if (onStyle != null) {
                 onStyle.apply(dlg);
             }
+                        // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
+            // 六个提示都带按钮，不会出现「关不掉」。
+            dlg.setCanceledOnTouchOutside(false);
+            dlg.setCancelable(false);
             dlg.show();
         });
     }
@@ -176,6 +192,10 @@ final class ShellUpdateFlow {
             if (onStyle != null) {
                 onStyle.apply(dlg);
             }
+                        // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
+            // 六个提示都带按钮，不会出现「关不掉」。
+            dlg.setCanceledOnTouchOutside(false);
+            dlg.setCancelable(false);
             dlg.show();
             return;
         }
@@ -221,7 +241,11 @@ final class ShellUpdateFlow {
                     if (onStyle != null) {
                         onStyle.apply(dlg);
                     }
-                    dlg.show();
+                                // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
+            // 六个提示都带按钮，不会出现「关不掉」。
+            dlg.setCanceledOnTouchOutside(false);
+            dlg.setCancelable(false);
+            dlg.show();
                     return;
                 }
                 Toast.makeText(act, "已下载" + pkgKindLabel(url) + "，正在打开安装器…",
