@@ -258,18 +258,34 @@ public class AddProviderActivity extends Activity {
 
     /** 读一次 chinaMirror 并刷开关；成功后缓存，不重复请求。 */
     private void loadChinaMirror(final ToggleSwitch sw, final TextView label) {
+        android.util.Log.i("MirrorTgl", "loadChinaMirror 开始, chinaMirror=" + chinaMirror);
         if (chinaMirror != null) {
-            sw.setChecked(chinaMirror);
+            mirrorBusy = true;
+            try {
+                sw.setChecked(chinaMirror);
+            } finally {
+                mirrorBusy = false;
+            }
             return;
         }
         new Thread(() -> {
-            // 镜像状态不在 /api/settings 里：chinaMirror 是只读派生标志，
-            // 写它不落盘。真正的开关是插件源 registry.url，在 /api/plugins：
-            //   {"registry":{"url":"https://registry.npmmirror.com","from":"china"}}
-            boolean on = false;
+            MagpieApi.Result r = null;
+            Throwable err = null;
+            // 请求单独 try：异常要打出来，不能和解析一起吞掉。
             try {
-                final MagpieApi.Result r = MagpieApi.get(this, "/api/plugins", 6000, 20000);
-                if (r != null && r.ok() && r.body != null) {
+                r = MagpieApi.get(this, "/api/plugins", 6000, 20000);
+                android.util.Log.i("MirrorTgl", "GET /api/plugins 返回 = "
+                        + (r == null ? "null" : ("code=" + r.code
+                        + " bodyLen=" + (r.body == null ? -1 : r.body.length())
+                        + " err=" + r.error)));
+            } catch (Throwable t) {
+                err = t;
+                android.util.Log.e("MirrorTgl", "GET /api/plugins 抛异常", t);
+            }
+
+            boolean on = false;
+            if (r != null && r.ok() && r.body != null) {
+                try {
                     org.json.JSONObject o = new org.json.JSONObject(r.body);
                     org.json.JSONObject reg = o.optJSONObject("registry");
                     String url = reg == null ? "" : reg.optString("url", "");
@@ -278,15 +294,19 @@ public class AddProviderActivity extends Activity {
                             || url.contains("npmmirror")
                             || url.contains("taobao")
                             || url.contains("cnpmjs");
+                    android.util.Log.i("MirrorTgl", "registry.url=" + url
+                            + " from=" + from + " → on=" + on);
+                } catch (Throwable t) {
+                    android.util.Log.e("MirrorTgl", "解析 registry 失败", t);
                 }
-            } catch (Exception ignored) {
+            } else if (err == null) {
+                android.util.Log.w("MirrorTgl", "拿不到 /api/plugins，保持开关原状");
             }
+
             final boolean finalOn = on;
             runOnUiThread(() -> {
                 chinaMirror = finalOn;
-                // 用 mirrorBusy 包住 setChecked，避免触发写回；
-                // 无论成功失败都要复位，否则之后所有点击都被
-                // `if (mirrorBusy) return;` 吃掉 —— 之前「开关打不开」就是这个。
+                android.util.Log.i("MirrorTgl", "界面 setChecked(" + finalOn + ")");
                 mirrorBusy = true;
                 try {
                     sw.setChecked(finalOn);
@@ -337,6 +357,7 @@ public class AddProviderActivity extends Activity {
             if (mirrorBusy) {
                 return;   // 程序化 setChecked，不写回
             }
+            android.util.Log.i("MirrorTgl", "点击 → 写 " + checked);
             mirrorBusy = true;
             mirrorSw.setEnabled(false);
             new Thread(() -> {
@@ -349,6 +370,8 @@ public class AddProviderActivity extends Activity {
                 runOnUiThread(() -> {
                     mirrorBusy = false;
                     mirrorSw.setEnabled(true);
+                    android.util.Log.i("MirrorTgl", "POST registry → "
+                            + (r == null ? "null" : ("code=" + r.code)));
                     if (r == null || !r.ok()) {
                         mirrorSw.setChecked(!checked);
                         toast(r == null || r.error == null
@@ -362,7 +385,9 @@ public class AddProviderActivity extends Activity {
         });
         titleRow.addView(mirrorBox);
         shell.addView(titleRow);
-        loadChinaMirror(mirrorSw, mirrorLabel);
+        // 延后到下一帧再读：buildShell 里控件还没 attach 到窗口，
+        // 这一帧 setChecked 会被后面的布局/状态同步覆盖掉。
+        mirrorSw.post(() -> loadChinaMirror(mirrorSw, mirrorLabel));
 
         shell.addView(buildTags());
         shell.addView(buildSearchHost());

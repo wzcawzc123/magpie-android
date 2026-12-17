@@ -263,6 +263,15 @@ final class MagpieApi {
     /** GET + 401 自愈：检测到 401 就重启网关对齐 key，然后只重试一次。 */
     static Result get(Context ctx, String path, int connectMs, int readMs) {
         Result r = getOnce(ctx, path, connectMs, readMs);
+        // req 在异常时返回 null（见 req 末尾的 catch）。以前这里直接摸
+        // r.code，网络一抖就 NPE —— 调用方的 catch 又把异常吞掉，
+        // 表现为「请求没发出去、界面没反应」，极难定位。
+        if (r == null) {
+            Result fail = new Result();
+            fail.code = -1;
+            fail.error = "连不上核心（网关可能没起）";
+            return fail;
+        }
         if (r.code != 401) {
             return r;
         }
@@ -347,6 +356,12 @@ final class MagpieApi {
 
     static Result post(Context ctx, String path, String json, int readMs) {
         Result r = req(ctx, "POST", path, json, CONNECT_MS, readMs);
+        if (r == null) {
+            Result fail = new Result();
+            fail.code = -1;
+            fail.error = "连不上核心（网关可能没起）";
+            return fail;
+        }
         if (r.code == 401 && GatewayService.portConflict == 0 && claimHeal()) {
             final Context app = ctx.getApplicationContext();
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
