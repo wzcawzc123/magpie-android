@@ -387,6 +387,7 @@ final class RunConditions {
             w.setGravity(Gravity.BOTTOM);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
+        Ui.clearSystemBarContrast(dialog.getWindow());
         dialog.show();
     }
 

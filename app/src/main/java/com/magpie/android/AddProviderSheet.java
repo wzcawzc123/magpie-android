@@ -143,6 +143,7 @@ final class AddProviderSheet {
             int screenH = act.getResources().getDisplayMetrics().heightPixels;
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (int) (screenH * 0.86f));
         }
+        Ui.clearSystemBarContrast(dialog.getWindow());
         dialog.show();
     }
 

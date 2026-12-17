@@ -611,7 +611,7 @@ final class CacheCleaner {
         updateAutoHint.run();
 
         LinearLayout autoRow = ui.row();
-        final android.widget.Switch autoSw = new android.widget.Switch(act);
+        final Toggle autoSw = ui.toggle(false);
         autoSw.setText("开启定时清理");
         autoSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
         autoSw.setTextColor(ui.col(M3.ON_SURFACE));

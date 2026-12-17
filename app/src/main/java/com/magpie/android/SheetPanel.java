@@ -97,6 +97,13 @@ final class SheetPanel {
         if (w != null) {
             w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setGravity(Gravity.BOTTOM);
+            // 沉浸必需：系统会在透明的状态栏/导航条底下垫一层「对比度遮罩」，
+            // 浅色弹层上显成一条黑边。系统栏区域由身后的 Activity 绘制，
+            // 不关掉这层遮罩，弹层自己的底色再白也透不出来。
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            }
             int hp = act.getResources().getDisplayMetrics().heightPixels;
             int maxH = (int) (hp * 0.88f);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(maxH, hp));

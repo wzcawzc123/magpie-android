@@ -492,6 +492,7 @@ final class UsageFilterView {
             w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 

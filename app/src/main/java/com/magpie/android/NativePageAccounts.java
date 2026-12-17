@@ -629,7 +629,7 @@ final class NativePageAccounts extends NativePage {
             }
         }
         order.addAll(pluginOnly);
-        final Map<String, android.widget.Switch> live = new LinkedHashMap<>();
+        final Map<String, Toggle> live = new LinkedHashMap<>();
         for (String vendor : order) {
             Boolean on = sw.get(vendor);
             if (on == null) {
@@ -644,7 +644,7 @@ final class NativePageAccounts extends NativePage {
             int offN = Checkins.offAccountCount(checkinState, vendorKey,
                     quotasFor(vendorKey));
 
-            android.widget.Switch swv = new android.widget.Switch(host);
+            Toggle swv = ui.toggle(false);
             swv.setText(name);
             swv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(14.5f));
             swv.setTextColor(ui.col(offN > 0 ? M3.TERTIARY : M3.ON_SURFACE));
@@ -692,6 +692,7 @@ final class NativePageAccounts extends NativePage {
                 .setCancelable(true)
                 .create();
         host.styleDialogPublic(dlg);
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 

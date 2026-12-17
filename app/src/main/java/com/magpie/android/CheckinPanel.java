@@ -60,6 +60,7 @@ final class CheckinPanel {
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
 
         final JSONObject[] stateRef = {null};

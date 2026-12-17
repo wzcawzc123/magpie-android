@@ -69,7 +69,7 @@ final class FloatingBallSheet {
         ballCard.addView(cardHead(act, ui, R.drawable.ic_aperture,
                 "悬浮球", "屏幕上一个小圆球，可拖动、点击进 App"));
 
-        final android.widget.Switch ballSw = switchRow(act, ui, "显示悬浮球",
+        final Toggle ballSw = switchRow(act, ui, "显示悬浮球",
                 Prefs.ballEnabled(act));
         ballCard.addView(ballSw);
 
@@ -90,7 +90,7 @@ final class FloatingBallSheet {
 
         // 允许拖到屏幕外：默认开（原有行为）。关掉后拖动会被夹在可视区域内，
         // 就不会出现「拖出去够不着、只能靠复位拉回来」的情况。
-        final android.widget.Switch offSw = switchRow(act, ui, "允许拖到屏幕外",
+        final Toggle offSw = switchRow(act, ui, "允许拖到屏幕外",
                 Prefs.ballAllowOffscreen(act));
         offSw.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setBallAllowOffscreen(act, checked);
@@ -114,7 +114,7 @@ final class FloatingBallSheet {
         keepCard.addView(cardHead(act, ui, R.drawable.ic_shield_check,
                 "保活窗口", "一个几乎看不见的小窗口，专门用来防冻结"));
 
-        final android.widget.Switch keepSw = switchRow(act, ui, "启用保活窗口",
+        final Toggle keepSw = switchRow(act, ui, "启用保活窗口",
                 Prefs.keepAliveEnabled(act));
         keepCard.addView(keepSw);
 
@@ -210,8 +210,8 @@ final class FloatingBallSheet {
         return row;
     }
 
-    private static android.widget.Switch switchRow(Activity act, Ui ui, String label, boolean on) {
-        android.widget.Switch sw = new android.widget.Switch(act);
+    private static Toggle switchRow(Activity act, Ui ui, String label, boolean on) {
+        Toggle sw = ui.toggle(false);
         sw.setText(label);
         sw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
         sw.setTextColor(ui.col(M3.ON_SURFACE));

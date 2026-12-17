@@ -518,6 +518,7 @@ final class BackupCenter {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     Math.min(maxH, act.getResources().getDisplayMetrics().heightPixels));
         }
+        Ui.clearSystemBarContrast(dialog.getWindow());
         dialog.show();
     }
 

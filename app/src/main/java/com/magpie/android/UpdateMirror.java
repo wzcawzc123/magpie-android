@@ -205,6 +205,7 @@ final class UpdateMirror {
             w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setGravity(Gravity.BOTTOM);
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 

@@ -1858,6 +1858,16 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
      *
      * @param view 要落的页（"plugins" / "providers" / "usage" …），null 就是首页
      */
+    /**
+     * 给原生页用的网页入口。
+     *
+     * <p>私有版本带着 Intent 拼装和异常提示，页面那边不该重复一遍，
+     * 所以留一个包级转发。
+     */
+    void openWebViewFor(String view) {
+        openWebView(view);
+    }
+
     private void openWebView(String view) {
         try {
             Intent i = new Intent(this, MainActivity.class);

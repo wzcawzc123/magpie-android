@@ -30,5 +30,13 @@
         <item name="android:windowMinWidthMinor">100%</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
+        <!-- 弹层也要沉浸：不先把系统栏设透明，Dialog 父主题会给它们一个深色底，
+             结果是「弹层背景铺到边、系统栏却是另一块颜色」，看着像上灰下白两截。 -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

@@ -348,6 +348,170 @@ final class Ui {
         return (aa << 24) | (cr << 16) | (cg << 8) | cb;
     }
 
+    /**
+     * 让弹层的系统栏真透明：系统会在透明的状态栏/导航条底下垫一层「对比度遮罩」，
+     * 浅色弹层上看起来就是一条黑边/灰边。系统栏区域由身后的 Activity 绘制，
+     * 弹层自己的底色再白也透不出来 —— 必须在弹层自己的 Window 上关掉这层遮罩。
+     *
+     * <p>只有 Android 10+ 有这个 API，低版本没有遮罩层，跳过即可。
+     */
+    /**
+     * 全站统一的开关（药丸轨道 + ON/OFF 字）。行为和平台 Switch 完全一致，
+     * 各处只要把 {@code new android.widget.Switch(act)} 换成这个。
+     *
+     * <p>关态轨道与描边跟随主题：浅色主题用极浅底，深色主题用稍亮底，
+     * 免得深色页面上开关还是一块刺眼的白。
+     */
+    Toggle toggle(boolean checked) {
+        Toggle t = new Toggle(ctx);
+        int surfaceVariant = c[M3.SURFACE_VARIANT];
+        int outline = c[M3.OUTLINE_VARIANT];
+        // 关态整体比卡片略亮一档，才有「凹进去」的感觉，而不是一块白贴纸。
+        t.style(surfaceVariant, outline);
+        t.setChecked(checked);
+        return t;
+    }
+
+    /** 分段控件的选中回调。 */
+    interface OnSegment {
+        void onSegment(int index);
+    }
+
+    /**
+     * 分段控件：一条浅色轨道，等分的几个标签，选中那格是「白底 + 轻阴影」凸起。
+     *
+     * <p>为什么不用一排 RadioButton：系统单选是灰色圆圈 + 文字，五六个选项竖排
+     * 下来像表单，占地方又不精致；两三个选项时更是浪费一整行高度。
+     * 分段控件把「选哪个」压成一行，状态一眼可见。
+     *
+     * @param labels   等分标签
+     * @param selected 当前下标
+     * @param onSelect 切换回调（可空）
+     */
+    LinearLayout segmented(String[] labels, int selected, final OnSegment onSelect) {
+        final LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setBackground(round(c[M3.SURFACE_CONTAINER_HIGHEST], 12));
+        box.setPadding(dp(3), dp(3), dp(3), dp(3));
+
+        final TextView[] btns = new TextView[labels.length];
+        final int[] cur = {selected};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView b = text(labels[i], 13,
+                    idx == cur[0] ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, true);
+            b.setGravity(Gravity.CENTER);
+            // 一律单行：窄格子里宁可省略，也不折成两行把轨撑高。
+            b.setSingleLine(true);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            b.setLayoutParams(lp);
+            b.setClickable(true);
+            b.setOnClickListener(v -> {
+                if (idx == cur[0]) {
+                    return;
+                }
+                cur[0] = idx;
+                refreshSegmented(btns, cur[0]);
+                if (onSelect != null) {
+                    onSelect.onSegment(idx);
+                }
+            });
+            btns[i] = b;
+            box.addView(b);
+        }
+        refreshSegmented(btns, cur[0]);
+        return box;
+    }
+
+    /** 重画分段控件的选中态：选中格白底凸起，其余透明。 */
+    void refreshSegmented(TextView[] btns, int selected) {
+        for (int i = 0; i < btns.length; i++) {
+            TextView b = btns[i];
+            if (i == selected) {
+                b.setBackground(round(c[M3.SURFACE_CONTAINER_LOWEST], 9));
+                b.setElevation(dp(1));
+                b.setTextColor(col(M3.ON_SURFACE));
+            } else {
+                b.setBackground(null);
+                b.setElevation(0);
+                b.setTextColor(col(M3.ON_SURFACE_VARIANT));
+            }
+        }
+    }
+
+    /**
+     * 药丸单选列表：一列选项，选中的那条是主色填充 + 白字，未选的是描边胶囊。
+     *
+     * <p>比 RadioButton 更适合「四五个平级选项」：不用画圈，靠整行的填充色
+     * 表达状态，点哪行都是一次大目标点击。
+     */
+    LinearLayout pillGroup(String[] labels, int selected, final OnSegment onSelect) {
+        final LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView[] pills = new TextView[labels.length];
+        final int[] cur = {selected};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView p = text(labels[i], 14, M3.ON_SURFACE, false);
+            p.setGravity(Gravity.CENTER_VERTICAL);
+            p.setPadding(dp(18), dp(11), dp(18), dp(11));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            p.setLayoutParams(lp);
+            p.setClickable(true);
+            p.setOnClickListener(v -> {
+                if (idx == cur[0]) {
+                    return;
+                }
+                cur[0] = idx;
+                refreshPills(pills, cur[0]);
+                if (onSelect != null) {
+                    onSelect.onSegment(idx);
+                }
+            });
+            pills[i] = p;
+            box.addView(p);
+        }
+        refreshPills(pills, cur[0]);
+        return box;
+    }
+
+    void refreshPills(TextView[] pills, int selected) {
+        for (int i = 0; i < pills.length; i++) {
+            TextView p = pills[i];
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(26));
+            if (i == selected) {
+                bg.setColor(col(M3.PRIMARY));
+                p.setTextColor(col(M3.ON_PRIMARY));
+            } else {
+                bg.setColor(0x00000000);
+                bg.setStroke(Math.max(1, dp(1)), col(M3.OUTLINE_VARIANT));
+                p.setTextColor(col(M3.ON_SURFACE));
+            }
+            p.setBackground(bg);
+        }
+    }
+
+    /** 关掉系统栏对比度遮罩的共用入口（见方法体注释）。 */
+    static void clearSystemBarContrast(android.view.Window w) {
+        if (w == null) {
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            try {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     GradientDrawable round(int color, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -546,8 +710,10 @@ final class Ui {
         LinearLayout iconBox = new LinearLayout(ctx);
         iconBox.setGravity(android.view.Gravity.CENTER);
         iconBox.setBackground(round(c[M3.SECONDARY_CONTAINER], 12));
-        iconBox.addView(icon(iconRes, M3.ON_SECONDARY_CONTAINER, 18));
-        row.addView(iconBox, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        iconBox.addView(icon(iconRes, M3.ON_SECONDARY_CONTAINER, 17));
+        // 30dp 而非 32dp：和参考实现对齐，行高 11dp×2 + 30 = 52dp，
+        // 一行标题+副标题正好放下，比 32dp 更紧凑，列表整体不显松散。
+        row.addView(iconBox, new LinearLayout.LayoutParams(dp(30), dp(30)));
 
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(LinearLayout.VERTICAL);

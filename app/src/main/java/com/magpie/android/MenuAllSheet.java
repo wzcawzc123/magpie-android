@@ -438,9 +438,22 @@ final class MenuAllSheet {
         if (w != null) {
             w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setGravity(Gravity.BOTTOM);
+            // 弹层是不透明内容 + 透明窗口。系统栏区域由身后的 Activity 绘制，
+            // 系统会在透明导航条/状态栏底下垫一层「对比度遮罩」，白底上就成黑边。
+            // 显式关掉它，系统栏才真的透出我们的底色。
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            }
             // 铺到状态栏下面（含状态栏区域）：否则顶部那一条会露着被压暗的
             // 上层页面，看起来「上灰下白」两截。状态栏图标继续画在我们这层上面。
-            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            //
+            // 两个 flag 缺一不可：
+            //  · LAYOUT_IN_SCREEN  窗口不再被系统栏「挤」到中间
+            //  · LAYOUT_NO_LIMITS  允许窗口越出边界铺到导航条下面
+            //    主题里 windowIsFloating=true，只加前者底部仍会留一条缝。
+            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -552,17 +565,8 @@ final class MenuAllSheet {
 
         if (it.hasSwitch) {
             final boolean isLan = "lan".equals(it.key);
-            android.widget.Switch sw = new android.widget.Switch(act);
+            Toggle sw = ui.toggle(false);
             sw.setChecked(isLan ? Prefs.lan(act) : Prefs.hideFromRecents(act));
-            try {
-                int on = ui.col(M3.PRIMARY);
-                int off = ui.col(M3.ERROR);
-                sw.setTrackTintList(new android.content.res.ColorStateList(
-                        new int[][]{{android.R.attr.state_checked}, {-android.R.attr.state_checked}},
-                        new int[]{on, off}));
-                sw.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-            } catch (Exception ignored) {
-            }
             sw.setOnClickListener(v -> {
                 if (isLan) {
                     // 局域网要两边一起写：壳决定下次启动的绑定地址（MAGPIE_ADDR），

@@ -26,23 +26,35 @@ final class TopBarSheet {
                     @Override
                     public void build(LinearLayout list, final Dialog dlg) {
                         list.addView(ui.groupTitle(R.drawable.ic_layout_dashboard, "显示项目"));
+                        // 每项自己没背景，直接排在弹层底色上看着散。包一层白卡：
+                        // 与设置页同一套语言（白底 + 细描边 + 18dp 圆角 + 内缩）。
+                        LinearLayout itemsCard = ui.column();
+                        itemsCard.setBackground(ui.card(18));
+                        itemsCard.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+                        itemsCard.setLayoutParams(ui.matchWrap(4));
+                        list.addView(itemsCard);
 
                         // 所有开关的「刷新按钮外观」回调：切换后统一重刷，
                         // 这样面板不用关掉也能看到每行的最新状态。
                         final java.util.List<Runnable> refreshers = new java.util.ArrayList<>();
 
-                        addToggle(act, ui, list, dlg, "网关地址",
+                        addToggle(act, ui, itemsCard, dlg, "网关地址",
                                 "显示 127.0.0.1:3425（与下面「精简网关」互斥）",
                                 Prefs.TOP_ADDR, Prefs.TOP_COMPACT, refreshers);
-                        addToggle(act, ui, list, dlg, "插件",
+                        addToggle(act, ui, itemsCard, dlg, "插件",
                                 "打开 magpie 插件页", Prefs.TOP_PLUGIN, 0, refreshers);
-                        addToggle(act, ui, list, dlg, "局域网",
+                        addToggle(act, ui, itemsCard, dlg, "局域网",
                                 "局域网 / 本机 切换", Prefs.TOP_LAN, 0, refreshers);
-                        addToggle(act, ui, list, dlg, "控制后台",
+                        addToggle(act, ui, itemsCard, dlg, "控制后台",
                                 "打开完整网页控制台", Prefs.TOP_CONSOLE, 0, refreshers);
 
                         list.addView(ui.groupTitle(R.drawable.ic_file_text, "地址样式"));
-                        addToggle(act, ui, list, dlg, "精简网关",
+                        LinearLayout styleCard = ui.column();
+                        styleCard.setBackground(ui.card(18));
+                        styleCard.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+                        styleCard.setLayoutParams(ui.matchWrap(4));
+                        list.addView(styleCard);
+                        addToggle(act, ui, styleCard, dlg, "精简网关",
                                 "把地址显示成「网关」两个字（与上面「网关地址」互斥）",
                                 Prefs.TOP_COMPACT, Prefs.TOP_ADDR, refreshers);
 
@@ -143,9 +155,19 @@ final class TopBarSheet {
                     boolean newSlot = gatewayBit
                             ? (cur & (Prefs.TOP_ADDR | Prefs.TOP_COMPACT)) == 0
                             : (cur & bit) == 0;
-                    if (newSlot && Prefs.topbarVisibleCount(cur) >= 3) {
-                        android.widget.Toast.makeText(act, "顶栏最多显示 3 个，请先关掉一个",
-                                android.widget.Toast.LENGTH_SHORT).show();
+                    // 顶栏位宽按「网关胶囊是不是精简形态」分档：
+                    // 精简网关只写「网关」两个字，省下的宽度够多放一个按钮；
+                    // 显示完整地址时那两个中文字换成 127.0.0.1:3425，宽度翻倍，
+                    // 再塞第三个就会被挤成省略号。所以上限跟着形态走。
+                    boolean compactOn = Prefs.topbarOn(act, Prefs.TOP_COMPACT);
+                    int cap = compactOn ? 3 : 2;
+                    if (newSlot && Prefs.topbarVisibleCount(cur) >= cap) {
+                        android.widget.Toast.makeText(act,
+                                cap == 3
+                                        ? "顶栏最多显示 3 个，请先关掉一个"
+                                        : "没开精简网关时最多 2 个："
+                                        + "网关地址太长，再放第三个会挤成省略号",
+                                android.widget.Toast.LENGTH_LONG).show();
                         return;
                     }
                 }
@@ -155,6 +177,31 @@ final class TopBarSheet {
                         mask &= ~exclusiveBit;            // 开我 → 关掉互斥那位
                     } else if ((mask & (bit | exclusiveBit)) == 0) {
                         mask |= exclusiveBit;             // 关我 → 把互斥那位打开
+                    }
+                }
+                // 收口放在「互斥」之后：关掉精简网关会顺手把「网关地址」打开
+                // （同一颗胶囊换文案），那一步会把数量从 2 顶回 3。
+                // 所以必须等互斥处理完，按最终 mask 判断。
+                //
+                // 名额规则：精简形态只写「网关」两个字，够放 3 个；
+                // 完整地址是 127.0.0.1:3425，宽度翻倍，只能放 2 个。
+                {
+                    boolean compactEnd = (mask & Prefs.TOP_COMPACT) != 0;
+                    int capEnd = compactEnd ? 3 : 2;
+                    while (Prefs.topbarVisibleCount(mask) > capEnd) {
+                        // 谁最不重要：控制后台在网页里也能进，先收它；其次插件。
+                        int drop = (mask & Prefs.TOP_CONSOLE) != 0 ? Prefs.TOP_CONSOLE
+                                : ((mask & Prefs.TOP_PLUGIN) != 0 ? Prefs.TOP_PLUGIN
+                                : ((mask & Prefs.TOP_LAN) != 0 ? Prefs.TOP_LAN : 0));
+                        if (drop == 0) {
+                            break;   // 只剩网关胶囊，收无可收
+                        }
+                        mask &= ~drop;
+                        android.widget.Toast.makeText(act,
+                                "已隐藏「" + (drop == Prefs.TOP_CONSOLE ? "控制后台"
+                                        : drop == Prefs.TOP_PLUGIN ? "插件" : "局域网")
+                                + "」：完整网关地址更宽，顶栏只能放 2 个",
+                                android.widget.Toast.LENGTH_LONG).show();
                     }
                 }
                 Prefs.setTopbarMask(act, mask);

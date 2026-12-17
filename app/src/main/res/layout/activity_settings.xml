@@ -87,43 +87,13 @@
                 android:text="@string/settings_web_memory_hint"
                 android:textSize="12sp" />
 
-            <RadioGroup
-                android:id="@+id/web_release_group"
+            <!-- 释放时机：五档药丸由 SettingsActivity 动态填（见 setupWebReleasePicker） -->
+            <LinearLayout
+                android:id="@+id/web_release_slot"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="vertical">
-
-                <RadioButton
-                    android:id="@+id/web_release_never"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="@string/settings_web_never" />
-
-                <RadioButton
-                    android:id="@+id/web_release_10"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="@string/settings_web_10" />
-
-                <RadioButton
-                    android:id="@+id/web_release_15"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="@string/settings_web_15" />
-
-                <RadioButton
-                    android:id="@+id/web_release_30"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="@string/settings_web_30" />
-
-                <RadioButton
-                    android:id="@+id/web_release_custom"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="@string/settings_web_custom" />
-            </RadioGroup>
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
 
             <EditText
                 android:id="@+id/web_release_custom_minutes"
@@ -210,37 +180,13 @@
                 android:text="@string/settings_appearance_hint"
                 android:textSize="12sp" />
 
-            <RadioGroup
-                android:id="@+id/theme_group"
+            <!-- 外观：三段分段控件，由 SettingsActivity 动态填 -->
+            <LinearLayout
+                android:id="@+id/theme_slot"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <RadioButton
-                    android:id="@+id/theme_system"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_theme_system"
-                    android:textSize="13sp" />
-
-                <RadioButton
-                    android:id="@+id/theme_dark"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_theme_dark"
-                    android:textSize="13sp" />
-
-                <RadioButton
-                    android:id="@+id/theme_light"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_theme_light"
-                    android:textSize="13sp" />
-            </RadioGroup>
+                android:orientation="vertical" />
         </LinearLayout>
 
         <LinearLayout
@@ -267,29 +213,13 @@
                 android:text="@string/settings_units_hint"
                 android:textSize="12sp" />
 
-            <RadioGroup
-                android:id="@+id/units_group"
+            <!-- 数字单位：两段分段控件，由 SettingsActivity 动态填 -->
+            <LinearLayout
+                android:id="@+id/units_slot"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <RadioButton
-                    android:id="@+id/units_en"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_units_en"
-                    android:textSize="14sp" />
-
-                <RadioButton
-                    android:id="@+id/units_zh"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/settings_units_zh"
-                    android:textSize="14sp" />
-            </RadioGroup>
+                android:orientation="vertical" />
         </LinearLayout>
 
         <!-- 壳（APK）自更新：自动检查开关、下载镜像选择、蓝奏云入口 -->

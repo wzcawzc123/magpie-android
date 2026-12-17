@@ -115,6 +115,7 @@ final class FileManager {
                     old.dismiss();
                 }
             });
+            Ui.clearSystemBarContrast(dlg.getWindow());
             dlg.show();
         }
     }

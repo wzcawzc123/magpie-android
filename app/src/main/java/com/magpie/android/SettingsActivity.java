@@ -41,12 +41,10 @@ public class SettingsActivity extends Activity {
     private RadioGroup unitsGroup;
     private RadioGroup themeGroup;
     private Switch shellAutoCheck;
-    private RadioGroup webReleaseGroup;
-    private RadioButton webReleaseNever;
-    private RadioButton webRelease10;
-    private RadioButton webRelease15;
-    private RadioButton webRelease30;
-    private RadioButton webReleaseCustom;
+    /** 释放时机药丸列表（选中态由 Ui.pillGroup 维护，这里只记下标）。 */
+    private LinearLayout webReleasePills;
+    /** 当前选中的释放档位：0 从不 / 1 十分钟 / 2 十五 / 3 三十 / 4 自定义。 */
+    private int webReleaseSelected;
     private EditText webReleaseCustomMinutes;
 
     private int[] c;
@@ -67,12 +65,6 @@ public class SettingsActivity extends Activity {
         }
 
         port = findViewById(R.id.port);
-        webReleaseGroup = findViewById(R.id.web_release_group);
-        webReleaseNever = findViewById(R.id.web_release_never);
-        webRelease10 = findViewById(R.id.web_release_10);
-        webRelease15 = findViewById(R.id.web_release_15);
-        webRelease30 = findViewById(R.id.web_release_30);
-        webReleaseCustom = findViewById(R.id.web_release_custom);
         webReleaseCustomMinutes = findViewById(R.id.web_release_custom_minutes);
         setupWebReleasePicker();
         findViewById(R.id.open_notification_settings).setOnClickListener(v -> openNotificationSettings());
@@ -86,36 +78,35 @@ public class SettingsActivity extends Activity {
         // 「允许局域网访问」已移到原生设置页（设置 → 网关），这里不再有入口。
 
         // 外观：深色 / 浅色 / 跟随系统
-        themeGroup = findViewById(R.id.theme_group);
-        RadioButton thSystem = findViewById(R.id.theme_system);
-        RadioButton thDark = findViewById(R.id.theme_dark);
-        RadioButton thLight = findViewById(R.id.theme_light);
+        // 外观：分段控件（跟随系统 / 深色 / 浅色）。
+        // 原来是三个 RadioButton 平铺 —— 灰色圆圈 + 文字，占一整行且不精致；
+        // 分段控件把状态压成一行，选中格白底凸起，深浅主题下都看得清。
         int tm = Prefs.themeMode(this);
-        (tm == 1 ? thDark : tm == 2 ? thLight : thSystem).setChecked(true);
-        themeGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            int mode = checkedId == R.id.theme_dark ? 1
-                    : checkedId == R.id.theme_light ? 2 : 0;
-            if (mode == Prefs.themeMode(SettingsActivity.this)) {
-                return;
-            }
-            Prefs.setThemeMode(SettingsActivity.this, mode);
-            recreate();
-        });
+        LinearLayout themeSlot = findViewById(R.id.theme_slot);
+        final Ui lui = new Ui(this);
+        themeSlot.addView(lui.segmented(
+                new String[]{"跟随系统", "深色", "浅色"},
+                tm == 1 ? 1 : tm == 2 ? 2 : 0,
+                idx -> {
+                    int mode = idx == 1 ? 1 : idx == 2 ? 2 : 0;
+                    if (mode == Prefs.themeMode(SettingsActivity.this)) {
+                        return;
+                    }
+                    Prefs.setThemeMode(SettingsActivity.this, mode);
+                    recreate();
+                }));
 
         // 数字单位：英文 K/M/B ↔ 中文 万/亿，选了立刻生效
-        unitsGroup = findViewById(R.id.units_group);
-        RadioButton uEn = findViewById(R.id.units_en);
-        RadioButton uZh = findViewById(R.id.units_zh);
-        if (Prefs.unitMode(this) == 1) {
-            uZh.setChecked(true);
-        } else {
-            uEn.setChecked(true);
-        }
-        unitsGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            int mode = checkedId == R.id.units_zh ? 1 : 0;
-            Prefs.setUnitMode(SettingsActivity.this, mode);
-            NativeData.setUnitMode(mode);
-        });
+        // 数字单位：分段控件（K/M/B ↔ 万/亿），选了立刻生效。
+        LinearLayout unitsSlot = findViewById(R.id.units_slot);
+        unitsSlot.addView(new Ui(this).segmented(
+                new String[]{"K / M / B", "万 / 亿"},
+                Prefs.unitMode(this) == 1 ? 1 : 0,
+                idx -> {
+                    int mode = idx == 1 ? 1 : 0;
+                    Prefs.setUnitMode(SettingsActivity.this, mode);
+                    NativeData.setUnitMode(mode);
+                }));
 
         // 保存并重启 App。
         //
@@ -158,36 +149,43 @@ public class SettingsActivity extends Activity {
     }
 
     /** 后台 WebView 释放时间：0/15/30/用户自定义分钟。 */
+    /**
+     * 后台释放管理页 WebView 的时机：五档，用药丸列表而不是 RadioButton。
+     *
+     * <p>五个圆圈竖排像表单；药丸靠整行填充表达选中，点哪行都是一次大目标点击，
+     * 也顺手把「自定义」那档的输入框显隐挂到同一条回调上。
+     */
     private void setupWebReleasePicker() {
         int minutes = Prefs.webReleaseMinutes(this);
-        if (minutes == 10) {
-            webRelease10.setChecked(true);
-        } else if (minutes == 15) {
-            webRelease15.setChecked(true);
-        } else if (minutes == 30) {
-            webRelease30.setChecked(true);
-        } else if (minutes > 0) {
-            webReleaseCustom.setChecked(true);
+        int sel = minutes == 10 ? 1 : minutes == 15 ? 2 : minutes == 30 ? 3
+                : minutes > 0 ? 4 : 0;
+        if (sel == 4) {
             webReleaseCustomMinutes.setText(String.valueOf(minutes));
             webReleaseCustomMinutes.setVisibility(View.VISIBLE);
-        } else {
-            webReleaseNever.setChecked(true);
         }
-        webReleaseGroup.setOnCheckedChangeListener((group, id) -> {
-            webReleaseCustomMinutes.setVisibility(id == R.id.web_release_custom
-                    ? View.VISIBLE : View.GONE);
-        });
+        LinearLayout slot = findViewById(R.id.web_release_slot);
+        final Ui ui = new Ui(this);
+        final LinearLayout pills = ui.pillGroup(
+                new String[]{"从不释放", "后台 10 分钟后释放", "后台 15 分钟后释放",
+                        "后台 30 分钟后释放", "自定义时间"},
+                sel,
+                idx -> webReleaseCustomMinutes.setVisibility(
+                        idx == 4 ? View.VISIBLE : View.GONE));
+        slot.addView(pills);
+        webReleasePills = pills;
+        webReleaseSelected = sel;
     }
 
     private boolean saveWebReleasePicker() {
         int minutes = 0;
-        if (webRelease10.isChecked()) {
+        int sel = webReleaseSelected;
+        if (sel == 1) {
             minutes = 10;
-        } else if (webRelease15.isChecked()) {
+        } else if (sel == 2) {
             minutes = 15;
-        } else if (webRelease30.isChecked()) {
+        } else if (sel == 3) {
             minutes = 30;
-        } else if (webReleaseCustom.isChecked()) {
+        } else if (sel == 4) {
             try {
                 minutes = Integer.parseInt(webReleaseCustomMinutes.getText().toString().trim());
             } catch (Exception ignored) {
@@ -309,8 +307,12 @@ public class SettingsActivity extends Activity {
         for (int id : cards) {
             View card = findViewById(id);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(M3.pageBg(this, c));
-            bg.setCornerRadius(dp(20));
+            // 以前这里用 pageBg —— 和页面底色完全一样，卡片等于隐形，
+            // 整页看起来就是一片灰底上浮着裸露的文字。改成比页面亮一档的
+            // 容器色 + 一圈极细描边，卡片才真的「浮」在浅灰底上。
+            bg.setColor(c[M3.SURFACE_CONTAINER_LOWEST]);
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(Math.max(1, dp(1)), c[M3.OUTLINE_VARIANT]);
             card.setBackground(bg);
         }
 
@@ -329,14 +331,7 @@ public class SettingsActivity extends Activity {
 
         field(port);
         field(webReleaseCustomMinutes);
-        tintRadio(webReleaseNever);
-        tintRadio(webRelease10);
-        tintRadio(webRelease15);
-        tintRadio(webRelease30);
-        tintRadio(webReleaseCustom);
-        tintRadio((RadioButton) findViewById(R.id.theme_system));
-        tintRadio((RadioButton) findViewById(R.id.theme_dark));
-        tintRadio((RadioButton) findViewById(R.id.theme_light));
+        // 单选项已换成分段控件 / 药丸列表，选中态由 Ui 自己按令牌画，无需再 tint。
         ((Switch) shellAutoCheck).setTextColor(c[M3.ON_SURFACE]);
         tintSwitch(shellAutoCheck);
 
@@ -373,18 +368,12 @@ public class SettingsActivity extends Activity {
         sw.setTrackTintList(track);
     }
 
-    private void tintRadio(RadioButton rb) {
-        ColorStateList tint = new ColorStateList(
-                new int[][]{{android.R.attr.state_checked}, {-android.R.attr.state_checked}},
-                new int[]{c[M3.PRIMARY], c[M3.OUTLINE]});
-        rb.setButtonTintList(tint);
-        rb.setTextColor(c[M3.ON_SURFACE]);
-    }
 
     private void outlined(Button b) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(c[M3.SURFACE]);
-        bg.setCornerRadius(dp(20));
+        bg.setColor(c[M3.SURFACE_CONTAINER_LOWEST]);
+        // 药丸：半径取高度的一半（按钮高 48dp），比 20dp 更饱满
+        bg.setCornerRadius(dp(24));
         bg.setStroke(dp(1), c[M3.OUTLINE]);
         b.setBackground(bg);
         b.setTextColor(c[M3.PRIMARY]);
@@ -396,7 +385,7 @@ public class SettingsActivity extends Activity {
     private void filled(Button b) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(c[M3.PRIMARY]);
-        bg.setCornerRadius(dp(20));
+        bg.setCornerRadius(dp(26));
         b.setBackground(bg);
         b.setTextColor(c[M3.ON_PRIMARY]);
         b.setAllCaps(false);

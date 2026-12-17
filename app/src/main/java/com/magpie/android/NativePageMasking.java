@@ -1065,6 +1065,7 @@ final class NativePageMasking extends NativePage {
             w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     Math.min(maxH, host.getResources().getDisplayMetrics().heightPixels));
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 
@@ -1510,35 +1511,163 @@ final class NativePageMasking extends NativePage {
         dlg.show();
 
         host.bg(() -> {
+            // 路由是单数 /api/masking/record，参数 key=<记录 key>。
+            // 以前写的是 /api/masking/sent —— 那条路由在当前内核里不再注册，
+            // 请求一律 404「page not found」，弹层只剩一句「读不到厂商收到的内容」。
+            // 实测对照：record?key=<真实key> → 200；sent / id= / record= → 全部 404。
             MagpieApi.Result sent = MagpieApi.get(host,
-                    "/api/masking/sent?key=" + android.net.Uri.encode(key),
+                    "/api/masking/record?key=" + android.net.Uri.encode(key),
                     8000, 15000);
-            String shown = null;
-            if (sent.ok() && sent.body != null) {
-                try {
-                    JSONObject o = new JSONObject(sent.body);
-                    shown = o.has("body") ? o.getString("body") : sent.body;
-                } catch (Exception ignored) {
-                    shown = sent.body;
-                }
-            }
-            final String fShown = shown == null ? null
-                    : (shown.length() > 4000
-                    ? shown.substring(0, 4000) + "\n…（已截断，网页里可看全文）" : shown);
+            final JSONObject rec = sent.ok() ? sent.json() : null;
             final String err = sent.ok() ? null : sent.why();
             host.post(() -> {
                 body.removeAllViews();
-                if (fShown == null) {
-                    body.addView(ui.text("读不到厂商收到的内容：" + err, 12, M3.ERROR, false));
+                if (rec == null) {
+                    body.addView(ui.text("读不到这条记录：" + err, 12, M3.ERROR, false));
                     return;
                 }
-                body.addView(ui.text("厂商看到的样子（已脱敏）", 13.5f, M3.ON_SURFACE, true));
-                TextView t = ui.mono(fShown, 10.5f, M3.ON_SURFACE_VARIANT);
-                t.setTextIsSelectable(true);
-                t.setLayoutParams(ui.matchWrap(8));
-                body.addView(t);
+                renderDetail(body, rec);
             });
         });
+    }
+
+    /**
+     * 按网页版「脱敏详情」的排版渲染一条记录。
+     *
+     * <p>数据来自 {@code GET /api/masking/record?key=}：只有元数据，没有原文 ——
+     * 原文只在内核内存里，重启即失，磁盘只留种类、长度和开头几个字。
+     * 所以这里不做「还原原文」，而是把每条被替换的值列出来。
+     *
+     * <p>字段语义（来自接口实测）：{@code p}=占位符 {@code k}=种类 {@code b}=查找方式
+     * {@code h}=开头字符 {@code l}=长度 {@code n}=出现次数 {@code known}=是否已确认。
+     */
+    private void renderDetail(LinearLayout body, JSONObject rec) {
+        JSONArray vals = rec.optJSONArray("values");
+        int total = vals == null ? 0 : vals.length();
+
+        // 顶部一行小字：这条请求什么时候、走哪个路由
+        TextView meta = ui.text("发现 " + total + " 个值 · 耗时 "
+                + NativeData.str(rec, "took", "0") + " ms", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        meta.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+        body.addView(meta);
+
+        if (total == 0) {
+            body.addView(ui.text("这条请求没有需要脱敏的内容。", 12, M3.ON_SURFACE_VARIANT, false));
+            return;
+        }
+
+        for (int i = 0; i < total; i++) {
+            JSONObject v = vals.optJSONObject(i);
+            if (v == null) {
+                continue;
+            }
+            body.addView(valueCard(v));
+        }
+
+        TextView foot = ui.text(
+                "原值只存在这台手机的内存里，magpie 重启后就没有了。"
+                        + "磁盘上的记录只留下种类、长度和开头几个字。",
+                11, M3.ON_SURFACE_VARIANT, false);
+        foot.setLineSpacing(ui.dp(2), 1f);
+        LinearLayout.LayoutParams flp = ui.matchWrap(14);
+        foot.setLayoutParams(flp);
+        body.addView(foot);
+    }
+
+    /** 一条被替换的值：分类点 + 打码预览 → 占位符，下面挂「查找方式 / 出现次数」。 */
+    private View valueCard(JSONObject v) {
+        LinearLayout card = ui.column();
+        card.setBackground(ui.card(16));
+        card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+
+        // 第一行：分类圆点 + 分类名 + 右侧次数
+        LinearLayout head = ui.row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(host);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(kindColor(NativeData.str(v, "k", "")));
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(9), ui.dp(9));
+        dlp.rightMargin = ui.dp(8);
+        head.addView(dot, dlp);
+        head.addView(ui.text(kindName(NativeData.str(v, "k", "")), 12.5f,
+                M3.ON_SURFACE, true));
+        TextView cnt = ui.text("×" + NativeData.str(v, "n", "1"), 11,
+                M3.ON_SURFACE_VARIANT, false);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cnt.setGravity(Gravity.END);
+        head.addView(cnt, clp);
+        card.addView(head);
+
+        // 第二行：打码后的样子 → 占位符（等宽字体，和网页一致）
+        String head1 = NativeData.str(v, "h", "");
+        int len = 0;
+        try {
+            len = Integer.parseInt(NativeData.str(v, "l", "0"));
+        } catch (Throwable ignored) {
+        }
+        StringBuilder masked = new StringBuilder(head1);
+        for (int i = 0; i < Math.max(0, Math.min(len, 12)); i++) {
+            masked.append('•');
+        }
+        String arrow = masked + "  →  " + NativeData.str(v, "p", "");
+        TextView line = ui.mono(arrow, 11.5f, M3.ON_SURFACE_VARIANT);
+        line.setTextIsSelectable(true);
+        line.setPadding(0, ui.dp(8), 0, ui.dp(6));
+        card.addView(line);
+
+        // 第三行：查找方式 + 出现次数
+        LinearLayout facts = ui.row();
+        facts.setGravity(Gravity.CENTER_VERTICAL);
+        facts.addView(ui.text("查找方式  ", 10.5f, M3.ON_SURFACE_VARIANT, false));
+        facts.addView(ui.text(byLabel(NativeData.str(v, "b", "")), 10.5f,
+                M3.ON_SURFACE, false));
+        facts.addView(ui.text("   出现 ", 10.5f, M3.ON_SURFACE_VARIANT, false));
+        facts.addView(ui.text(NativeData.str(v, "n", "1") + " 次", 10.5f,
+                M3.ON_SURFACE, false));
+        card.addView(facts);
+
+        LinearLayout.LayoutParams cardLp = ui.matchWrap(10);
+        card.setLayoutParams(cardLp);
+        return card;
+    }
+
+    /** 分类对应的圆点颜色：和网页版一致的四色。 */
+    private int kindColor(String k) {
+        switch (k == null ? "" : k.toLowerCase()) {
+            case "email":
+                return 0xFFE8A33D;
+            case "password":
+            case "token":
+            case "key":
+                return 0xFF2E9E6B;
+            case "phone":
+                return 0xFF3B82C4;
+            case "id":
+            case "idcard":
+            case "card":
+            case "bankcard":
+                return 0xFFC4553B;
+            default:
+                return 0xFF8A8A8A;
+        }
+    }
+
+    /** 「按什么找到的」：rule=规则，model=本地模型，known=历史确认过的值。 */
+    private String byLabel(String b) {
+        switch (b == null ? "" : b.toLowerCase()) {
+            case "rule":
+                return "规则";
+            case "model":
+                return "本地模型";
+            case "known":
+            case "value":
+                return "已知的值";
+            default:
+                return b == null || b.isEmpty() ? "规则" : b;
+        }
     }
 
     // ------------------------------------------------------------------

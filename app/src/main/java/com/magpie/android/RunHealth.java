@@ -214,6 +214,7 @@ final class RunHealth {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 }

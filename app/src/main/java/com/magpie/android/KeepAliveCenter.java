@@ -298,6 +298,7 @@ final class KeepAliveCenter {
             w.setGravity(Gravity.BOTTOM);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
+        Ui.clearSystemBarContrast(dialog.getWindow());
         dialog.show();
     }
 
@@ -373,7 +374,7 @@ final class KeepAliveCenter {
         d.setLayoutParams(ui.matchWrap(2));
         texts.addView(d);
 
-        android.widget.Switch sw = new android.widget.Switch(act);
+        Toggle sw = ui.toggle(false);
         sw.setChecked(checked);
         sw.setOnCheckedChangeListener((b, v) -> cb.on(v));
         row.addView(sw, ui.wrap());
