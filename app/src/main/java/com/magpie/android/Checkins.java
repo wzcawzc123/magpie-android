@@ -58,9 +58,14 @@ final class Checkins {
         String p = providerId == null ? "" : providerId.toLowerCase(Locale.US);
         // 内置四家 & 它们的变体 id（上游 PLUGIN_CHECKIN_INHERITS 同款映射）
         switch (p) {
+            // 只有国内版 workbuddy 有签到。国际版 workbuddy-ai 在上游
+            // /api/state → settings.pluginCheckins 里根本不出现，说明它没有
+            // 签到能力；以前这里把两者并成同一个 vendor，导致国际版也冒出
+            // 一个「签到」按钮，点了必然失败。
             case "workbuddy":
-            case "workbuddy-ai":
                 return "workbuddy";
+            case "workbuddy-ai":
+                return "plugin:workbuddy-ai";
             case "trae":
             case "trae-cn":
                 return "trae";
@@ -511,9 +516,9 @@ final class Checkins {
         if ("trae".equals(vendor)) {
             pre.add("trae-cn");
         }
-        if ("workbuddy".equals(vendor)) {
-            pre.add("workbuddy-ai");
-        }
+        // 只有国内版 workbuddy 需要兼容 workbuddy-ai 前缀：历史上它俩
+        // 曾被当成同一家，落盘文件可能混用。国际版自己就是 plugin:workbuddy-ai，
+        // 上面那句已经加过了，这里不要重复。
         pre.add(providerId);
         return pre;
     }

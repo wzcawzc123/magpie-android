@@ -146,7 +146,13 @@ public final class Toggle extends CompoundButton {
             textPaint.setTextSize(getTextSize());
             labelW = (int) Math.ceil(textPaint.measureText(label.toString())) + dp(LABEL_GAP_DP);
         }
+        // 给了 MATCH_PARENT 就用满，不给才退回「文字 + 轨道」的自然宽度。
         int wantW = getPaddingLeft() + labelW + trackW + getPaddingRight() + dp(2);
+        int specW = MeasureSpec.getSize(widthSpec);
+        if (MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY
+                && specW > wantW) {
+            wantW = specW;
+        }
         int wantH = trackH + getPaddingTop() + getPaddingBottom() + dp(2);
         if (label != null && label.length() > 0) {
             wantH = Math.max(wantH, (int) Math.ceil(getTextSize() * 1.4f)
@@ -243,11 +249,14 @@ public final class Toggle extends CompoundButton {
             textPaint.setColor(getCurrentTextColor());
             textPaint.setAlpha((int) (255 * (isEnabled() ? 1f : 0.45f)));
             textPaint.setTextSize(getTextSize());
-            textPaint.setTextAlign(Paint.Align.RIGHT);
+            // 文字靠左：整行当设置项用时，名字应该从左边起，右边留给轨道。
+            // 以前是 RIGHT 对齐贴轨道，wrap_content 下整块缩在中间，看着像
+            // 名字和开关挤在一起。
+            textPaint.setTextAlign(Paint.Align.LEFT);
             android.graphics.Typeface tf = getTypeface();
             textPaint.setTypeface(tf == null ? android.graphics.Typeface.DEFAULT : tf);
             float labelY = cy - (textPaint.descent() + textPaint.ascent()) / 2f;
-            canvas.drawText(label.toString(), trackLeft - dp(LABEL_GAP_DP), labelY, textPaint);
+            canvas.drawText(label.toString(), getPaddingLeft(), labelY, textPaint);
             textPaint.setTextAlign(Paint.Align.CENTER);
             textPaint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         }

@@ -672,7 +672,10 @@ final class NativePageAccounts extends NativePage {
                     });
                 });
             });
-            list.addView(swv);
+            // 拉满整行：名字靠左、开关贴右，别让两者挤在一起
+            list.addView(swv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             if (offN > 0) {
                 // 账号级单独关掉的提示：Switch 多行不可靠，另起一行小字
                 TextView offTip = ui.text(offN + " 个账号已单独关闭（在网页供应商详情里改）",
@@ -761,7 +764,8 @@ final class NativePageAccounts extends NativePage {
     /** 这个插件 provider id 是不是内置四家某个变体（弹层里不重复列）。 */
     private static boolean isInheritedPluginId(String id) {
         for (String[] m : new String[][]{
-                {"workbuddy", "workbuddy"}, {"trae", "trae-cn"},
+                {"workbuddy", "workbuddy"}, {"workbuddy", "workbuddy-ai"},
+                {"trae", "trae-cn"},
                 {"minimax", "minimax-code"}, {"minimax", "minimax-code-global"},
                 {"qoder", "qoder"}, {"qoder", "qoder-cn"}}) {
             if (m[1].equals(id)) {
