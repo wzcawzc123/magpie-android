@@ -826,6 +826,8 @@ final class Ui {
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, mask));
         v.setClickable(true);
         v.setFocusable(true);
+        // 打标记：autoPressScale 遍历时会跳过，否则挂两次动画会互相打断
+        v.setTag(R.id.tag_press_scale, Boolean.TRUE);
         Motion.press(v);
     }
 
@@ -862,6 +864,7 @@ final class Ui {
         }
         v.setClickable(true);
         if (withScale) {
+            v.setTag(R.id.tag_press_scale, Boolean.TRUE);
             Motion.press(v);
         }
     }

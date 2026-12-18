@@ -22,6 +22,13 @@ import java.util.function.LongFunction;
 final class Motion {
 
     /** 快：按压、切换选中态。 */
+    /** 按压缩到多小。0.92 = 缩 8%，再小会显得塌。 */
+    static final float PRESS_SCALE = 0.92f;
+    /** 按下多快到位。太快像闪一下，太慢感觉迟钝。 */
+    static final long PRESS_IN_MS = 80;
+    /** 松手弹回时长，比按下稍长，收尾更自然。 */
+    static final long PRESS_OUT_MS = 140;
+
     static final long DUR_FAST = 120;
     /** 中：卡片入场、滑块滑动、数字滚动。 */
     static final long DUR_MED = 250;
@@ -53,15 +60,18 @@ final class Motion {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     view.animate().cancel();
-                    view.animate().scaleX(0.97f).scaleY(0.97f)
-                            .setDuration(DUR_FAST)
+                    // 0.97（缩 3%）实测太不明显 —— 用户反馈「缩放太小，
+                    // 交互不明显」。改成 0.92（缩 8%），并且按下要快（80ms），
+                    // 因为按压反馈的价值就在「立刻知道点上了」。
+                    view.animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE)
+                            .setDuration(PRESS_IN_MS)
                             .setInterpolator(new DecelerateInterpolator()).start();
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     view.animate().cancel();
                     view.animate().scaleX(1f).scaleY(1f)
-                            .setDuration(DUR_SPRING)
+                            .setDuration(PRESS_OUT_MS)
                             .setInterpolator(spring()).start();
                     break;
                 default:
