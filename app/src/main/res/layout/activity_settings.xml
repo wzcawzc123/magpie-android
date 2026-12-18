@@ -222,6 +222,39 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/card_currency"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/label_currency"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="货币符号"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/hint_currency"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="只换显示的符号，不做汇率换算（内核计价本身是美元）"
+                android:textSize="12sp" />
+
+            <!-- 币种：两段分段控件 -->
+            <LinearLayout
+                android:id="@+id/currency_slot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+
         <!-- 壳（APK）自更新：自动检查开关、下载镜像选择、蓝奏云入口 -->
         <LinearLayout
             android:id="@+id/card_shell_update"

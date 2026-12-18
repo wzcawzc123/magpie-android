@@ -108,6 +108,18 @@ public class SettingsActivity extends Activity {
                     NativeData.setUnitMode(mode);
                 }));
 
+        // 货币符号：$ ↔ ¥。只换符号不换数值 —— 内核计价是美元，
+        // 真要换算得接汇率，那是另一件事。
+        LinearLayout currencySlot = findViewById(R.id.currency_slot);
+        currencySlot.addView(new Ui(this).segmented(
+                new String[]{"$ 美元", "¥ 人民币"},
+                Prefs.currencyMode(this) == 1 ? 1 : 0,
+                idx -> {
+                    Prefs.setCurrencyMode(SettingsActivity.this, idx == 1 ? 1 : 0);
+                    // 立刻重画整页，让费用数字跟着变
+                    recreate();
+                }));
+
         // 保存并重启 App。
         //
         // 旧版是「停网关 + 杀进程」，等用户自己再点开 App —— 但现在主界面是
@@ -303,7 +315,7 @@ public class SettingsActivity extends Activity {
 
         int[] cards = {R.id.card_port, R.id.card_background,
                 R.id.card_background_guide, R.id.card_appearance, R.id.card_units,
-                R.id.card_shell_update};
+                R.id.card_currency, R.id.card_shell_update};
         for (int id : cards) {
             View card = findViewById(id);
             GradientDrawable bg = new GradientDrawable();
@@ -317,13 +329,14 @@ public class SettingsActivity extends Activity {
         }
 
         int[] labels = {R.id.label_port, R.id.label_web_memory, R.id.label_background_guide,
-                R.id.label_appearance, R.id.label_units, R.id.label_shell_update};
+                R.id.label_appearance, R.id.label_units, R.id.label_currency,
+                R.id.label_shell_update};
         for (int id : labels) {
             ((TextView) findViewById(id)).setTextColor(c[M3.ON_SURFACE]);
         }
         int[] hints = {R.id.hint_port, R.id.hint_web_memory,
                 R.id.hint_background_guide, R.id.hint_appearance, R.id.hint_units,
-                R.id.hint_shell_auto_check,
+                R.id.hint_currency, R.id.hint_shell_auto_check,
                 R.id.hint_shell_lanzou};
         for (int id : hints) {
             ((TextView) findViewById(id)).setTextColor(c[M3.ON_SURFACE_VARIANT]);

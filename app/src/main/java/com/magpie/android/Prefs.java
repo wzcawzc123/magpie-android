@@ -62,10 +62,27 @@ public final class Prefs {
     public static final String THEME_MODE = "theme_mode";
     /** 界面风格下标：0=经典，1=紧凑（对应 M3.THEMES）。 */
     public static final String THEME_STYLE = "theme_style";
+    /** 费用显示的币种符号：0 = $（美元），1 = ¥（人民币）。只换符号不改数值。 */
+    public static final String CURRENCY = "currency_symbol";
     /** 脱敏总开关（壳自己的闸）：false = 已把三个子开关全写 false 到 magpie。 */
     public static final String MASK_MASTER = "mask_master";
     /** 关总闸前对 redact/redactPersonal/redactWords/redactKinds 的快照（JSON），恢复用。 */
     public static final String MASK_SNAPSHOT = "mask_snapshot";
+
+    /** 币种符号：0 = $，1 = ¥。默认 $（内核计价本来就是美元）。 */
+    public static int currencyMode(Context ctx) {
+        return sp(ctx).getInt(CURRENCY, 0);
+    }
+
+    public static void setCurrencyMode(Context ctx, int mode) {
+        sp(ctx).edit().putInt(CURRENCY, mode).apply();
+        NativeData.setCurrency(mode == 1 ? "¥" : "$");
+    }
+
+    /** 启动时把持久化的币种灌进 NativeData（那边是静态字段，进程重建会丢）。 */
+    public static void applyCurrency(Context ctx) {
+        NativeData.setCurrency(currencyMode(ctx) == 1 ? "¥" : "$");
+    }
 
     public static int themeMode(Context ctx) {
         int m = sp(ctx).getInt(THEME_MODE, 0);

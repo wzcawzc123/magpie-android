@@ -142,25 +142,44 @@ final class NativeData {
         return s;
     }
 
-    /** 费用：美元。小于一分也标出来，别显示成 $0。 */
+    /**
+     * 币种符号：$ 或 ¥。
+     *
+     * <p>内核的计价一律是美元，这里只是**换符号不改数值** —— 用户要的是
+     * 「看着顺手」，不是汇率换算。所以 ¥ 模式下 $3.49 会显示成 ¥3.49。
+     * 真要换算得接汇率，那是另一件事。
+     */
+    private static volatile String currencySymbol = "$";
+
+    /** 设置币种符号（$ 或 ¥）。由设置页写入，全局生效。 */
+    static void setCurrency(String symbol) {
+        currencySymbol = (symbol == null || symbol.isEmpty()) ? "$" : symbol;
+    }
+
+    static String currency() {
+        return currencySymbol;
+    }
+
+    /** 费用：按当前币种符号输出。小于一分也标出来，别显示成 0。 */
     static String cost(double usd) {
+        final String sym = currencySymbol;
         if (usd <= 0) {
-            return "$0";
+            return sym + "0";
         }
         // 全局约定：金额最多两位小数。不足一分不再写一串 0（$0.0001x 会把卡片撑爆），
-        // 直接标「<$0.01」，既简短又不失真。
+        // 直接标「<0.01」，既简短又不失真。
         if (usd < 0.01) {
-            return "<$0.01";
+            return "<" + sym + "0.01";
         }
         if (usd < 10) {
-            return String.format(Locale.US, "$%.2f", usd);
+            return String.format(Locale.US, "%s%.2f", sym, usd);
         }
         if (usd < 100) {
             // 两位数：保留一位小数（$12.8）
-            return String.format(Locale.US, "$%.1f", usd);
+            return String.format(Locale.US, "%s%.1f", sym, usd);
         }
         // 三位数及以上不显示小数：$128.0 → $128
-        return String.format(Locale.US, "$%.0f", usd);
+        return String.format(Locale.US, "%s%.0f", sym, usd);
     }
 
     /** 百分比：0 到 100 的数，一位小数。 */
