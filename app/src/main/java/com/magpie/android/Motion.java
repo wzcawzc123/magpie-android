@@ -120,6 +120,10 @@ final class Motion {
         if (v == null || !v.isHapticFeedbackEnabled()) {
             return;
         }
+        // 用户在 设置 → 控制台 里关掉「触感反馈」后就不再震
+        if (!NativeData.hapticEnabled()) {
+            return;
+        }
         try {
             android.content.Context ctx = v.getContext();
             if (ctx == null) {

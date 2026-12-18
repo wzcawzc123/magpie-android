@@ -33,6 +33,17 @@ final class NativeData {
     // 数字单位：英文 K/M/B ↔ 中文 万/亿
     // ------------------------------------------------------------------
 
+    /** 触感反馈总开关（用户可在 设置 → 控制台 里关掉）。默认开。 */
+    private static volatile boolean hapticEnabled = true;
+
+    static void setHapticEnabled(boolean on) {
+        hapticEnabled = on;
+    }
+
+    static boolean hapticEnabled() {
+        return hapticEnabled;
+    }
+
     /** 0 = 英文（K/M/B），1 = 中文（万/亿）。 */
     private static int unitMode;
 

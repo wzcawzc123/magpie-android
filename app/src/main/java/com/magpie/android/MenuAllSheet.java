@@ -214,6 +214,11 @@ final class MenuAllSheet {
                         Item.sub("diag", R.drawable.ic_stethoscope, "诊断",
                                 Item.act("diag.error", R.drawable.ic_stethoscope, 0, 3, "错误诊断"),
                                 Item.act("diag.port", R.drawable.ic_bot, 0, 4, "AI 排查端口")),
+                        // 按压缩动的触感开关。有人不喜欢震动，给个总开关。
+                        // 复用 lan / hiderecent 那套 Item 开关模式（带 Group/Index）。
+                        new Item("haptic", R.drawable.ic_zap, "触感反馈",
+                                Prefs.hapticOn(act) ? "已开启" : "关闭", true, null, 6, 1,
+                                "触感反馈", false),
                         // 只有设置页里能进（菜单里不需要再放一个「自定义菜单」入口）
                         Item.act("menu", R.drawable.ic_layout_dashboard, 6, 0, "自定义菜单")),
 
@@ -566,7 +571,10 @@ final class MenuAllSheet {
         if (it.hasSwitch) {
             final boolean isLan = "lan".equals(it.key);
             Toggle sw = ui.toggle(false);
-            sw.setChecked(isLan ? Prefs.lan(act) : Prefs.hideFromRecents(act));
+            final boolean isHaptic = "haptic".equals(it.key);
+            sw.setChecked(isLan ? Prefs.lan(act)
+                    : isHaptic ? Prefs.hapticOn(act)
+                    : Prefs.hideFromRecents(act));
             sw.setOnClickListener(v -> {
                 if (isLan) {
                     // 局域网要两边一起写：壳决定下次启动的绑定地址（MAGPIE_ADDR），
@@ -588,6 +596,17 @@ final class MenuAllSheet {
                     // 稍等一下让它先落地，再重启（重启会重新读 Prefs.lan）。
                     act.getWindow().getDecorView().postDelayed(
                             () -> GatewayService.restart(act), 900);
+                    return;
+                }
+                // 触感反馈开关：只改壳的偏好，立刻生效，不需要重启 / 弹窗
+                if ("haptic".equals(it.key)) {
+                    boolean now = !Prefs.hapticOn(act);
+                    Prefs.setHapticOn(act, now);
+                    sw.setChecked(now);
+                    // 打开时马上震一下作为示例，关掉时就不震了
+                    if (now) {
+                        Motion.haptic(sw);
+                    }
                     return;
                 }
                 parent.dismiss();

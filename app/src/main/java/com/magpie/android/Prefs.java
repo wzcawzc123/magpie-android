@@ -64,10 +64,27 @@ public final class Prefs {
     public static final String THEME_STYLE = "theme_style";
     /** 费用显示的币种符号：0 = $（美元），1 = ¥（人民币）。只换符号不改数值。 */
     public static final String CURRENCY = "currency_symbol";
+    /** 按压缩动的触感反馈：默认开。有人不喜欢震动，给个总开关。 */
+    public static final String HAPTIC = "haptic_feedback";
     /** 脱敏总开关（壳自己的闸）：false = 已把三个子开关全写 false 到 magpie。 */
     public static final String MASK_MASTER = "mask_master";
     /** 关总闸前对 redact/redactPersonal/redactWords/redactKinds 的快照（JSON），恢复用。 */
     public static final String MASK_SNAPSHOT = "mask_snapshot";
+
+    /** 触感反馈开关，默认开。 */
+    public static boolean hapticOn(Context ctx) {
+        return sp(ctx).getBoolean(HAPTIC, true);
+    }
+
+    public static void setHapticOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(HAPTIC, on).apply();
+        NativeData.setHapticEnabled(on);
+    }
+
+    /** 启动时把开关灌进 NativeData（静态字段，进程重建会丢）。 */
+    public static void applyHaptic(Context ctx) {
+        NativeData.setHapticEnabled(hapticOn(ctx));
+    }
 
     /** 币种符号：0 = $，1 = ¥。默认 $（内核计价本来就是美元）。 */
     public static int currencyMode(Context ctx) {

@@ -1403,13 +1403,17 @@ final class NativePageAccounts extends NativePage {
         header.setBackground(ui.cardBg());
         // 波纹改走 foreground：background 已经被 GlassCardDrawable 占着，
         // 再套 RippleDrawable 会把它盖掉。mask 用同圆角的透明块限定波纹范围。
-        int ripple = ui.col(M3.ON_SURFACE) & 0x22FFFFFF;
+        // 涟漪调到 0x14：原来 0x22 在整卡那么大的面积上淡出要好几百毫秒，
+        // 和按压缩放叠起来像「灰着停留」。
+        int ripple = ui.col(M3.ON_SURFACE) & 0x14FFFFFF;
         GradientDrawable mask = ui.round(0xFFFFFFFF, ui.style.cardRadius);
         header.setForeground(new RippleDrawable(
                 ColorStateList.valueOf(ripple), null, mask));
         header.setClickable(true);
         header.setFocusable(true);
-        Motion.press(header);
+        // 整卡用轻档：0.87 + 震动 + 覆盖整卡的前景涟漪淡出，叠起来像「灰着停留」。
+        // 改成缩 2% 不震动，涟漪也跟着调淡（见下面的 ripple 值）。
+        Motion.pressQuiet(header, 0.98f);
         header.setElevation(0);
         LinearLayout headerRow = ui.row();
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1510,12 +1514,15 @@ final class NativePageAccounts extends NativePage {
         }
 
         wrap.addView(header);
-        // 账号卡要比供应商卡窄一圈，形成「台阶」。
-        // 注意 body 里的每一行由 addSafe 添加，那会用自己的 MATCH_PARENT/0 边距
-        // 覆盖掉子 View 自带的 margin，所以边距只能加在 body 上。
+        // body 不再加边距：子卡（accountRow）自己已经有 INDENT_L2 的左边距，
+        // 这里再加一层会叠成 60dp，把子卡挤得太短、摘要被截。
+        //
+        // 旧注释说「addSafe 会覆盖子卡 margin，所以只能加在 body 上」——
+        // 那条已经过期：addSafe 现在会把原 LayoutParams 的 margin 读出来带过去
+        // （否则供应商卡的上下 8dp 也会被吃掉）。
         LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bodyLp.setMargins(ui.dp(INDENT_L2), ui.dp(2), ui.dp(INDENT_L2 - 4), ui.dp(2));
+        bodyLp.setMargins(0, ui.dp(2), 0, ui.dp(2));
         wrap.addView(body, bodyLp);
         return wrap;
     }
