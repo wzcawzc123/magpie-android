@@ -1522,19 +1522,30 @@ final class NativePageAccounts extends NativePage {
                 }
             }
         }
-        // 这家到底有没有签到能力：以 quotas 里的 checkinBy / checkinKey 为准。
-        // WorkBuddy AI 这类供应商虽然 vendorOf 归到 workbuddy，但它自己没有
-        // 签到插件，不该显示签到按钮（否则会继承 workbuddy 的记录误报已签）。
+        // 这家到底有没有签到能力：以内核登记的 settings.pluginCheckins 为准。
+        //
+        // 为什么不用 quotas 里的 checkinBy 判断：只要历史上有过一条签到记录
+        // （比如通过 curl 手调接口留下的），quotas 就会带上 checkinBy/checkin，
+        // 但那时内核可能并不认这家是可签插件。pluginCheckins 才是权威清单。
+        //
+        // 注意这只决定「要不要显示按钮」，不代表签到的先后。插件后来新增了
+        // 签到能力（典型：workbuddy-ai 在 2026-12 的版本里补上了签到），
+        // 内核把它登记进 pluginCheckins 后按钮自然会出现，不需要改这里。
         boolean capable = false;
-        if (list != null) {
-            for (JSONObject q : list) {
-                if (q == null) {
-                    continue;
-                }
-                if (!NativeData.str(q, "checkinBy", "").isEmpty()
-                        || !NativeData.str(q, "checkinKey", "").isEmpty()) {
+        if (checkinState != null) {
+            JSONObject st = checkinState.optJSONObject("settings");
+            JSONObject pcMap = st == null ? null : st.optJSONObject("pluginCheckins");
+            if (pcMap != null) {
+                // 内置四家（workbuddy/trae/minimax/qoder）用供应商级 id 查；
+                // 插件型用去掉 "plugin:" 前缀的 id 查。
+                String vendor = Checkins.vendorOf(providerId);
+                String keyId = vendor.startsWith("plugin:")
+                        ? vendor.substring("plugin:".length()) : providerId;
+                capable = pcMap.has(keyId);
+                // 内置四家没有 pluginCheckins 条目时，退一步看它们的
+                // BUILTIN 定义（这几家本来就有签到能力）
+                if (!capable && Checkins.builtinApi(vendor) != null) {
                     capable = true;
-                    break;
                 }
             }
         }
