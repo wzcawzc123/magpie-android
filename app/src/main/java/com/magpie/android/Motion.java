@@ -69,12 +69,7 @@ final class Motion {
                     // 触觉：VIRTUAL_KEY 是系统给虚拟按键的那种短促轻震，
                     // 比 KEYBOARD_TAP 重一点、比 LONG_PRESS 轻。
                     // 没有振动马达的设备上调用是无害的空操作。
-                    try {
-                        view.performHapticFeedback(
-                                android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                    } catch (Throwable ignored) {
-                        // 部分 ROM 在关闭触感反馈时会抛，忽略
-                    }
+                    haptic(view);
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -88,6 +83,48 @@ final class Motion {
             }
             return false;
         });
+    }
+
+    /**
+     * 触觉反馈：短促轻震。
+     *
+     * <p>为什么不用 {@code performHapticFeedback}：它对 View 有额外要求
+     * （要在窗口里、hapticFeedbackEnabled 为 true、还要系统认那个常数），
+     * 实测在 MIUI 上经常静默失效 —— 用户报「好像没震动」就是这个。
+     * 直接拿 Vibrator 发一个 15ms 短震最可靠。
+     *
+     * <p>用 {@code VibrationEffect.createOneShot} 而不是废弃的 {@code vibrate(long)}，
+     * 但 API 24-25 没有 createOneShot，那边退回老接口。
+     *
+     * @param v 用于取 Context 和判断是否允许震动
+     */
+    static void haptic(android.view.View v) {
+        if (v == null || !v.isHapticFeedbackEnabled()) {
+            return;
+        }
+        try {
+            android.content.Context ctx = v.getContext();
+            if (ctx == null) {
+                return;
+            }
+            Object svc = ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            if (!(svc instanceof android.os.Vibrator)) {
+                return;
+            }
+            android.os.Vibrator vib = (android.os.Vibrator) svc;
+            if (!vib.hasVibrator()) {
+                return;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vib.vibrate(android.os.VibrationEffect.createOneShot(
+                        15, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                // API 24-25：createOneShot 还不存在
+                vib.vibrate(15);
+            }
+        } catch (Throwable ignored) {
+            // 权限被拒、服务异常、系统关掉触感 —— 都不该影响点击
+        }
     }
 
     /**

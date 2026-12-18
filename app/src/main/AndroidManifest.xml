@@ -4,6 +4,8 @@
     <!-- magpie's Web UI is served on the phone itself and calls out to model
          providers, so it needs the network. WAKE_LOCK keeps the CPU alive
          while a gateway request is in flight. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
