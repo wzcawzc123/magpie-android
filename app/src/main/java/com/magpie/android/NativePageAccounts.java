@@ -402,11 +402,23 @@ final class NativePageAccounts extends NativePage {
         try {
             View v = f.call();
             if (v != null) {
-                // 强制覆盖 LP：权重 0、高度 WRAP，杜绝任何 builder 自带的 height=0+weight 生效
+                // 强制覆盖 LP：权重 0、高度 WRAP，杜绝任何 builder 自带的
+                // height=0+weight 生效。
+                //
+                // 但**必须保留原来的 margin**：之前一律 new 一个干净的 LP，
+                // 卡片自己设的上下 8dp 边距就没了，卡片贴在一起 ——
+                // 底部投影正好被下一张卡的白色区域压住，看起来「没有阴影」。
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         0f);
+                ViewGroup.LayoutParams old = v.getLayoutParams();
+                if (old instanceof ViewGroup.MarginLayoutParams) {
+                    lp.setMargins(((ViewGroup.MarginLayoutParams) old).leftMargin,
+                            ((ViewGroup.MarginLayoutParams) old).topMargin,
+                            ((ViewGroup.MarginLayoutParams) old).rightMargin,
+                            ((ViewGroup.MarginLayoutParams) old).bottomMargin);
+                }
                 into.addView(v, lp);
                 AppTrace.add("ui", tag + " lp=" + lp.width + "x" + lp.height + " w=" + lp.weight);
             }
@@ -1348,6 +1360,17 @@ final class NativePageAccounts extends NativePage {
 
     private View providerGroup(String providerId, List<JSONObject> list) {
         LinearLayout wrap = ui.column();
+        // 上下各留 8dp：卡片背景底部有约 4dp 的内缩投影带，不留白的话
+        // 投影正好落在下一张卡的白色区域里被盖住，看起来「没有阴影」。
+        //
+        // 注意边距要设在 wrap 上而不是内层 card 上：addSafe 会用新的
+        // LayoutParams 替换外层，内层 card 的 margin 也会被 wrap 自己的
+        // 布局吃掉（wrap 是 column、子 view 加 margin 只影响内部间距，
+        // 不影响 wrap 与相邻组的距离）。
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.setMargins(0, ui.dp(8), 0, ui.dp(8));
+        wrap.setLayoutParams(wlp);
         // 供长按拖动识别（CardDragListener 只搬带这个 tag 的子 view）
         wrap.setTag("prov:" + providerId);
         String key = "prov:" + providerId;
