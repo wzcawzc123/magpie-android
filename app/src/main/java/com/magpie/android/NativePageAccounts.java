@@ -813,7 +813,10 @@ final class NativePageAccounts extends NativePage {
 
         // 统一精致的胶囊：主操作(刷新模型)用强调色，次操作(全部模型/展开)用描边款
         LinearLayout refreshModels = ui.actionButton(R.drawable.ic_rotate_cw, "刷新模型", 0, false, Pastel.SKY);
-        refreshModels.setOnClickListener(v -> refreshModels());
+        // 异步按钮：点了立刻禁用 + 变「刷新中…」，否则用户不知道点上了，
+        // 会连点好几次（每次都在真发一次 providersWait，很慢）。
+        refreshModels.setOnClickListener(v ->
+                ui.runWithBusy(refreshModels, "刷新中…", this::refreshModels));
         row.addView(refreshModels);
 
         LinearLayout allModels = ui.actionButton(R.drawable.ic_layout_dashboard, "全部模型", 0, false, Pastel.VIOLET);

@@ -1041,6 +1041,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         } catch (Throwable ignored) {
         }
         gwPill.setVisibility(android.view.View.VISIBLE);
+        ui.rippleForeground(gwPill);
         gwPill.setOnClickListener(v -> showGatewayDialog());
         gwPill.setOnLongClickListener(v -> {
             openWebUi();
@@ -1064,6 +1065,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         ui.pastelPill(pluginPill, R.drawable.ic_plug, Pastel.VIOLET);
         pluginPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         pluginPill.setGravity(Gravity.CENTER);
+        ui.rippleForeground(pluginPill);
         pluginPill.setOnClickListener(v -> openWebView("plugins"));
         LinearLayout.LayoutParams plp = ui.wrap();
         plp.rightMargin = ui.dp(4);
@@ -1075,6 +1077,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         ui.pastelPill(lanPill, R.drawable.ic_radio, Pastel.MINT);
         lanPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         lanPill.setGravity(Gravity.CENTER);
+        ui.rippleForeground(lanPill);
         lanPill.setOnClickListener(v -> showLanDialog());
         LinearLayout.LayoutParams llp = ui.wrap();
         llp.rightMargin = ui.dp(2);
@@ -1091,6 +1094,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             ui.pastelPill(consolePill, R.drawable.ic_monitor_cog, Pastel.SAND);
             consolePill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
             consolePill.setGravity(Gravity.CENTER);
+            ui.rippleForeground(consolePill);
             consolePill.setOnClickListener(v -> openWebUi());
             LinearLayout.LayoutParams clp = ui.wrap();
             clp.rightMargin = ui.dp(2);
@@ -1206,6 +1210,10 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             tlp.topMargin = ui.dp(4);
             item.addView(t, tlp);
 
+            // 底栏 tab 原来只挂 setOnClickListener，点了毫无反馈。
+            // 用无边框涟漪（背景透明，只能用 foreground）。
+            // 不挂缩放：下面还要设 LongPress300，setOnTouchListener 会互相覆盖。
+            ui.rippleForeground(item, false);
             final LongPress300 longPress = new LongPress300(this, this::showMenu);
             item.setOnTouchListener(longPress);
             item.setOnClickListener(v -> {

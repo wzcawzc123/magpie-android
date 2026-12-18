@@ -747,12 +747,72 @@ final class Ui {
 
     /** 点得动的卡片：叠一层涟漪。 */
     void clickable(View v, GradientDrawable bg) {
-        int ripple = c[M3.ON_SURFACE] & 0x22FFFFFF;
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), bg, null));
+        pressable(v, bg, rippleOn(bg));
+    }
+
+    /**
+     * 可点元素的统一入口：涟漪（按圆角裁剪）+ 按压缩放。
+     *
+     * <p>老实现有三个问题，一并修掉：
+     * <ol>
+     *   <li>涟漪色固定 0x22，浅色主题下几乎看不见 —— 靠 {@link #rippleOn} 按底色调</li>
+     *   <li>mask 传 null，涟漪不按圆角裁剪，会溢出到卡片圆角外面</li>
+     *   <li>只覆盖了 32 处，全项目 224 处监听大部分没有反馈</li>
+     * </ol>
+     */
+    void pressable(View v, GradientDrawable bg, int rippleColor) {
+        if (v == null || bg == null) {
+            return;
+        }
+        // mask 必须和背景同形状，涟漪才会被裁成圆角。用圆角矩形做遮罩。
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(bg.getCornerRadius());
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, mask));
         v.setClickable(true);
         v.setFocusable(true);
-        // 按下轻微回弹（只改 scale，不动 LayoutParams，不会重新测量）
         Motion.press(v);
+    }
+
+    /**
+     * 按底色挑一个看得见的涟漪色。
+     *
+     * <p>深底上用白色涟漪、浅底上用深色涟漪 —— 一律 0x22 的 ON_SURFACE
+     * 在白卡上根本看不出（这就是「点了没反应」的主要原因之一）。
+     *
+     * @param bg 目标背景，用来判断深浅；可传 null（按当前主题取默认）
+     */
+    int rippleOn(GradientDrawable bg) {
+        boolean darkBg = M3.dark(ctx);
+        int base = darkBg ? 0xFFFFFFFF : (c[M3.ON_SURFACE] & 0x00FFFFFF);
+        // 深色主题白涟漪 0x33、浅色主题深涟漪 0x1F —— 都比原来的 0x22 明显
+        return base | (darkBg ? 0x33000000 : 0x1F000000);
+    }
+
+    /**
+     * 透明背景的可点元素（顶栏胶囊、底栏 tab、图标按钮）：用系统无边框涟漪。
+     *
+     * @param withScale 是否同时挂按压缩放。**已经有自己的 OnTouchListener 时
+     *                  必须传 false** —— setOnTouchListener 会互相覆盖，
+     *                  后设的把前一个顶掉（底栏 tab 的长按监听就是这种）。
+     */
+    void rippleForeground(View v, boolean withScale) {
+        if (v == null) {
+            return;
+        }
+        android.util.TypedValue tv = new android.util.TypedValue();
+        if (ctx.getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+            v.setForeground(ctx.getDrawable(tv.resourceId));
+        }
+        v.setClickable(true);
+        if (withScale) {
+            Motion.press(v);
+        }
+    }
+
+    void rippleForeground(View v) {
+        rippleForeground(v, true);
     }
 
     // ------------------------------------------------------------------
@@ -1195,7 +1255,10 @@ final class Ui {
             if (hue >= 0) {
                 // 有指定色相：该色相的淡底 + 饱和文字
                 bg = round(Pastel.fill(ctx, hue, 0x4A), 999);
-                b.setBackground(bg);
+                // 必须走 pressable 而不是裸 setBackground —— 之前这里直接
+                // setBackground 然后 return，绕过了按压反馈，账号页那排彩色
+                // 按钮（刷新模型/全部模型/添加供应商）点了完全没反应。
+                pressable(b, bg, rippleOn(bg));
                 if (iconRes != 0) {
                     android.widget.ImageView ic = icon(iconRes, M3.ON_SURFACE, small ? 14 : 15);
                     ic.setColorFilter(Pastel.fgFilter(ctx, hue));
@@ -1254,6 +1317,70 @@ final class Ui {
         int px = dp(16), py = dp(8);
         t.setPadding(px, py, px, py);
         t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    /**
+     * 可点的胶囊（按钮用法）。标签用法请继续用 {@link #pill}。
+     *
+     * <p>不无差别给所有 pill 加涟漪：它们一半是「标签/状态徽章」，
+     * 点了本来就没反应，加了波纹反而让人以为能点。
+     */
+    /**
+     * 异步按钮的即时状态：点了立刻变「处理中…」并禁用，结束（成功或失败）
+     * 一定恢复。
+     *
+     * <p>解决的是「点了到底生效没」—— 原来刷新模型、保存、检查更新这类按钮
+     * 点击后到接口返回之间屏幕毫无变化，用户会连点三四次。
+     *
+     * <p>用 try/finally 保证恢复：某个分支忘了 return 也不会把按钮永久禁用。
+     *
+     * @param btn      按钮视图（TextView 才有文字可换）
+     * @param busyText 处理中的文字，如「刷新中…」
+     * @param task     后台任务，在主线程外执行
+     */
+    void runWithBusy(final android.view.View btn, final String busyText, final Runnable task) {
+        if (btn == null || task == null) {
+            return;
+        }
+        final CharSequence oldText = (btn instanceof TextView)
+                ? ((TextView) btn).getText() : null;
+        btn.setEnabled(false);
+        btn.setAlpha(0.6f);
+        if (btn instanceof TextView && busyText != null) {
+            ((TextView) btn).setText(busyText);
+        }
+        final android.app.Activity act = (ctx instanceof android.app.Activity)
+                ? (android.app.Activity) ctx : null;
+        new Thread(() -> {
+            try {
+                task.run();
+            } finally {
+                Runnable restore = () -> {
+                    btn.setEnabled(true);
+                    btn.setAlpha(1f);
+                    if (btn instanceof TextView && oldText != null) {
+                        ((TextView) btn).setText(oldText);
+                    }
+                };
+                if (act != null && !act.isFinishing()) {
+                    act.runOnUiThread(restore);
+                } else {
+                    restore.run();
+                }
+            }
+        }, "ui-busy").start();
+    }
+
+    TextView pillButton(String s, int bgRole, int fgRole) {
+        TextView t = pill(s, bgRole, fgRole);
+        // pill 的背景是 GradientDrawable，取出来重建一个带涟漪的
+        android.graphics.drawable.Drawable bg = t.getBackground();
+        if (bg instanceof GradientDrawable) {
+            pressable(t, (GradientDrawable) bg, rippleOn((GradientDrawable) bg));
+        } else {
+            rippleForeground(t);
+        }
         return t;
     }
 
