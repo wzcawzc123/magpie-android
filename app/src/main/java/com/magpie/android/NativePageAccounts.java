@@ -1752,7 +1752,12 @@ final class NativePageAccounts extends NativePage {
         card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(ui.dp(INDENT_L2), ui.dp(2), ui.dp(INDENT_L1), ui.dp(2));
+        // 右边距要和一级卡可见的边缘对齐：一级卡的外边距 14dp 被 cardBg
+        // 的 2.5dp 内缩吃掉一部分，这里右边也要相应缩小，否则子卡看起来
+        // 往里缩了一小截。
+        int inset = Math.round(ui.dp(Ui.SHADOW_INSET_DP));
+        clp.setMargins(ui.dp(INDENT_L2), ui.dp(2),
+                Math.max(0, ui.dp(INDENT_L1) - inset), ui.dp(2));
         card.setLayoutParams(clp);
 
         String providerId = NativeData.str(q, "provider", "");
