@@ -398,7 +398,7 @@ final class WhatsNew {
 
         TextView ver = host.ui.text("已更新到 " + versionName(host), 16,
                 M3.ON_SURFACE, true);
-        ver.setPadding(0, 0, 0, host.ui.dp(6));
+        ver.setPadding(0, 0, 0, host.ui.dp(8));
         box.addView(ver);
 
         ScrollView sc = new ScrollView(host);
@@ -415,7 +415,7 @@ final class WhatsNew {
             t.setLineSpacing(host.ui.dp(2), 1f);
             t.setPadding(0, host.ui.dp(isSection ? 8 : 2), 0, 0);
             if (!isSection) {
-                t.setPadding(host.ui.dp(6), 0, 0, 0);
+                t.setPadding(host.ui.dp(8), 0, 0, 0);
             }
             list.addView(t);
         }

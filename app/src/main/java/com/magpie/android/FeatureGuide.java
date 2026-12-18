@@ -174,8 +174,8 @@ final class FeatureGuide {
         rg.setStroke(ui.dp(2), ui.col(M3.PRIMARY));
         ring.setBackground(rg);
         FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(tw + ui.dp(12), th + ui.dp(12));
-        rlp.leftMargin = loc[0] - ui.dp(6);
-        rlp.topMargin = loc[1] - ui.dp(6);
+        rlp.leftMargin = loc[0] - ui.dp(8);
+        rlp.topMargin = loc[1] - ui.dp(8);
         root.addView(ring, rlp);
 
         // ---- 气泡 ----
@@ -185,12 +185,12 @@ final class FeatureGuide {
         bg.setColor(ui.col(M3.SURFACE));
         bg.setCornerRadius(ui.dp(18));
         bubble.setBackground(bg);
-        bubble.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(14));
+        bubble.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16));
 
         TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         bubble.addView(t);
         TextView d = ui.text(desc, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
-        d.setLineSpacing(ui.dp(3), 1f);
+        d.setLineSpacing(ui.dp(4), 1f);
         d.setLayoutParams(ui.matchWrap(10));
         bubble.addView(d);
 
@@ -203,7 +203,7 @@ final class FeatureGuide {
 
         if (leftLabel != null) {
             TextView skip = ui.text(leftLabel, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
-            skip.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+            skip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             skip.setOnClickListener(v -> {
                 dlg.dismiss();
                 if (onSkip != null) {
@@ -215,7 +215,7 @@ final class FeatureGuide {
 
         TextView next = ui.text(rightLabel, Ui.SP_BODY_LG, M3.ON_PRIMARY, true);
         next.setGravity(Gravity.CENTER);
-        next.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(10));
+        next.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
         next.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
         next.setClickable(true);
         LinearLayout.LayoutParams nlp = ui.wrap();

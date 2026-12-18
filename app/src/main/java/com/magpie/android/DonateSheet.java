@@ -32,7 +32,7 @@ final class DonateSheet {
 
         LinearLayout box = ui.column();
         int pad = ui.dp(18);
-        box.setPadding(pad, ui.dp(6), pad, ui.dp(10));
+        box.setPadding(pad, ui.dp(8), pad, ui.dp(12));
 
         TextView tip = ui.text("如果这个移植对你有用，可以请我喝杯咖啡。\n"
                         + "赞赏纯属自愿，不构成任何服务承诺；magpie 本体由 yetone 开发，"
@@ -46,7 +46,7 @@ final class DonateSheet {
         // 点按钮直接拉起支付宝到付款页，不用扫码
         TextView alipayBtn = ui.pill("用支付宝赞赏（不用扫码）",
                 M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        alipayBtn.setPadding(ui.dp(18), ui.dp(11), ui.dp(18), ui.dp(11));
+        alipayBtn.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
         alipayBtn.setLayoutParams(ui.matchWrap(10));
         alipayBtn.setOnClickListener(v -> openAlipay(act));
         box.addView(alipayBtn);
@@ -58,8 +58,8 @@ final class DonateSheet {
         wx.setAdjustViewBounds(true);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260));
-        wlp.topMargin = ui.dp(6);
-        wlp.bottomMargin = ui.dp(14);
+        wlp.topMargin = ui.dp(8);
+        wlp.bottomMargin = ui.dp(16);
         box.addView(wx, wlp);
         wx.setOnClickListener(v -> zoom(act, style, R.drawable.donate_wechat, "微信赞赏码"));
 
@@ -70,7 +70,7 @@ final class DonateSheet {
         ali.setAdjustViewBounds(true);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260));
-        alp.topMargin = ui.dp(6);
+        alp.topMargin = ui.dp(8);
         box.addView(ali, alp);
         ali.setOnClickListener(v -> zoom(act, style, R.drawable.donate_alipay, "支付宝收款码"));
 

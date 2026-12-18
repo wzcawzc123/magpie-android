@@ -52,7 +52,7 @@ final class MenuCustomSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         FrameLayout handleWrap = new FrameLayout(act);
@@ -67,7 +67,7 @@ final class MenuCustomSheet {
         root.addView(handleWrap);
 
         TextView t = ui.text("自定义菜单", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
-        t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(4));
+        t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(4));
         root.addView(t);
 
         TextView hint = ui.text(
@@ -76,7 +76,7 @@ final class MenuCustomSheet {
         hint.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams hlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp2.setMargins(ui.dp(6), 0, ui.dp(6), ui.dp(10));
+        hlp2.setMargins(ui.dp(8), 0, ui.dp(8), ui.dp(12));
         root.addView(hint, hlp2);
 
         ScrollView scroll = new ScrollView(act);
@@ -108,7 +108,7 @@ final class MenuCustomSheet {
         btns.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4));
 
         TextView reset = ui.text("恢复默认", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
-        reset.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
+        reset.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(12));
         reset.setOnClickListener(v -> {
             // 直接落盘，别让用户以为点了没反应（以前只是把勾选重置在面板里，
             // 还得再按一次「保存」才生效）
@@ -126,13 +126,13 @@ final class MenuCustomSheet {
         btns.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
         TextView cancel = ui.text("取消", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
-        cancel.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        cancel.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         cancel.setOnClickListener(v -> dialog.dismiss());
         btns.addView(cancel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView save = ui.text("保存", Ui.SP_BODY_LG, M3.PRIMARY, true);
-        save.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        save.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         save.setOnClickListener(v -> {
             Prefs.setMenuExtra(act, picked);
             dialog.dismiss();
@@ -174,7 +174,7 @@ final class MenuCustomSheet {
         row.setGravity(Gravity.CENTER_VERTICAL);
         // 二级项（key 带点）缩进一格，一眼看出它是上一项面板里的单个动作
         int left = it.key != null && it.key.contains(".") ? 40 : 16;
-        row.setPadding(ui.dp(left), ui.dp(12), ui.dp(14), ui.dp(12));
+        row.setPadding(ui.dp(left), ui.dp(12), ui.dp(16), ui.dp(12));
         row.setClickable(true);
         row.setFocusable(true);
         Motion.press(row);
@@ -182,7 +182,7 @@ final class MenuCustomSheet {
         if (it.icon != 0) {
             android.widget.ImageView ic = ui.icon(it.icon, M3.ON_SURFACE_VARIANT, 19);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
-            ilp.rightMargin = ui.dp(15);
+            ilp.rightMargin = ui.dp(16);
             row.addView(ic, ilp);
         }
 

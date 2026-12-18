@@ -233,7 +233,7 @@ final class NativePageAccounts extends NativePage {
                     }
                     render(cqArr);
                     cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
-                    cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), 0);
+                    cacheHint.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), 0);
                     content.addView(cacheHint, 0);
                 });
             }
@@ -522,7 +522,7 @@ final class NativePageAccounts extends NativePage {
         LinearLayout card = ui.card();
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
+        clp.setMargins(ui.dp(INDENT_L1), ui.dp(4), ui.dp(INDENT_L1), ui.dp(4));
         card.setLayoutParams(clp);
         wrap.addView(card);
         LinearLayout row = ui.row();
@@ -562,13 +562,13 @@ final class NativePageAccounts extends NativePage {
         TextView sub = ui.text(anyOn ? "自动签到已开启" : "自动签到未开启", Ui.SP_BODY,
                 anyOn ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams slp = ui.wrap();
-        slp.leftMargin = ui.dp(6);
+        slp.leftMargin = ui.dp(8);
         bar.addView(sub, slp);
         bar.addView(new View(host), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
         // 「签到站」入口：塞在这一行原有的空白里，不新增行、不改变卡片高度。
         TextView wbEntry = ui.text("签到站 ›", Ui.SP_BODY, M3.PRIMARY, true);
-        wbEntry.setPadding(ui.dp(6), ui.dp(2), ui.dp(12), ui.dp(2));
+        wbEntry.setPadding(ui.dp(8), ui.dp(2), ui.dp(12), ui.dp(2));
         wbEntry.setOnClickListener(v -> WbCenter.show(host, ui));
         bar.addView(wbEntry);
 
@@ -592,7 +592,7 @@ final class NativePageAccounts extends NativePage {
         }
         LinearLayout box = ui.column();
         int pad = ui.dp(18);
-        box.setPadding(pad, ui.dp(8), pad, ui.dp(6));
+        box.setPadding(pad, ui.dp(8), pad, ui.dp(8));
 
         TextView tip = ui.text("打开后 magpie 每天自动帮这家账号签到领积分；"
                         + "也可以在下面的供应商卡片上手动点「签到」。",
@@ -649,7 +649,7 @@ final class NativePageAccounts extends NativePage {
             swv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(14.5f));
             swv.setTextColor(ui.col(offN > 0 ? M3.TERTIARY : M3.ON_SURFACE));
             swv.setChecked(on);
-            swv.setPadding(0, ui.dp(10), 0, ui.dp(10));
+            swv.setPadding(0, ui.dp(12), 0, ui.dp(12));
             swv.setLineSpacing(ui.dp(1), 1f);
             swv.setTag(offN);
             live.put(vendor, swv);
@@ -839,7 +839,7 @@ final class NativePageAccounts extends NativePage {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // 和上下卡片同一条竖线
-        slp.setMargins(ui.dp(INDENT_L1), ui.dp(6), ui.dp(INDENT_L1), ui.dp(2));
+        slp.setMargins(ui.dp(INDENT_L1), ui.dp(8), ui.dp(INDENT_L1), ui.dp(2));
         strip.setLayoutParams(slp);
 
         strip.addView(trackAction(R.drawable.ic_rotate_cw, "刷新模型",
@@ -874,7 +874,7 @@ final class NativePageAccounts extends NativePage {
     private LinearLayout trackAction(int iconRes, String text, View.OnClickListener onClick) {
         LinearLayout btn = ui.row();
         btn.setGravity(Gravity.CENTER_VERTICAL);
-        btn.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
+        btn.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
         btn.setClickable(true);
         btn.setFocusable(true);
 
@@ -884,7 +884,7 @@ final class NativePageAccounts extends NativePage {
         chip.addView(ic, new android.widget.FrameLayout.LayoutParams(
                 ui.dp(13), ui.dp(13), Gravity.CENTER));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22));
-        clp.rightMargin = ui.dp(5);
+        clp.rightMargin = ui.dp(4);
         btn.addView(chip, clp);
 
         TextView t = ui.text(text, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
@@ -954,7 +954,7 @@ final class NativePageAccounts extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
         TextView title = ui.text("全部模型", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
@@ -963,7 +963,7 @@ final class NativePageAccounts extends NativePage {
 
         TextView sub = ui.text("显示名 / provider id / 模型 id · 全收写法",
                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), 0, 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView scroll = new ScrollView(host);
@@ -1060,7 +1060,7 @@ final class NativePageAccounts extends NativePage {
      */
     private View modelRow(final String pid, String mname, final String mid, JSONObject m) {
         LinearLayout row = ui.column();
-        row.setPadding(ui.dp(4), ui.dp(5), ui.dp(4), ui.dp(5));
+        row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         row.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 10));
         LinearLayout.LayoutParams lp = ui.matchWrap(3);
         row.setLayoutParams(lp);
@@ -1077,7 +1077,7 @@ final class NativePageAccounts extends NativePage {
         if (rate > 0) {
             TextView r = ui.mono(rateText(rate) + "×", 10.5f, M3.PRIMARY);
             LinearLayout.LayoutParams rlp = ui.wrap();
-            rlp.leftMargin = ui.dp(6);
+            rlp.leftMargin = ui.dp(8);
             top.addView(r, rlp);
         }
 
@@ -1201,7 +1201,7 @@ final class NativePageAccounts extends NativePage {
             LinearLayout.LayoutParams lp =
                     new LinearLayout.LayoutParams(ui.dp(13), ui.dp(2));
             if (i > 0) {
-                lp.topMargin = ui.dp(3);
+                lp.topMargin = ui.dp(4);
             }
             h.addView(line, lp);
         }
@@ -1373,11 +1373,11 @@ final class NativePageAccounts extends NativePage {
         }
         LinearLayout headerRow = ui.row();
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(ui.dp(14), ui.dp(13), ui.dp(12), ui.dp(13));
+        headerRow.setPadding(ui.dp(16), ui.dp(16), ui.dp(12), ui.dp(16));
         header.addView(headerRow, ui.matchWrap(0));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
+        hlp.setMargins(ui.dp(INDENT_L1), ui.dp(4), ui.dp(INDENT_L1), ui.dp(4));
         header.setLayoutParams(hlp);
 
         TextView arrow = ui.text("", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
@@ -1390,7 +1390,7 @@ final class NativePageAccounts extends NativePage {
         LinearLayout titleBox = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(10);
+        tlp.leftMargin = ui.dp(12);
         headerRow.addView(titleBox, tlp);
 
         TextView title = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
@@ -1435,8 +1435,8 @@ final class NativePageAccounts extends NativePage {
         // 这家合计独占一行（可换行到两行），用标题下方的空白，不再被挤掉
         LinearLayout quotaBox = ui.column();
         LinearLayout.LayoutParams qlp = ui.matchWrap(0);
-        qlp.leftMargin = ui.dp(14);
-        qlp.rightMargin = ui.dp(14);
+        qlp.leftMargin = ui.dp(16);
+        qlp.rightMargin = ui.dp(16);
         quotaBox.setLayoutParams(qlp);
         TextView total = ui.text(QuotaAgg.totalLine(list), 11.5f,
                 M3.ON_SURFACE_VARIANT, false);
@@ -1452,9 +1452,9 @@ final class NativePageAccounts extends NativePage {
         if (leftPct >= 0) {
             LinearLayout barBox = ui.column();
             LinearLayout.LayoutParams blp = ui.matchWrap(0);
-            blp.leftMargin = ui.dp(14);
-            blp.rightMargin = ui.dp(14);
-            blp.bottomMargin = ui.dp(11);
+            blp.leftMargin = ui.dp(16);
+            blp.rightMargin = ui.dp(16);
+            blp.bottomMargin = ui.dp(12);
             barBox.setLayoutParams(blp);
             barBox.addView(ui.quotaBar(leftPct));
             header.addView(barBox);
@@ -1595,7 +1595,7 @@ final class NativePageAccounts extends NativePage {
             dv.setBackground(dotOk);
             dv.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)));
             LinearLayout.LayoutParams dvlp = (LinearLayout.LayoutParams) dv.getLayoutParams();
-            dvlp.rightMargin = ui.dp(5);
+            dvlp.rightMargin = ui.dp(4);
             doneRow.addView(dv);
             doneRow.addView(done);
             LinearLayout.LayoutParams dlp = ui.wrap();
@@ -1703,7 +1703,7 @@ final class NativePageAccounts extends NativePage {
                 ui.col(M3.OUTLINE_VARIANT), 1f);
         card.setBackground(bg);
         card.setElevation(0);
-        card.setPadding(ui.dp(12), ui.dp(10), ui.dp(10), ui.dp(10));
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.setMargins(ui.dp(INDENT_L2), ui.dp(2), ui.dp(INDENT_L1), ui.dp(2));
@@ -1755,9 +1755,9 @@ final class NativePageAccounts extends NativePage {
         TextView toggle = ui.pill(on ? "停用" : "启用",
                 on ? M3.ERROR_CONTAINER : M3.TERTIARY_CONTAINER,
                 on ? M3.ON_ERROR_CONTAINER : M3.ON_TERTIARY_CONTAINER);
-        toggle.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        toggle.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         LinearLayout.LayoutParams glp = ui.wrap();
-        glp.leftMargin = ui.dp(6);
+        glp.leftMargin = ui.dp(8);
         toggle.setOnClickListener(v -> toggleAccount(providerId, user, q, toggle));
         head.addView(toggle, glp);
         card.addView(head);
@@ -1780,12 +1780,12 @@ final class NativePageAccounts extends NativePage {
      */
     private View detailActionBar(String providerId, String user, JSONObject q, String kind) {
         LinearLayout bar = ui.row();
-        bar.setPadding(0, ui.dp(10), 0, ui.dp(2));
+        bar.setPadding(0, ui.dp(12), 0, ui.dp(2));
 
         if (kind != null && !kind.isEmpty()) {
             TextView k = ui.pill(kindName(kind), kindBg(kind), kindFg(kind));
             k.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10f));
-            k.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
+            k.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
             bar.addView(k);
         }
 
@@ -1793,7 +1793,7 @@ final class NativePageAccounts extends NativePage {
 
         TextView refresh = ui.pill("刷新额度", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
         refresh.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10f));
-        refresh.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        refresh.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         refresh.setOnClickListener(v -> refreshOne(providerId, user, refresh));
         bar.addView(refresh);
         return bar;
@@ -1899,7 +1899,7 @@ final class NativePageAccounts extends NativePage {
     }
 
     private void buildDetail(JSONObject q, LinearLayout body) {
-        body.setPadding(ui.dp(22), ui.dp(8), 0, 0);
+        body.setPadding(ui.dp(24), ui.dp(8), 0, 0);
 
         // 副标题：套餐名 / 到期 / 来自
         StringBuilder sub = new StringBuilder();
@@ -2387,7 +2387,7 @@ final class NativePageAccounts extends NativePage {
                         + "如果真的是空的，先去网页界面里加一个供应商或登录一个客户端。",
                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(10));
-        t.setLineSpacing(ui.dp(3), 1f);
+        t.setLineSpacing(ui.dp(4), 1f);
         card.addView(t);
 
         LinearLayout go = ui.actionButton(0, "打开网页界面", 0);

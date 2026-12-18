@@ -412,7 +412,7 @@ final class CacheCleaner {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(18);
-        root.setPadding(pad, ui.dp(6), pad, pad);
+        root.setPadding(pad, ui.dp(8), pad, pad);
         scroll.addView(root, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -420,7 +420,7 @@ final class CacheCleaner {
         // ---- 标题 ----
         root.addView(ui.text("存储分析", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         final TextView overview = ui.text("正在统计…", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
-        overview.setPadding(0, ui.dp(6), 0, ui.dp(2));
+        overview.setPadding(0, ui.dp(8), 0, ui.dp(2));
         root.addView(overview);
         final int[] keepDays = {7};
         final Runnable[] loadRef = new Runnable[1];
@@ -438,7 +438,7 @@ final class CacheCleaner {
         root.addView(statusBox);
 
         TextView refresh = ui.pill("重新扫描", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        refresh.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        refresh.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         refresh.setLayoutParams(ui.matchWrap(8));
         root.addView(refresh);
 
@@ -462,7 +462,7 @@ final class CacheCleaner {
         for (int i = 0; i < keepVals.length; i++) {
             final int v = keepVals[i];
             TextView b = ui.text(keepLabels[i], Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
-            b.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
+            b.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             b.setOnClickListener(x -> {
                 keepDays[0] = v;
                 paintKeep[0].run();
@@ -471,7 +471,7 @@ final class CacheCleaner {
                 }
             });
             LinearLayout.LayoutParams lp = ui.wrap();
-            lp.rightMargin = ui.dp(6);
+            lp.rightMargin = ui.dp(8);
             keepRow.addView(b, lp);
             keepBtns.add(b);
         }
@@ -539,7 +539,7 @@ final class CacheCleaner {
             }, "magpie-storage-scan").start();
         };
         TextView delBtn = ui.pill("删除选中（0 项，共 0 B）", M3.PRIMARY, M3.ON_PRIMARY);
-        delBtn.setPadding(ui.dp(16), ui.dp(9), ui.dp(16), ui.dp(9));
+        delBtn.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         delBtn.setLayoutParams(ui.matchWrap(10));
         delBtnRef[0] = delBtn;
         root.addView(delBtn);
@@ -621,7 +621,7 @@ final class CacheCleaner {
         final android.widget.TextView daysBtn = ui.pill(
                 intervalDays(act) > 0 ? intervalDays(act) + " 天" : "间隔",
                 M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        daysBtn.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        daysBtn.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         daysBtn.setOnClickListener(v -> {
             final android.widget.EditText input = new android.widget.EditText(act);
             input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -664,7 +664,7 @@ final class CacheCleaner {
         root.addView(hint);
 
         final TextView clean = ui.pill("清理勾选项", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        clean.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        clean.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         clean.setLayoutParams(ui.matchWrap(10));
         root.addView(clean);
 
@@ -1325,7 +1325,7 @@ final class CacheCleaner {
                 if (n.dir && !n.children.isEmpty()) {
                     TextView arrow = ui.text(n.expanded ? "\u25BE" : "\u25B8", Ui.SP_BODY,
                             M3.ON_SURFACE_VARIANT, false);
-                    arrow.setPadding(0, 0, ui.dp(6), 0);
+                    arrow.setPadding(0, 0, ui.dp(8), 0);
                     arrow.setOnClickListener(v -> {
                         n.expanded = !n.expanded;
                         rerender.run();

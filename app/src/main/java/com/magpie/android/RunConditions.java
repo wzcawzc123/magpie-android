@@ -280,7 +280,7 @@ final class RunConditions {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(ui.pageBg());
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 返回
@@ -291,7 +291,7 @@ final class RunConditions {
         back.setRotation(180f);
         LinearLayout backHit = ui.row();
         backHit.setGravity(Gravity.CENTER);
-        backHit.setPadding(ui.dp(4), ui.dp(6), ui.dp(10), ui.dp(6));
+        backHit.setPadding(ui.dp(4), ui.dp(8), ui.dp(12), ui.dp(8));
         backHit.setClickable(true);
         backHit.setFocusable(true);
         backHit.addView(back, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
@@ -318,7 +318,7 @@ final class RunConditions {
 
         // 机型
         TextView dev = ui.text(deviceLabel(), 13, M3.ON_SURFACE_VARIANT, false);
-        dev.setPadding(ui.dp(6), 0, 0, ui.dp(8));
+        dev.setPadding(ui.dp(8), 0, 0, ui.dp(8));
         list.addView(dev);
 
         // 检查结果
@@ -340,7 +340,7 @@ final class RunConditions {
         gh.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.setMargins(ui.dp(6), ui.dp(14), 0, ui.dp(6));
+        glp.setMargins(ui.dp(8), ui.dp(16), 0, ui.dp(8));
         list.addView(gh, glp);
 
         LinearLayout guide = ui.column();
@@ -348,7 +348,7 @@ final class RunConditions {
         guide.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         for (String line : brandGuide()) {
             TextView t = ui.text(line, Ui.SP_BODY, M3.ON_SURFACE, false);
-            t.setLineSpacing(ui.dp(3), 1f);
+            t.setLineSpacing(ui.dp(4), 1f);
             t.setLayoutParams(ui.matchWrap(6));
             guide.addView(t);
         }
@@ -358,10 +358,10 @@ final class RunConditions {
 
         TextView tip = ui.text("每次更新 App（尤其是卸载重装过的）都要回来重新看一遍 —— "
                 + "很多系统会在应用更新后把这些权限重置成默认值。", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        tip.setLineSpacing(ui.dp(3), 1f);
+        tip.setLineSpacing(ui.dp(4), 1f);
         LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp2.setMargins(ui.dp(6), ui.dp(12), ui.dp(6), ui.dp(8));
+        tlp2.setMargins(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(8));
         list.addView(tip, tlp2);
 
         root.addView(scroll, new LinearLayout.LayoutParams(
@@ -413,7 +413,7 @@ final class RunConditions {
         View dot = new View(act);
         dot.setBackground(ui.round(ui.col(color), 999));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8));
-        dlp.rightMargin = ui.dp(10);
+        dlp.rightMargin = ui.dp(12);
         dlp.gravity = Gravity.CENTER_VERTICAL;
         row.addView(dot, dlp);
 
@@ -430,7 +430,7 @@ final class RunConditions {
         if (c.action != null) {
             TextView go = ui.text(c.actionLabel == null ? "去设置" : c.actionLabel,
                     Ui.SP_BODY, M3.PRIMARY, true);
-            go.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+            go.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             go.setOnClickListener(v -> {
                 try {
                     act.startActivity(c.action);
@@ -443,7 +443,7 @@ final class RunConditions {
                 }
             });
             LinearLayout.LayoutParams glp = ui.wrap();
-            glp.leftMargin = ui.dp(6);
+            glp.leftMargin = ui.dp(8);
             row.addView(go, glp);
         }
         return row;

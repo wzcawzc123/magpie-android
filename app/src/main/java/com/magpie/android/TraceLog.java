@@ -82,13 +82,13 @@ final class TraceLog {
         // 两个子块都要 wrap_content：不给 LayoutParams 的话，垂直 LinearLayout
         // 会把它们按 MATCH_PARENT 平分高度，中间就凭空多出一大段空白
         tabs = ui.row();
-        tabs.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
+        tabs.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
         root.addView(tabs, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         list = ui.column();
-        list.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), 0);
+        list.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
         root.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -204,7 +204,7 @@ final class TraceLog {
                 ? ui.textColor(label, Ui.SP_CAPTION, Pastel.fg(host, Pastel.SKY), true)
                 : ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(ui.dp(11), ui.dp(6), ui.dp(11), ui.dp(6));
+        t.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         t.setBackground(on ? ui.round(Pastel.fill(host, Pastel.SKY, 0x42), 999) : null);
         t.setOnClickListener(v -> {
             if (day == null ? selected == null : day.equals(selected)) {
@@ -219,7 +219,7 @@ final class TraceLog {
             }
         });
         LinearLayout.LayoutParams lp = ui.wrap();
-        lp.rightMargin = ui.dp(6);
+        lp.rightMargin = ui.dp(8);
         tabs.addView(t, lp);
     }
 
@@ -282,7 +282,7 @@ final class TraceLog {
         TextView hint = ui.text("agent 经 magpie 发出的每个请求都列在这里：由谁应答、"
                         + "为何选它，以及每次尝试。更早的请求按天保存，在上面的日期里查看。",
                 Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
-        hint.setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(10));
+        hint.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(12));
         hint.setLineSpacing(ui.dp(2), 1f);
         list.addView(hint, wrapLp());
     }
@@ -362,7 +362,7 @@ final class TraceLog {
         // 每条都加 elevation 会让一屏出现十几个视觉焦点，列表一长就糊成一片。
         box.setBackground(null);
         box.setElevation(0);
-        box.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), 0);
+        box.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), 0);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.bottomMargin = 0;
@@ -389,7 +389,7 @@ final class TraceLog {
             TextView ch = ui.text("缓存 " + NativeData.percent(cacheHit), 10,
                     M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams chlp = ui.wrap();
-            chlp.leftMargin = ui.dp(6);
+            chlp.leftMargin = ui.dp(8);
             line.addView(ch, chlp);
         }
 
@@ -487,7 +487,7 @@ final class TraceLog {
         hair.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1)));
-        hlp.topMargin = ui.dp(11);
+        hlp.topMargin = ui.dp(12);
         box.addView(hair, hlp);
         return box;
     }

@@ -97,7 +97,7 @@ final class AddProviderSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         TextView title = ui.text("添加供应商", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
@@ -106,7 +106,7 @@ final class AddProviderSheet {
 
         TextView sub = ui.text("选一家，填上它的 API key。地址和模型表 magpie 会自己铺好。",
                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), 0, 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView scroll = new ScrollView(act);
@@ -154,10 +154,10 @@ final class AddProviderSheet {
         GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.clickable(box, bg);
-        box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        box.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = ui.dp(7);
+        lp.bottomMargin = ui.dp(8);
         box.setLayoutParams(lp);
 
         // 厂商 logo（没有就首字母）
@@ -232,7 +232,7 @@ final class AddProviderSheet {
         // 拆出 key（能拆到就填进去），拆不到就当普通文本不打扰。
         TextView pasteBtn = ui.pill("从剪贴板识别", M3.SECONDARY_CONTAINER,
                 M3.ON_SECONDARY_CONTAINER);
-        pasteBtn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        pasteBtn.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.topMargin = ui.dp(8);

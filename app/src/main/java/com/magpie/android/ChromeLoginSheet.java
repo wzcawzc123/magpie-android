@@ -53,7 +53,7 @@ final class ChromeLoginSheet {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(12), ui.dp(11), ui.dp(10), ui.dp(11));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 14,
                 ui.col(M3.OUTLINE_VARIANT), 1f);
         ui.clickable(row, bg);
@@ -67,7 +67,7 @@ final class ChromeLoginSheet {
             iv.setImageResource(iconRes);
             iv.setColorFilter(ui.col(M3.ON_SURFACE_VARIANT));
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18));
-            ilp.rightMargin = ui.dp(10);
+            ilp.rightMargin = ui.dp(12);
             row.addView(iv, ilp);
         }
         LinearLayout texts = new LinearLayout(act);

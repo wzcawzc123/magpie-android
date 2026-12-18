@@ -34,7 +34,7 @@ final class ThemeSheet {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(18);
-        root.setPadding(pad, ui.dp(6), pad, pad);
+        root.setPadding(pad, ui.dp(8), pad, pad);
         scroll.addView(root, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -64,7 +64,7 @@ final class ThemeSheet {
             final TextView chip = ui.pill(modeNames[i],
                     on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH,
                     on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE);
-            chip.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+            chip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             LinearLayout.LayoutParams lp = ui.wrap();
             if (i > 0) {
                 lp.leftMargin = ui.dp(8);
@@ -121,7 +121,7 @@ final class ThemeSheet {
                 Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         foot.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams flp = ui.matchWrap(0);
-        flp.topMargin = ui.dp(10);
+        flp.topMargin = ui.dp(12);
         foot.setLayoutParams(flp);
         root.addView(foot);
 
@@ -150,7 +150,7 @@ final class ThemeSheet {
                 : ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW), ui.style.innerRadius,
                 ui.col(M3.OUTLINE_VARIANT), ui.style.borderWidth);
         ui.clickable(row, bg);
-        row.setPadding(ui.dp(13), ui.dp(12), ui.dp(13), ui.dp(12));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -168,9 +168,9 @@ final class ThemeSheet {
         if (on) {
             TextView badge = ui.pill("使用中", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
             badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10f));
-            badge.setPadding(ui.dp(7), ui.dp(2), ui.dp(7), ui.dp(2));
+            badge.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));
             LinearLayout.LayoutParams blp = ui.wrap();
-            blp.leftMargin = ui.dp(7);
+            blp.leftMargin = ui.dp(8);
             titleRow.addView(badge, blp);
         }
         texts.addView(titleRow);
@@ -206,9 +206,9 @@ final class ThemeSheet {
         pageBg.setColor(t[M3.SURFACE]);
         pageBg.setCornerRadius(ui.dp(st.innerRadius));
         box.setBackground(pageBg);
-        box.setPadding(ui.dp(5), ui.dp(5), ui.dp(5), ui.dp(5));
+        box.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         LinearLayout.LayoutParams blp = ui.wrap();
-        blp.leftMargin = ui.dp(10);
+        blp.leftMargin = ui.dp(12);
         box.setLayoutParams(blp);
 
         // 卡内一块：卡片底色 + 该主题的描边策略
@@ -223,7 +223,7 @@ final class ThemeSheet {
         }
         LinearLayout card = new LinearLayout(act);
         card.setBackground(cardBg);
-        card.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
+        card.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
         if (st.elevationDp > 0) {
             card.setElevation(ui.dp(st.elevationDp * 0.5f));
         }

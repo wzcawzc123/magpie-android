@@ -329,7 +329,7 @@ public class AddProviderActivity extends Activity {
         // 标题行：返回 + 「供应商管理」21sp，无右上角刷新（下拉/重进刷新数据）
         LinearLayout titleRow = ui.row();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.setPadding(ui.dp(8), ui.dp(10), ui.dp(12), ui.dp(4));
+        titleRow.setPadding(ui.dp(8), ui.dp(12), ui.dp(12), ui.dp(4));
         TextView back = ui.text("‹", 26, M3.ON_SURFACE, false);
         back.setGravity(Gravity.CENTER);
         back.setContentDescription("返回账号页");
@@ -401,7 +401,7 @@ public class AddProviderActivity extends Activity {
             pageScroll[i].setFillViewport(true);
             pageScroll[i].setVerticalScrollBarEnabled(false);
             LinearLayout page = ui.column();
-            page.setPadding(ui.dp(14), ui.dp(6), ui.dp(14),
+            page.setPadding(ui.dp(16), ui.dp(8), ui.dp(16),
                     ui.dp(24) + Ui.navBarHeight(this));
             pageList[i] = ui.column();
             page.addView(pageList[i]);
@@ -477,7 +477,7 @@ public class AddProviderActivity extends Activity {
         searchResultsScroll.setBackgroundColor(ui.pageBg());
         searchResultsScroll.setVisibility(View.GONE);
         searchResults = ui.column();
-        searchResults.setPadding(ui.dp(14), ui.dp(6), ui.dp(14),
+        searchResults.setPadding(ui.dp(16), ui.dp(8), ui.dp(16),
                 ui.dp(24) + Ui.navBarHeight(this));
         searchResultsScroll.addView(searchResults, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -525,7 +525,7 @@ public class AddProviderActivity extends Activity {
         track.setPadding(p, p, p, p);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(44));
-        tlp.setMargins(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
+        tlp.setMargins(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
         track.setLayoutParams(tlp);
         track.setContentDescription("供应商插件已安装标签卡");
 
@@ -788,7 +788,7 @@ public class AddProviderActivity extends Activity {
     /** 聚合搜索条：悬浮固定在 tag 下、列表上，低高度 40dp。 */
     private View buildSearchHost() {
         searchHost = ui.column();
-        searchHost.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
+        searchHost.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
         searchBox = new EditText(this);
         searchBox.setHint("搜索/粘贴url+key");
         searchBox.setContentDescription("聚合搜索");
@@ -798,7 +798,7 @@ public class AddProviderActivity extends Activity {
         searchBox.setHintTextColor(ui.col(M3.ON_SURFACE_VARIANT));
         searchBox.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 999,
                 ui.col(M3.OUTLINE_VARIANT), 1));
-        searchBox.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        searchBox.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         searchBox.setMinHeight(ui.dp(40));
         searchBox.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -861,7 +861,7 @@ public class AddProviderActivity extends Activity {
         // 顶部悬顶遮罩：不放在 ScrollView 里，内容从它下面滚过
         LinearLayout stickyBox = ui.column();
         stickyBox.setBackgroundColor(ui.pageBg());
-        stickyBox.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(2));
+        stickyBox.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(2));
         stickyBox.setElevation(ui.dp(3));
         if (sticky.getParent() instanceof ViewGroup) {
             ((ViewGroup) sticky.getParent()).removeView(sticky);
@@ -878,7 +878,7 @@ public class AddProviderActivity extends Activity {
         sv.setVerticalScrollBarEnabled(false);
         overlayStickyScroll = sv;
         LinearLayout page = ui.column();
-        page.setPadding(ui.dp(14), ui.dp(10), ui.dp(14),
+        page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(24) + Ui.navBarHeight(this));
         if (content.getParent() instanceof ViewGroup) {
             ((ViewGroup) content.getParent()).removeView(content);
@@ -923,7 +923,7 @@ public class AddProviderActivity extends Activity {
         if (title != null && !title.isEmpty()) {
             LinearLayout titleRow = ui.row();
             titleRow.setGravity(Gravity.CENTER_VERTICAL);
-            titleRow.setPadding(ui.dp(8), ui.dp(10), ui.dp(16), ui.dp(4));
+            titleRow.setPadding(ui.dp(8), ui.dp(12), ui.dp(16), ui.dp(4));
             TextView back = ui.text("‹", 26, M3.ON_SURFACE, false);
             back.setGravity(Gravity.CENTER);
             back.setContentDescription("返回");
@@ -943,7 +943,7 @@ public class AddProviderActivity extends Activity {
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
         LinearLayout page = ui.column();
-        page.setPadding(ui.dp(14), ui.dp(10), ui.dp(14),
+        page.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(24) + Ui.navBarHeight(this));
         // 返回上一层子页时 content 还挂在旧壳上，先摘下来再挂，避免崩溃
         if (content.getParent() instanceof ViewGroup) {
@@ -1160,7 +1160,7 @@ public class AddProviderActivity extends Activity {
         TextView b = ui.text(s, Ui.SP_BODY_LG, M3.PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(ui.dp(48));
-        b.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        b.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         ui.clickable(b, ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 999,
                 ui.col(M3.OUTLINE_VARIANT), 1));
         b.setOnClickListener(v -> onClick.run());
@@ -1292,7 +1292,7 @@ public class AddProviderActivity extends Activity {
                            Runnable onClick, String[] tags) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         row.setMinimumHeight(ui.dp(56));
         ui.clickable(row, ui.round(0, 12));
         if (icon != null) row.addView(icon);
@@ -1313,9 +1313,9 @@ public class AddProviderActivity extends Activity {
                 if (tag == null || tag.isEmpty()) continue;
                 TextView chip = ui.text(tag, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 chip.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 999));
-                chip.setPadding(ui.dp(7), ui.dp(2), ui.dp(7), ui.dp(2));
+                chip.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));
                 LinearLayout.LayoutParams clp = ui.wrap();
-                clp.leftMargin = ui.dp(6);
+                clp.leftMargin = ui.dp(8);
                 titleRow.addView(chip, clp);
             }
         }
@@ -1362,14 +1362,14 @@ public class AddProviderActivity extends Activity {
                             Runnable onClick) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
+        row.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         row.setMinimumHeight(ui.dp(46));
         ui.clickable(row, ui.round(0, 10));
         if (icon != null) row.addView(icon);
         LinearLayout texts = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(10);
+        tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
         TextView t = ui.text(title.toString(), 13.5f, M3.ON_SURFACE, true);
         t.setSingleLine(true);
@@ -1386,7 +1386,7 @@ public class AddProviderActivity extends Activity {
             LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
-            trlp.leftMargin = ui.dp(6);
+            trlp.leftMargin = ui.dp(8);
             row.addView(trailing, trlp);
         }
         if (onClick != null) row.setOnClickListener(v -> onClick.run());
@@ -1412,7 +1412,7 @@ public class AddProviderActivity extends Activity {
                                   String sub, View trailing, Runnable onClick) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         row.setMinimumHeight(ui.dp(56));
         ui.clickable(row, ui.round(0, 12));
         if (icon != null) row.addView(icon);
@@ -1482,7 +1482,7 @@ public class AddProviderActivity extends Activity {
 
     private View fieldRow(String label, EditText input) {
         LinearLayout box = ui.column();
-        box.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        box.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         TextView l = ui.text(label, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
         box.addView(l);
         input.setLayoutParams(ui.matchWrap(6));
@@ -1509,7 +1509,7 @@ public class AddProviderActivity extends Activity {
         // 文字用自定义 view（setMessage 在本项目主题下不显示）；按钮仍用 Builder
         // 的标准按钮（已验证点击正常），show 时把「移除」染成红色。
         LinearLayout box = ui.column();
-        box.setPadding(ui.dp(22), ui.dp(20), ui.dp(22), ui.dp(10));
+        box.setPadding(ui.dp(24), ui.dp(20), ui.dp(24), ui.dp(12));
         box.addView(ui.text("移除 " + name + "?", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView msg = ui.text(
                 "这将删除它的已保存配置。使用它的 Agent 可能切换到其他供应商或默认模型。",
@@ -1666,7 +1666,7 @@ public class AddProviderActivity extends Activity {
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(ui.dp(36));
         b.setMinWidth(ui.dp(52));
-        b.setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7));
+        b.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         ui.clickable(b, primary ? ui.round(ui.col(M3.PRIMARY), 999)
                 : ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 999,
                 ui.col(M3.OUTLINE_VARIANT), 1));
@@ -1713,7 +1713,7 @@ public class AddProviderActivity extends Activity {
         GuardedHScroll h = new GuardedHScroll(this);
         h.setHorizontalScrollBarEnabled(false);
         h.setClipToPadding(false);
-        h.setPadding(ui.dp(14), 0, ui.dp(14), 0);
+        h.setPadding(ui.dp(16), 0, ui.dp(16), 0);
         h.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         h.setFocusable(false);
         h.setContentDescription("横滚标签行");
@@ -1790,8 +1790,8 @@ public class AddProviderActivity extends Activity {
         }
         LinearLayout focus = card();
         LinearLayout.LayoutParams flp = (LinearLayout.LayoutParams) focus.getLayoutParams();
-        flp.topMargin = ui.dp(14);
-        flp.bottomMargin = ui.dp(6);
+        flp.topMargin = ui.dp(16);
+        flp.bottomMargin = ui.dp(8);
         focus.setLayoutParams(flp);
         focus.setElevation(ui.dp(3));
         focus.setContentDescription("聚焦卡片 " + items.get(openIdx).key);
@@ -2104,7 +2104,7 @@ public class AddProviderActivity extends Activity {
     private void showDisablePopup(String name, boolean plugin,
                                   java.util.function.IntConsumer onPick) {
         LinearLayout content = ui.column();
-        content.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18));
+        content.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
         content.addView(ui.text(plugin ? "停用这个插件直到重新启用"
                 : "停用这个供应商直到重新启用", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView sub = ui.text(name + " 下所有账号将暂停使用，到时自动恢复。",
@@ -2225,7 +2225,7 @@ public class AddProviderActivity extends Activity {
         // 实时汇总头：n个账号 · 总积分 X / Y 积分 + 进度条（同主页口径）
         LinearLayout head = ui.column();
         head.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER), 14));
-        head.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        head.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         head.setLayoutParams(ui.matchWrap(0));
         String summary;
         if (!quotaCards.isEmpty()) {
@@ -2299,7 +2299,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout card = ui.column();
         card.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER), 18,
                 ui.col(M3.OUTLINE_VARIANT), 1));
-        card.setPadding(ui.dp(8), ui.dp(10), ui.dp(10), ui.dp(10));
+        card.setPadding(ui.dp(8), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams clp = ui.matchWrap(6);
         card.setLayoutParams(clp);
         if (!on) card.setAlpha(0.55f);
@@ -2326,9 +2326,9 @@ public class AddProviderActivity extends Activity {
             TextView pref = ui.pill("首选", M3.TERTIARY_CONTAINER,
                     M3.ON_TERTIARY_CONTAINER);
             pref.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10.5f));
-            pref.setPadding(ui.dp(7), ui.dp(2), ui.dp(7), ui.dp(2));
+            pref.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));
             LinearLayout.LayoutParams plp = ui.wrap();
-            plp.leftMargin = ui.dp(6);
+            plp.leftMargin = ui.dp(8);
             nameRow.addView(pref, plp);
         }
         titleBox.addView(nameRow);
@@ -2345,7 +2345,7 @@ public class AddProviderActivity extends Activity {
             pill = ui.pill("刷新额度", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
             pill.setTextColor(ui.col(M3.ON_SURFACE_VARIANT));
             pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(12f));
-            pill.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+            pill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
             pill.setOnClickListener(v -> refreshQuota(p, str(l, "user"), pill));
         } else {
             pill = accountPill(on);
@@ -2376,7 +2376,7 @@ public class AddProviderActivity extends Activity {
             });
         }
         LinearLayout.LayoutParams glp = ui.wrap();
-        glp.leftMargin = ui.dp(6);
+        glp.leftMargin = ui.dp(8);
         head.addView(pill, glp);
         card.addView(head);
 
@@ -2389,29 +2389,29 @@ public class AddProviderActivity extends Activity {
 
         LinearLayout detail = ui.column();
         detail.setVisibility(View.GONE);
-        detail.setPadding(ui.dp(22), ui.dp(4), 0, 0);
+        detail.setPadding(ui.dp(24), ui.dp(4), 0, 0);
         boolean showFirst = !preferred && on && !onlyAccount;
         if (!hideToggle) {
             LinearLayout bar = ui.row();
             bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setPadding(0, ui.dp(6), 0, ui.dp(2));
+            bar.setPadding(0, ui.dp(8), 0, ui.dp(2));
             bar.addView(new View(this), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
             // 「设为首选」和「刷新额度」同行，在刷新额度左边，间隔 5dp
             if (showFirst) {
                 // 和主页账号卡片同一套标签按钮样式
                 TextView first = ui.pill("设为首选", M3.SURFACE_CONTAINER_HIGH, M3.PRIMARY);
                 first.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(12f));
-                first.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+                first.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
                 first.setOnClickListener(v -> makeAccountFirst(p, l, isKey, accounts));
                 bar.addView(first, ui.wrap());
             }
             TextView refresh = ui.pill("刷新额度", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
             refresh.setTextColor(ui.col(M3.ON_SURFACE_VARIANT));
             refresh.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(12f));
-            refresh.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+            refresh.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
             refresh.setOnClickListener(v -> refreshQuota(p, str(l, "user"), refresh));
             LinearLayout.LayoutParams rlp = ui.wrap();
-            if (showFirst) rlp.leftMargin = ui.dp(5);
+            if (showFirst) rlp.leftMargin = ui.dp(4);
             bar.addView(refresh, rlp);
             detail.addView(bar);
         }
@@ -2431,7 +2431,7 @@ public class AddProviderActivity extends Activity {
         TextView pill = ui.pill(on ? "停用" : "启用",
                 on ? M3.ERROR_CONTAINER : M3.TERTIARY_CONTAINER,
                 on ? M3.ON_ERROR_CONTAINER : M3.ON_TERTIARY_CONTAINER);
-        pill.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        pill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         return pill;
     }
 
@@ -2441,7 +2441,7 @@ public class AddProviderActivity extends Activity {
                 : M3.TERTIARY_CONTAINER), 999));
         pill.setTextColor(ui.col(on ? M3.ON_ERROR_CONTAINER
                 : M3.ON_TERTIARY_CONTAINER));
-        pill.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        pill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
     }
 
     private String accountTeaser(JSONObject q, JSONObject l, boolean on) {
@@ -2800,14 +2800,14 @@ public class AddProviderActivity extends Activity {
             // 更新中：同样的位置显示转圈
             ProgressBar pb = new ProgressBar(this);
             LinearLayout.LayoutParams ulp = ui.wrap();
-            ulp.leftMargin = ui.dp(14);
+            ulp.leftMargin = ui.dp(16);
             pb.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(28), ui.dp(24)));
             row.addView(pb, ulp);
             return row;
         }
         if (update) {
             TextView up = ui.text("更新至 v" + latest, Ui.SP_BODY, M3.PRIMARY, true);
-            up.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+            up.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
             up.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 999,
                     ui.col(M3.OUTLINE_VARIANT), 1));
             if (updateAction != null) {
@@ -2816,7 +2816,7 @@ public class AddProviderActivity extends Activity {
                 up.setOnClickListener(v -> updateAction.run());
             }
             LinearLayout.LayoutParams ulp = ui.wrap();
-            ulp.leftMargin = ui.dp(14);
+            ulp.leftMargin = ui.dp(16);
             row.addView(up, ulp);
         }
         return row;
@@ -2887,7 +2887,7 @@ public class AddProviderActivity extends Activity {
                                   final java.util.function.IntConsumer onPick) {
         LinearLayout box = ui.column();
         // 底部留白和左右一致（16dp）
-        box.setPadding(ui.dp(16), ui.dp(6), ui.dp(16), ui.dp(16));
+        box.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(16));
         for (int i = 0; i < values.length; i++) {
             final int idx = i;
             String text = (values[i].equals(current) ? "✓ " : "    ") + labels[i];
@@ -2920,7 +2920,7 @@ public class AddProviderActivity extends Activity {
 
     private void showContentDialog(String title, View content) {
         LinearLayout box = ui.column();
-        box.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(10));
+        box.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(12));
         box.addView(ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -2930,7 +2930,7 @@ public class AddProviderActivity extends Activity {
         sv.addView(content);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.dp(10);
+        lp.topMargin = ui.dp(12);
         box.addView(sv, lp);
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setView(box)
@@ -3155,7 +3155,7 @@ public class AddProviderActivity extends Activity {
         TextView head = ui.text("已关闭的订阅(" + offs.size() + ")"
                 + (disabledFoldOpen ? " ︿" : " ›"), 13, M3.ON_SURFACE_VARIANT, true);
         head.setLayoutParams(ui.matchWrap(16));
-        head.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6));
+        head.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8));
         ui.clickable(head, ui.round(0, 10));
         head.setOnClickListener(v -> {
             disabledFoldOpen = !disabledFoldOpen;
@@ -3762,7 +3762,7 @@ public class AddProviderActivity extends Activity {
                     "继续下滑加载更多（还剩 " + rest + " 个）",
                     Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             more.setGravity(android.view.Gravity.CENTER);
-            more.setPadding(0, ui.dp(14), 0, ui.dp(14));
+            more.setPadding(0, ui.dp(16), 0, ui.dp(16));
             list.addView(more);
             final android.widget.TextView marker = more;
             list.post(() -> watchMore(list, marker));
@@ -3954,7 +3954,7 @@ public class AddProviderActivity extends Activity {
         TextView tag = ui.textColor("", Ui.SP_TINY, 0, true);
         tag.setGravity(Gravity.CENTER);
         tag.setSingleLine(true);
-        tag.setPadding(ui.dp(5), ui.dp(1), ui.dp(5), ui.dp(1));
+        tag.setPadding(ui.dp(4), ui.dp(1), ui.dp(4), ui.dp(1));
         if (showFree) {
             tag.setText("免费");
             tag.setTextColor(0xFF1B7A4B);
@@ -4017,13 +4017,13 @@ public class AddProviderActivity extends Activity {
         // 粘性头遮罩：不随列表滚动
         LinearLayout header = ui.column();
         header.setBackground(roundTopBg());
-        header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(10));
+        header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(12));
         View handle = new View(this);
         handle.setBackground(ui.round(ui.col(M3.OUTLINE_VARIANT), 999));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ui.dp(40), ui.dp(4));
         hlp.gravity = Gravity.CENTER_HORIZONTAL;
-        hlp.bottomMargin = ui.dp(10);
+        hlp.bottomMargin = ui.dp(12);
         header.addView(handle, hlp);
         LinearLayout headRow = ui.row();
         headRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -4057,7 +4057,7 @@ public class AddProviderActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body = ui.column();
-        body.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(20));
+        body.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(20));
         scroll.addView(body, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -4282,7 +4282,7 @@ public class AddProviderActivity extends Activity {
         View row = fieldRow(label, input);
         if (row instanceof LinearLayout) {
             LinearLayout ll = (LinearLayout) row;
-            ll.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(2));
+            ll.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(2));
             if (ll.getChildCount() > 1) {
                 ViewGroup.LayoutParams p = ll.getChildAt(1).getLayoutParams();
                 if (p instanceof LinearLayout.LayoutParams) {
@@ -4350,7 +4350,7 @@ public class AddProviderActivity extends Activity {
                 toast("模型类型：" + k[1] + "（保存后生效）");
             });
             LinearLayout.LayoutParams klp = ui.wrap();
-            klp.leftMargin = ui.dp(14);
+            klp.leftMargin = ui.dp(16);
             kindRow.addView(chip, klp);
         }
         // tags 行间距拉开：guardedHScroll 会替换行自身 lp，边距设在外层容器
@@ -4370,7 +4370,7 @@ public class AddProviderActivity extends Activity {
                 toast("速度档：" + t[1] + "（保存后生效）");
             });
             LinearLayout.LayoutParams lp = ui.wrap();
-            lp.leftMargin = ui.dp(14);
+            lp.leftMargin = ui.dp(16);
             tierRow.addView(chip, lp);
         }
         box.addView(guardedHScroll(tierRow), ui.matchWrap(14));
@@ -4394,7 +4394,7 @@ public class AddProviderActivity extends Activity {
                     toast("推理档位已调整（保存后生效）");
                 });
                 LinearLayout.LayoutParams lp = ui.wrap();
-                lp.leftMargin = ui.dp(14);
+                lp.leftMargin = ui.dp(16);
                 lvRow.addView(chip, lp);
             }
             box.addView(guardedHScroll(lvRow), ui.matchWrap(14));
@@ -4622,7 +4622,7 @@ public class AddProviderActivity extends Activity {
         if (custom) {
             basic.addView(SheetKit.divider(this, ui));
             LinearLayout apiBox = ui.column();
-            apiBox.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+            apiBox.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
             apiBox.addView(ui.text("API 类型", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true));
             LinearLayout apiRow = ui.row();
             apiRow.setLayoutParams(ui.matchWrap(8));
@@ -4685,7 +4685,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout keyCard = card();
         LinearLayout keyRow = ui.row();
         keyRow.setGravity(Gravity.CENTER_VERTICAL);
-        keyRow.setPadding(ui.dp(14), ui.dp(10), ui.dp(8), ui.dp(10));
+        keyRow.setPadding(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(12));
         LinearLayout keyTexts = ui.column();
         keyTexts.addView(ui.text("Key", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true));
         keyIn.setLayoutParams(ui.matchWrap(6));
@@ -5451,11 +5451,11 @@ public class AddProviderActivity extends Activity {
         LinearLayout manual = card();
         EditText specIn = compactField("包名、github:owner/repo 或路径", false);
         LinearLayout specBox = ui.column();
-        specBox.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        specBox.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         specBox.addView(specIn);
         manual.addView(specBox);
         LinearLayout manualBtns = ui.row();
-        manualBtns.setPadding(ui.dp(14), 0, ui.dp(14), ui.dp(12));
+        manualBtns.setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(12));
         manualBtns.addView(compactButton("安装", true, () -> {
             String spec = specIn.getText().toString().trim();
             if (spec.isEmpty()) { toast("先填包名或 github:owner/repo"); return; }
@@ -5679,7 +5679,7 @@ public class AddProviderActivity extends Activity {
             TextView chip = ui.text(label, Ui.SP_BODY_LG, on ? M3.PRIMARY : M3.ON_SURFACE_VARIANT, true);
             chip.setGravity(Gravity.CENTER);
             chip.setMinHeight(ui.dp(36));
-            chip.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+            chip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             chip.setSingleLine(true);
             chip.setBackground(ui.roundStroke(
                     ui.col(on ? M3.SURFACE_CONTAINER_HIGHEST : M3.SURFACE_CONTAINER_LOWEST),
@@ -5711,7 +5711,7 @@ public class AddProviderActivity extends Activity {
         srcBtn.setGravity(Gravity.CENTER);
         srcBtn.setSingleLine(true);
         srcBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        srcBtn.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        srcBtn.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         srcBtn.setMinHeight(ui.dp(36));
         srcBtn.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 12,
                 ui.col(M3.OUTLINE_VARIANT), 1));
@@ -5730,7 +5730,7 @@ public class AddProviderActivity extends Activity {
         sortBtn.setGravity(Gravity.CENTER);
         sortBtn.setSingleLine(true);
         sortBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        sortBtn.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        sortBtn.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         sortBtn.setMinHeight(ui.dp(36));
         sortBtn.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 12,
                 ui.col(M3.OUTLINE_VARIANT), 1));
@@ -6017,7 +6017,7 @@ public class AddProviderActivity extends Activity {
             bar1.setLayoutParams(ui.matchWrap(10));
             LinearLayout strip = ui.row();
             strip.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 10));
-            strip.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
+            strip.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
             for (String k : kindKeys) {
                 int cnt = 0;
                 for (JSONObject e : afterQ) {
@@ -6035,7 +6035,7 @@ public class AddProviderActivity extends Activity {
             if (srcKeys.size() > 1) {
                 String srcLabel = installedSrcLabel(installedSrcPick);
                 TextView srcBtn = ui.text("来源 " + srcLabel + " ⌄", Ui.SP_BODY, M3.ON_SURFACE, true);
-                srcBtn.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
+                srcBtn.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
                 srcBtn.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 8,
                         ui.col(M3.OUTLINE_VARIANT), 1));
                 srcBtn.setOnClickListener(v -> showChoiceDialog("来源",
@@ -6054,7 +6054,7 @@ public class AddProviderActivity extends Activity {
             bar2.setLayoutParams(ui.matchWrap(8));
             LinearLayout sortStrip = ui.row();
             sortStrip.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_LOW), 10));
-            sortStrip.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
+            sortStrip.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
             for (String[] so : new String[][]{{"az", "A→Z"}, {"za", "Z→A"}}) {
                 sortStrip.addView(installedSegChip(so[1], so[0].equals(installedSort), () -> {
                     installedSort = so[0];
@@ -6136,7 +6136,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout bar = ui.row();
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 10));
-        bar.setPadding(ui.dp(12), ui.dp(9), ui.dp(10), ui.dp(9));
+        bar.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         bar.setLayoutParams(ui.matchWrap(10));
         View dot = new View(this);
         dot.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
@@ -6154,7 +6154,7 @@ public class AddProviderActivity extends Activity {
         mlp.leftMargin = ui.dp(8);
         bar.addView(msg, mlp);
         TextView up = ui.textColor("全部更新（" + outdated.size() + "）", 12.5f, 0xFF1B7A4B, true);
-        up.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5));
+        up.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         up.setBackground(ui.roundStroke(
                 ui.col(M3.SURFACE_CONTAINER_LOWEST), 999, 0xFF1B7A4B, 1));
         up.setOnClickListener(v -> {
@@ -6178,7 +6178,7 @@ public class AddProviderActivity extends Activity {
         TextView t = ui.text(label, Ui.SP_BODY,
                 on ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, on);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
+        t.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         if (on) {
             t.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 8,
                     ui.col(M3.OUTLINE_VARIANT), 1));
@@ -6298,7 +6298,7 @@ public class AddProviderActivity extends Activity {
         List<JSONObject> subs = subsForPackage(pkg, strings(arr(e, "providers")));
 
         LinearLayout card = ui.column();
-        card.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         if (off) card.setAlpha(0.55f);
 
         LinearLayout top = ui.row();
@@ -6323,17 +6323,17 @@ public class AddProviderActivity extends Activity {
             TextView ver = ui.text("v" + version, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             ver.setTypeface(Typeface.MONOSPACE);
             LinearLayout.LayoutParams vlp = ui.wrap();
-            vlp.leftMargin = ui.dp(6);
+            vlp.leftMargin = ui.dp(8);
             nmRow.addView(ver, vlp);
         }
         // 窄屏（手机）: 带淡蓝底纹的文字标签一律隐藏，只留类型文字和 ● 状态行
         boolean narrow = getResources().getConfiguration().screenWidthDp < 600;
         if (update && !latest.isEmpty() && !narrow) {
             TextView up = ui.text("v" + latest + " 可用", Ui.SP_TINY, M3.PRIMARY, true);
-            up.setPadding(ui.dp(6), ui.dp(1), ui.dp(6), ui.dp(1));
+            up.setPadding(ui.dp(8), ui.dp(1), ui.dp(8), ui.dp(1));
             up.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 5));
             LinearLayout.LayoutParams ulp = ui.wrap();
-            ulp.leftMargin = ui.dp(6);
+            ulp.leftMargin = ui.dp(8);
             nmRow.addView(up, ulp);
         }
         who.addView(nmRow);
@@ -6363,14 +6363,14 @@ public class AddProviderActivity extends Activity {
         if (!carried.isEmpty() && !off && !narrow) {
             TextView chip = ui.text("● 承载 " + String.join("、", carried), 10.5f,
                     M3.PRIMARY, false);
-            chip.setPadding(ui.dp(6), ui.dp(1), ui.dp(6), ui.dp(1));
+            chip.setPadding(ui.dp(8), ui.dp(1), ui.dp(8), ui.dp(1));
             chip.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 5));
             chipsRow.addView(chip);
         }
         String kind = installedKindOf(e);
         TextView kc = ui.text(kindLabel(kind), 10.5f, M3.PRIMARY, false);
         LinearLayout.LayoutParams klp = ui.wrap();
-        if (chipsRow.getChildCount() > 0) klp.leftMargin = ui.dp(6);
+        if (chipsRow.getChildCount() > 0) klp.leftMargin = ui.dp(8);
         chipsRow.addView(kc, klp);
         if (chipsRow.getChildCount() > 0) who.addView(chipsRow);
 
@@ -6397,7 +6397,7 @@ public class AddProviderActivity extends Activity {
         acts.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         LinearLayout.LayoutParams alp = ui.matchWrap(6);
         alp.rightMargin = ui.dp(2);
-        alp.bottomMargin = ui.dp(5);
+        alp.bottomMargin = ui.dp(4);
         acts.setLayoutParams(alp);
         if (update && updating.contains(spec)) {
             // 更新中：同一位置/大小的转圈
@@ -6406,7 +6406,7 @@ public class AddProviderActivity extends Activity {
             acts.addView(pb);
         } else if (update) {
             TextView up = ui.textColor("更新", Ui.SP_BODY_LG, 0xFF1B7A4B, true);
-            up.setPadding(ui.dp(16), ui.dp(5), ui.dp(16), ui.dp(5));
+            up.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
             up.setBackground(ui.roundStroke(
                     ui.col(M3.SURFACE_CONTAINER_LOWEST), 999, 0xFF1B7A4B, 1));
             up.setOnClickListener(v -> startUpgrade(e, null));
@@ -6421,7 +6421,7 @@ public class AddProviderActivity extends Activity {
         if (!outs.isEmpty() && !off) {
             final boolean fAnySigned = anySigned;
             TextView si = ui.text("登录", Ui.SP_BODY_LG, fAnySigned ? M3.PRIMARY : M3.ON_PRIMARY, true);
-            si.setPadding(ui.dp(18), ui.dp(5), ui.dp(18), ui.dp(5));
+            si.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(4));
             if (fAnySigned) {
                 si.setBackground(ui.round(0, 999));
             } else {
@@ -6450,7 +6450,7 @@ public class AddProviderActivity extends Activity {
             acts.addView(si, slp);
         }
         TextView offBtn = ui.text(off ? "启用" : "停用", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
-        offBtn.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
+        offBtn.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         offBtn.setOnClickListener(v -> {
             JSONObject body = new JSONObject();
             try { body.put("spec", spec); body.put("off", !off); }
@@ -6461,7 +6461,7 @@ public class AddProviderActivity extends Activity {
         if (acts.getChildCount() > 0) olp.leftMargin = ui.dp(4);
         acts.addView(offBtn, olp);
         TextView rm = ui.text("移除", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
-        rm.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
+        rm.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         rm.setOnClickListener(v -> confirmDeletePlugin(e, name));
         LinearLayout.LayoutParams rlp = ui.wrap();
         rlp.leftMargin = ui.dp(4);
@@ -6484,7 +6484,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout box = ui.column();
         box.setLayoutParams(ui.matchWrap(2));
         TextView t = ui.text("更新内容 ›", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        t.setPadding(0, ui.dp(3), 0, ui.dp(3));
+        t.setPadding(0, ui.dp(4), 0, ui.dp(4));
         box.addView(t);
         LinearLayout listBox = ui.column();
         listBox.setVisibility(View.GONE);
@@ -6536,8 +6536,8 @@ public class AddProviderActivity extends Activity {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rlp = ui.matchWrap(14);
-        rlp.leftMargin = ui.dp(6);
-        rlp.rightMargin = ui.dp(6);
+        rlp.leftMargin = ui.dp(8);
+        rlp.rightMargin = ui.dp(8);
         row.setLayoutParams(rlp);
         String bun = pluginsState == null ? "" : str(pluginsState, "bunVersion");
         TextView bunTv = ui.text(bun.isEmpty() ? "" : "插件运行在 Bun " + bun + " 上",
@@ -6545,7 +6545,7 @@ public class AddProviderActivity extends Activity {
         row.addView(bunTv, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView chk = ui.text("检查更新", Ui.SP_BODY, M3.PRIMARY, true);
-        chk.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
+        chk.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
         chk.setOnClickListener(v -> {
             toast("正在检查更新…");
             bg(() -> {
@@ -7080,13 +7080,13 @@ public class AddProviderActivity extends Activity {
         if (!src.isEmpty()) {
             TextView srcLink = detailLink("源码 ↗", src);
             LinearLayout.LayoutParams slp = ui.wrap();
-            if (links.getChildCount() > 0) slp.leftMargin = ui.dp(6);
+            if (links.getChildCount() > 0) slp.leftMargin = ui.dp(8);
             links.addView(srcLink, slp);
         }
         if (!localPlugin && !pkg.isEmpty()) {
             final TextView like = detailLikeButton(pkg);
             LinearLayout.LayoutParams llp2 = ui.wrap();
-            if (links.getChildCount() > 0) llp2.leftMargin = ui.dp(6);
+            if (links.getChildCount() > 0) llp2.leftMargin = ui.dp(8);
             links.addView(like, llp2);
         }
         if (links.getChildCount() > 0) content.addView(links);
@@ -7358,7 +7358,7 @@ public class AddProviderActivity extends Activity {
         TextView b = ui.textColor(text, Ui.SP_BODY, fg, true);
         b.setGravity(Gravity.CENTER);
         b.setMinWidth(ui.dp(72));
-        b.setPadding(ui.dp(16), ui.dp(7), ui.dp(16), ui.dp(7));
+        b.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         if (bg != null) b.setBackground(bg);
         if (entry != null && hasUpdate) {
             // 更新按钮：点击后在本位显示同大小的转圈，完成后关闭说明页
@@ -7399,7 +7399,7 @@ public class AddProviderActivity extends Activity {
     /** 事实格：小标签 + 值。 */
     private LinearLayout detailFactCell(String k, String v, String tag) {
         LinearLayout cell = ui.column();
-        cell.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
+        cell.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         cell.addView(ui.text(k, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, true));
         TextView val = ui.text(v.isEmpty() ? "—" : v, 12.5f, M3.ON_SURFACE, false);
         if (tag != null) val.setTag(tag);
@@ -7411,7 +7411,7 @@ public class AddProviderActivity extends Activity {
     /** 「自动更新」格。 */
     private LinearLayout detailAutoFact(JSONObject entry) {
         LinearLayout cell = ui.column();
-        cell.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
+        cell.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         cell.addView(ui.text("自动更新", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, true));
         if (entry == null || entry.optBoolean("pinned")) {
             cell.addView(ui.text("—", Ui.SP_BODY, M3.ON_SURFACE, false));
@@ -7447,7 +7447,7 @@ public class AddProviderActivity extends Activity {
     /** 「上次检查」格：HH:MM + 文字检查按钮。 */
     private LinearLayout detailCheckFact(JSONObject entry) {
         LinearLayout cell = ui.column();
-        cell.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
+        cell.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         cell.addView(ui.text("上次检查", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, true));
         String at = entry == null ? "" : str(entry.optJSONObject("looked"), "at");
         String when = at.length() >= 16 ? at.substring(11, 16) : "—";
@@ -7468,7 +7468,7 @@ public class AddProviderActivity extends Activity {
             });
         });
         LinearLayout.LayoutParams clp = ui.wrap();
-        clp.leftMargin = ui.dp(6);
+        clp.leftMargin = ui.dp(8);
         row.addView(check, clp);
         cell.addView(row);
         return cell;
@@ -7505,7 +7505,7 @@ public class AddProviderActivity extends Activity {
 
     private TextView detailLink(String label, String url) {
         TextView t = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        t.setPadding(ui.dp(9), ui.dp(4), ui.dp(9), ui.dp(4));
+        t.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
         t.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER), 7));
         if (url != null && !url.isEmpty()) {
             String fUrl = url;

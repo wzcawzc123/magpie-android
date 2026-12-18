@@ -31,7 +31,7 @@ final class CheckinPanel {
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(ui.dialogBg());
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
 
         TextView title = ui.text("签到状态检查", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         root.addView(title);
@@ -195,7 +195,7 @@ final class CheckinPanel {
         LinearLayout item = ui.column();
         item.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        item.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        item.setPadding(0, ui.dp(8), 0, ui.dp(8));
 
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);

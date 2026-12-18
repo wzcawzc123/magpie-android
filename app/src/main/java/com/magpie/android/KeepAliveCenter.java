@@ -40,18 +40,18 @@ final class KeepAliveCenter {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(ui.pageBg());
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // ---- 顶栏 ----
         LinearLayout bar = ui.row();
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, ui.dp(2), 0, ui.dp(6));
+        bar.setPadding(0, ui.dp(2), 0, ui.dp(8));
         android.widget.ImageView back = ui.icon(R.drawable.ic_chevron_right, M3.ON_SURFACE, 20);
         back.setRotation(180f);
         LinearLayout backHit = ui.row();
         backHit.setGravity(Gravity.CENTER);
-        backHit.setPadding(ui.dp(4), ui.dp(6), ui.dp(10), ui.dp(6));
+        backHit.setPadding(ui.dp(4), ui.dp(8), ui.dp(12), ui.dp(8));
         backHit.setClickable(true);
         backHit.setFocusable(true);
         backHit.addView(back, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
@@ -70,7 +70,7 @@ final class KeepAliveCenter {
 
         final TextView selfCheck = ui.text("立即自检", Ui.SP_BODY, M3.ON_PRIMARY, true);
         selfCheck.setGravity(Gravity.CENTER);
-        selfCheck.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        selfCheck.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         selfCheck.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
         selfCheck.setClickable(true);
         bar.addView(selfCheck);
@@ -85,11 +85,11 @@ final class KeepAliveCenter {
         // ---- Hero ----
         LinearLayout hero = ui.column();
         hero.setBackground(ui.card(20));
-        hero.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
+        hero.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16));
         hero.addView(ui.text("KEEP-ALIVE CENTER", Ui.SP_TINY, M3.PRIMARY, true));
         TextView h1 = ui.text("让网关在后台活下来", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams h1lp = ui.matchWrap(4);
-        h1lp.topMargin = ui.dp(6);
+        h1lp.topMargin = ui.dp(8);
         hero.addView(h1, h1lp);
         TextView h2 = ui.text("系统权限或省电策略没放行时，切出前台就容易断连。下面按「能不能自动查」"
                 + "分开列，查不到的给路径让你手动确认。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
@@ -136,7 +136,7 @@ final class KeepAliveCenter {
         list.addView(sectionTitle(act, ui, "Root 完全保活", "可选 · 需 root"));
         LinearLayout rc = card(act, ui);
         final TextView rootState = ui.text("未检测", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        rootState.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(2));
+        rootState.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(2));
         rc.addView(rootState);
         rc.addView(actionRow(act, ui,
                 "档位 A · 系统级白名单",
@@ -240,7 +240,7 @@ final class KeepAliveCenter {
         LinearLayout sc = card(act, ui);
         sc.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         TextView st = ui.text(gatewayStatusText(act), 12, M3.ON_SURFACE_VARIANT, false);
-        st.setLineSpacing(ui.dp(3), 1f);
+        st.setLineSpacing(ui.dp(4), 1f);
         sc.addView(st);
         addFull(list, sc);
 
@@ -249,7 +249,7 @@ final class KeepAliveCenter {
         note.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nlp.setMargins(ui.dp(6), ui.dp(10), ui.dp(6), ui.dp(6));
+        nlp.setMargins(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(8));
         list.addView(note, nlp);
 
         root.addView(scroll, new LinearLayout.LayoutParams(
@@ -315,7 +315,7 @@ final class KeepAliveCenter {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(ui.dp(6), ui.dp(14), ui.dp(6), ui.dp(6));
+        lp.setMargins(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(8));
         TextView t = ui.text(text, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         row.addView(t, ui.weight(1));
         if (tail != null) {
@@ -351,7 +351,7 @@ final class KeepAliveCenter {
     private static View statCell(Activity act, Ui ui, String label, String value, String caption) {
         LinearLayout box = ui.column();
         box.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_LOWEST), 14));
-        box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        box.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         // 宽度/权重由调用方 addView 时的 LayoutParams 决定，这里不再自设（会被覆盖）
         box.addView(ui.text(value, Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView l = ui.text(label, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
@@ -364,7 +364,7 @@ final class KeepAliveCenter {
                                   boolean checked, final OnToggle cb) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(12));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -385,7 +385,7 @@ final class KeepAliveCenter {
                                   String label, View.OnClickListener onClick) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(12));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -397,12 +397,12 @@ final class KeepAliveCenter {
 
         TextView btn = ui.text(label, Ui.SP_BODY, M3.ON_PRIMARY, true);
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        btn.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         btn.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
         btn.setClickable(true);
         btn.setOnClickListener(onClick);
         LinearLayout.LayoutParams blp = ui.wrap();
-        blp.leftMargin = ui.dp(6);
+        blp.leftMargin = ui.dp(8);
         row.addView(btn, blp);
         return row;
     }
@@ -410,14 +410,14 @@ final class KeepAliveCenter {
     private static View permRow(Activity act, Ui ui, final RunConditions.Check c) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(11), ui.dp(12), ui.dp(11));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(12), ui.dp(12));
 
         int color = c.state == RunConditions.OK ? M3.TERTIARY
                 : c.state == RunConditions.WARN ? M3.ERROR : M3.OUTLINE_VARIANT;
         View dot = new View(act);
         dot.setBackground(ui.round(ui.col(color), 999));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8));
-        dlp.rightMargin = ui.dp(10);
+        dlp.rightMargin = ui.dp(12);
         dlp.gravity = Gravity.CENTER_VERTICAL;
         row.addView(dot, dlp);
 
@@ -433,7 +433,7 @@ final class KeepAliveCenter {
         if (c.action != null) {
             TextView go = ui.text(c.actionLabel == null ? "去设置" : c.actionLabel,
                     Ui.SP_BODY, M3.PRIMARY, true);
-            go.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+            go.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             go.setOnClickListener(v -> {
                 try {
                     act.startActivity(c.action);
@@ -441,7 +441,7 @@ final class KeepAliveCenter {
                 }
             });
             LinearLayout.LayoutParams glp = ui.wrap();
-            glp.leftMargin = ui.dp(6);
+            glp.leftMargin = ui.dp(8);
             row.addView(go, glp);
         }
         return row;

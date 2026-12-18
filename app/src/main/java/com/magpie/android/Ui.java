@@ -411,7 +411,7 @@ final class Ui {
         final LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setBackground(round(c[M3.SURFACE_CONTAINER_HIGHEST], 12));
-        box.setPadding(dp(3), dp(3), dp(3), dp(3));
+        box.setPadding(dp(4), dp(4), dp(4), dp(4));
 
         final TextView[] btns = new TextView[labels.length];
         final int[] cur = {selected};
@@ -477,7 +477,7 @@ final class Ui {
             final int idx = i;
             TextView p = text(labels[i], 14, M3.ON_SURFACE, false);
             p.setGravity(Gravity.CENTER_VERTICAL);
-            p.setPadding(dp(18), dp(11), dp(18), dp(11));
+            p.setPadding(dp(20), dp(12), dp(20), dp(12));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(8);
@@ -741,7 +741,7 @@ final class Ui {
         LinearLayout box = card();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(GAP_16), dp(6), dp(GAP_16), dp(6));
+        lp.setMargins(dp(GAP_16), dp(8), dp(GAP_16), dp(8));
         box.setLayoutParams(lp);
         return box;
     }
@@ -772,7 +772,7 @@ final class Ui {
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = dp(10);
+        tlp.leftMargin = dp(12);
         row.addView(texts, tlp);
         texts.addView(text(title, 14.5f, M3.ON_SURFACE, true));
         if (sub != null && !sub.isEmpty()) {
@@ -803,7 +803,7 @@ final class Ui {
         if (iconRes != 0) {
             android.widget.ImageView ic = icon(iconRes, M3.ON_SURFACE_VARIANT, 13);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(13), dp(13));
-            ilp.rightMargin = dp(6);
+            ilp.rightMargin = dp(8);
             head.addView(ic, ilp);
         }
         TextView t = text(title, 11f, M3.ON_SURFACE_VARIANT, false);
@@ -860,7 +860,7 @@ final class Ui {
         GradientDrawable bg = glowStroke(c[M3.PRIMARY_CONTAINER], 18f,
                 c[M3.OUTLINE_VARIANT], 1f);
         box.setBackground(bg);
-        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         LinearLayout head = row();
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -886,7 +886,7 @@ final class Ui {
     View settingRow(String label, String sub, View right) {
         LinearLayout row = row();
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
+        row.setPadding(0, dp(12), 0, dp(12));
 
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -919,7 +919,7 @@ final class Ui {
     /** 可点的值胶囊：显示当前值，点一下改。 */
     TextView valuePill(String s) {
         TextView v = pill(s, M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        v.setPadding(dp(12), dp(5), dp(12), dp(5));
+        v.setPadding(dp(12), dp(4), dp(12), dp(4));
         v.setBackground(roundStroke(c[M3.SURFACE_CONTAINER_HIGH], 999f,
                 c[M3.OUTLINE_VARIANT], 1f));
         return v;
@@ -931,14 +931,14 @@ final class Ui {
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), dp(16), 0, dp(6));
+        lp.setMargins(dp(4), dp(16), 0, dp(8));
         row.setLayoutParams(lp);
         if (iconRes != 0) {
             row.addView(icon(iconRes, M3.PRIMARY, 15));
             TextView t = text(s, SP_BODY_LG, M3.PRIMARY, true);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tlp.leftMargin = dp(6);
+            tlp.leftMargin = dp(8);
             row.addView(t, tlp);
         } else {
             row.addView(text(s, SP_BODY_LG, M3.PRIMARY, true));
@@ -1162,7 +1162,7 @@ final class Ui {
                     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.WRAP_CONTENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT);
-                    ilp.rightMargin = dp(5);
+                    ilp.rightMargin = dp(4);
                     b.addView(ic, ilp);
                 }
                 TextView tt = textColor(text, small ? 12f : 12.5f,
@@ -1186,7 +1186,7 @@ final class Ui {
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            ilp.rightMargin = dp(5);
+            ilp.rightMargin = dp(4);
             b.addView(ic, ilp);
         }
         TextView t = text(text, small ? 12f : 12.5f, fg, true);
@@ -1430,7 +1430,7 @@ final class Ui {
         HorizontalScrollView h = new HorizontalScrollView(ctx);
         h.setHorizontalScrollBarEnabled(false);
         h.setClipToPadding(false);
-        h.setPadding(dp(14), 0, dp(14), 0);
+        h.setPadding(dp(16), 0, dp(16), 0);
         // 默认会把焦点交给第一个子 View 并自动滚过去 —— 一排卡片就会自己
         // 滑到中间，看起来像左边被截掉了。整棵子树的焦点一律挡掉。
         h.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);

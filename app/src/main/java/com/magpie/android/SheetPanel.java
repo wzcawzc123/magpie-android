@@ -44,7 +44,7 @@ final class SheetPanel {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 拖拽条：整条可点，点一下关闭统一面板
@@ -73,7 +73,7 @@ final class SheetPanel {
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView s = ui.text(subtitle, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLineSpacing(ui.dp(2), 1f);
-            s.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+            s.setPadding(ui.dp(4), 0, 0, ui.dp(12));
             root.addView(s);
         }
 

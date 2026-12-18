@@ -245,7 +245,7 @@ final class LiveOutput {
         root = ui.column();
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = ui.dp(10);
+        rlp.bottomMargin = ui.dp(12);
         root.setLayoutParams(rlp);
 
         body = ui.column();
@@ -300,7 +300,7 @@ final class LiveOutput {
         // 自带底板才加下外边距；内联时由调用方的行距控制
         LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) root.getLayoutParams();
         if (rlp != null) {
-            rlp.bottomMargin = asCard ? ui.dp(10) : 0;
+            rlp.bottomMargin = asCard ? ui.dp(12) : 0;
         }
 
         LinearLayout head = ui.row();
@@ -335,12 +335,12 @@ final class LiveOutput {
             int px = ui.dp(7), py = ui.dp(2);
             badge.setPadding(px, py, px, py);
             LinearLayout.LayoutParams blp = ui.wrap();
-            blp.leftMargin = ui.dp(7);
+            blp.leftMargin = ui.dp(8);
             head.addView(badge, blp);
         } else {
             TextView idle = ui.text("空闲", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams ilp = ui.wrap();
-            ilp.leftMargin = ui.dp(7);
+            ilp.leftMargin = ui.dp(8);
             head.addView(idle, ilp);
         }
         // 右侧「并发：N / 并发：无」：靠右贴边，状态实时跟着 trace 变
@@ -379,7 +379,7 @@ final class LiveOutput {
             ev.setPadding(px, py, px, py);
             tvEffort = ev;
             LinearLayout.LayoutParams elp = ui.wrap();
-            elp.leftMargin = ui.dp(6);
+            elp.leftMargin = ui.dp(8);
             modelRow.addView(ev, elp);
         }
         card.addView(modelRow);

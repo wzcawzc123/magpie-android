@@ -215,7 +215,7 @@ final class Pastel {
         android.widget.TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(9);
+        tlp.leftMargin = ui.dp(8);
         row.addView(t, tlp);
 
         if (trailing != null) {

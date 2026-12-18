@@ -212,7 +212,7 @@ final class RestAlert {
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setMaxLines(1);
-        t.setPadding(ui.dp(6), ui.dp(2), ui.dp(6), ui.dp(2));
+        t.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));
         t.setBackground(ui.round(AMBER_SOFT, 5));
         return t;
     }

@@ -355,7 +355,7 @@ final class NativePageOverview extends NativePage {
             LinearLayout row = ui.row();
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.setMargins(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
+            rlp.setMargins(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
             row.setLayoutParams(rlp);
             for (String[] opt : PERIODS) {
                 final String value = opt[0];
@@ -383,7 +383,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout row = ui.row();
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.setMargins(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(2));
+        rlp.setMargins(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
         row.setLayoutParams(rlp);
 
         for (String[] opt : PERIODS) {
@@ -394,7 +394,7 @@ final class NativePageOverview extends NativePage {
                     ? ui.textColor(opt[1], Ui.SP_BODY, Pastel.fg(host, hue), on)
                     : ui.text(opt[1], Ui.SP_BODY, M3.ON_SURFACE_VARIANT, on);
             t.setGravity(android.view.Gravity.CENTER);
-            t.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
+            t.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             t.setBackground(on ? ui.round(Pastel.fill(host, hue, 0x4A), 999) : null);
             t.setOnClickListener(v -> {
                 if (value.equals(period)) {
@@ -404,7 +404,7 @@ final class NativePageOverview extends NativePage {
                 refresh(true);
             });
             LinearLayout.LayoutParams lp = ui.wrap();
-            lp.rightMargin = ui.dp(6);
+            lp.rightMargin = ui.dp(8);
             row.addView(t, lp);
         }
         return row;
@@ -583,21 +583,21 @@ final class NativePageOverview extends NativePage {
         line.addView(ui.bigNum(speedOf(speedActual)));
         TextView unit = ui.text(" token/秒", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams ulp = ui.wrap();
-        ulp.bottomMargin = ui.dp(5);
+        ulp.bottomMargin = ui.dp(4);
         line.addView(unit, ulp);
         long decodeN = NativeData.lng(usage, "decode_n");
         if (decodeN > 0) {
             TextView cnt = ui.text("  " + decodeN + " 次计时", Ui.SP_CAPTION,
                     M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams clp = ui.wrap();
-            clp.bottomMargin = ui.dp(5);
+            clp.bottomMargin = ui.dp(4);
             line.addView(cnt, clp);
         }
         speed.addView(line);
         // 两个峰值的说明行
         LinearLayout dual = ui.row();
         dual.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        dual.setPadding(0, ui.dp(6), 0, 0);
+        dual.setPadding(0, ui.dp(8), 0, 0);
         TextView labActual = ui.text("实际峰值 " + speedOf(speedActual), 11.5f,
                 M3.ON_SURFACE_VARIANT, false);
         dual.addView(labActual, ui.weight(1));
@@ -657,7 +657,7 @@ final class NativePageOverview extends NativePage {
         figure.setMaxLines(1);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp.topMargin = ui.dp(6);
+        flp.topMargin = ui.dp(8);
         card.addView(figure, flp);
 
         // 主读数下面那行等宽说明，就是设计稿里的 EXIF 行
@@ -802,7 +802,7 @@ final class NativePageOverview extends NativePage {
     private LinearLayout consoleReadoutRow(View left, View right) {
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, ui.dp(10), 0, ui.dp(10));
+        row.setPadding(0, ui.dp(12), 0, ui.dp(12));
         row.addView(left, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(right, new LinearLayout.LayoutParams(
@@ -817,12 +817,12 @@ final class NativePageOverview extends NativePage {
                             long decodeMs, long decodeOut, long total,
                             double medianTps) {
         LinearLayout grid = ui.column();
-        grid.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(4));
+        grid.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
 
         LinearLayout row1 = ui.row();
         LinearLayout.LayoutParams r1lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r1lp.bottomMargin = ui.dp(10);
+        r1lp.bottomMargin = ui.dp(12);
         row1.setLayoutParams(r1lp);
 
         row1.addView(designCell("Token 用量", NativeData.tokens(total),
@@ -839,7 +839,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout row2 = ui.row();
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r2lp.bottomMargin = ui.dp(10);
+        r2lp.bottomMargin = ui.dp(12);
         row2.setLayoutParams(r2lp);
         String costStr = NativeData.cost(cost);
         // 「<$0.01」本身已经表示约等，不再叠 ≈；未计价次数在副文里说，数字后不加「+」
@@ -874,7 +874,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // 和上面第二行卡片拉开距离，别贴死
-        scp.topMargin = ui.dp(10);
+        scp.topMargin = ui.dp(12);
         speedCard.setLayoutParams(scp);
         grid.addView(speedCard);
         return grid;
@@ -936,7 +936,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         if (!last) {
-            lp.rightMargin = ui.dp(10);
+            lp.rightMargin = ui.dp(12);
         }
         return lp;
     }
@@ -957,7 +957,7 @@ final class NativePageOverview extends NativePage {
      */
     private LinearLayout designSpeedCard(double actual, double median, CharSequence sub) {
         LinearLayout box = ui.card();
-        box.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
+        box.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16));
         box.setGravity(Gravity.START);
 
         TextView title = ui.text("输出速度", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
@@ -973,7 +973,7 @@ final class NativePageOverview extends NativePage {
         // ---- 第二组：理论峰值 ----
         LinearLayout.LayoutParams n2lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        n2lp.topMargin = ui.dp(10);
+        n2lp.topMargin = ui.dp(12);
         TextView num2 = speedNumberRow(median);
         num2.setLayoutParams(n2lp);
         box.addView(num2);
@@ -987,7 +987,7 @@ final class NativePageOverview extends NativePage {
             s.setLineSpacing(ui.dp(2), 1f);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.topMargin = ui.dp(10);
+            slp.topMargin = ui.dp(12);
             box.addView(s, slp);
         }
         return box;
@@ -1016,7 +1016,7 @@ final class NativePageOverview extends NativePage {
     private LinearLayout designCell(CharSequence title, String big, CharSequence sub,
                                     String corner) {
         LinearLayout box = ui.card();
-        box.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
+        box.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16));
         box.setGravity(Gravity.START);
 
         // 标题行：左边标签
@@ -1052,7 +1052,7 @@ final class NativePageOverview extends NativePage {
             cv.setSingleLine(false);
             LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp2.leftMargin = ui.dp(6);
+            clp2.leftMargin = ui.dp(8);
             numRow.addView(cv, clp2);
         }
         LinearLayout.LayoutParams nrlp = ui.matchWrap(6);
@@ -1243,7 +1243,7 @@ final class NativePageOverview extends NativePage {
     private LinearLayout cell(String title, String big, CharSequence sub, String corner,
                               int value) {
         LinearLayout box = ui.column();
-        box.setPadding(ui.dp(16), ui.dp(14), ui.dp(14), ui.dp(14));
+        box.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         box.addView(ui.text(title, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
 
         if (big != null) {
@@ -1262,7 +1262,7 @@ final class NativePageOverview extends NativePage {
                 cv.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                 cv.setLineSpacing(ui.dp(1), 1f);
                 LinearLayout.LayoutParams clp = ui.wrap();
-                clp.leftMargin = ui.dp(6);
+                clp.leftMargin = ui.dp(8);
                 numRow.addView(cv, clp);
             }
             box.addView(numRow, ui.matchWrap(4));
@@ -1293,7 +1293,7 @@ final class NativePageOverview extends NativePage {
         // Android 会把它们量成整屏高（踩过一次）。
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(8));
-        lp.topMargin = ui.dp(15);
+        lp.topMargin = ui.dp(16);
         bar.setLayoutParams(lp);
         bar.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 999));
         bar.setClipToOutline(true);
@@ -1322,7 +1322,7 @@ final class NativePageOverview extends NativePage {
     private View splitLegend(long in, long out, long cacheRead, long cacheWrite) {
         LinearLayout row = ui.row();
         LinearLayout.LayoutParams lp = ui.matchWrap();
-        lp.topMargin = ui.dp(7);
+        lp.topMargin = ui.dp(8);
         row.setLayoutParams(lp);
         row.addView(legend("缓存读", cacheRead, M3.PRIMARY), ui.weight(1));
         row.addView(legend("输入", in, M3.SECONDARY), ui.weight(1));
@@ -1339,7 +1339,7 @@ final class NativePageOverview extends NativePage {
         TextView t = ui.text(label + " " + NativeData.tokens(value), 10.5f,
                 M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams lp = ui.wrap();
-        lp.leftMargin = ui.dp(5);
+        lp.leftMargin = ui.dp(4);
         box.addView(t, lp);
         return box;
     }
@@ -1427,7 +1427,7 @@ final class NativePageOverview extends NativePage {
         boolean expanded = Collapse.expanded(host, "overview:quota", true);
 
         LinearLayout head = ui.row();
-        head.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(6));
+        head.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(8));
         head.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_circle_user_round,
                 "账号额度", Pastel.LAVENDER, null), ui.weight(1));
         head.addView(ui.text(quotas.length() + " 个账号", 11,
@@ -1435,7 +1435,7 @@ final class NativePageOverview extends NativePage {
         TextView arrow = ui.text("", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(android.view.Gravity.CENTER);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22));
-        alp.leftMargin = ui.dp(6);
+        alp.leftMargin = ui.dp(8);
         head.addView(arrow, alp);
 
         // 一张卡 = 一家供应商，卡上是这家的合计（余额去重相加 / 额度窗口按名字累加）。
@@ -1518,7 +1518,7 @@ final class NativePageOverview extends NativePage {
 
         // 二级：每个账号一行，缩进
         LinearLayout body = ui.column();
-        body.setPadding(ui.dp(6), ui.dp(8), 0, 0);
+        body.setPadding(ui.dp(8), ui.dp(8), 0, 0);
         for (JSONObject q : list) {
             body.addView(accountLine(q));
         }
@@ -1538,7 +1538,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout box = ui.column();
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = ui.dp(6);
+        blp.topMargin = ui.dp(8);
         box.setLayoutParams(blp);
 
         String alias = NativeData.str(q, "alias", "");

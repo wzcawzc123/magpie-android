@@ -65,7 +65,7 @@ final class SheetKit {
                                 String title, String sub, View trailing) {
         LinearLayout row = ui.row();
         ui.clickable(row, ui.round(0x00000000, 12));
-        row.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         row.setLayoutParams(rlp);
@@ -76,7 +76,7 @@ final class SheetKit {
         LinearLayout texts = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(11);
+        tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
         TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
@@ -124,7 +124,7 @@ final class SheetKit {
                                 String title, String sub, View trailing) {
         LinearLayout row = ui.row();
         ui.clickable(row, ui.round(0x00000000, 12));
-        row.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -134,7 +134,7 @@ final class SheetKit {
         LinearLayout texts = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(11);
+        tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
         TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
@@ -175,7 +175,7 @@ final class SheetKit {
         final LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 12));
-        box.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
+        box.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
 
         final TextView[] btns = new TextView[labels.length];
         final int[] cur = {selected};

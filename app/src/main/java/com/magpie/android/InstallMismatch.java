@@ -171,14 +171,14 @@ final class InstallMismatch {
                         + "而当前这个包读的是 files/magpie/data，所以看起来是空的。\n\n"
                         + "装回 bun 版就能看到原来的账号和插件。";
         TextView b = ui.text(body, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        b.setLineSpacing(ui.dp(3), 1f);
+        b.setLineSpacing(ui.dp(4), 1f);
         b.setLayoutParams(ui.matchWrap(10));
         box.addView(b);
 
         // 当前实际状态：让用户自己看到底哪边有数据
         LinearLayout facts = ui.column();
         facts.setBackground(ui.card(14));
-        facts.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        facts.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         addFact(act, ui, facts, "当前包类型", bunNow ? "内置 bun 版" : "完整版 / 轻量包");
         addFact(act, ui, facts, "files/magpie/data",
                 used(dataDirA(act)) ? "有数据" : "空");

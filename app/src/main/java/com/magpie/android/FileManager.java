@@ -137,15 +137,15 @@ final class FileManager {
         // 当前路径
         TextView path = ui.mono(displayPath(act, cur), 11.5f, M3.ON_SURFACE_VARIANT);
         path.setSingleLine(false);
-        path.setPadding(0, 0, 0, ui.dp(10));
+        path.setPadding(0, 0, 0, ui.dp(12));
         box.addView(path);
 
         // 工具行：导入文件 / 新建文件夹
         LinearLayout tools = ui.row();
-        tools.setPadding(0, 0, 0, ui.dp(10));
+        tools.setPadding(0, 0, 0, ui.dp(12));
 
         TextView imp = ui.pill("导入文件", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        imp.setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7));
+        imp.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         imp.setOnClickListener(v -> {
             try {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
@@ -160,7 +160,7 @@ final class FileManager {
         tools.addView(imp);
 
         TextView mk = ui.pill("新建文件夹", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        mk.setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7));
+        mk.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         LinearLayout.LayoutParams mkLp = ui.wrap();
         mkLp.leftMargin = ui.dp(8);
         mk.setOnClickListener(v -> {
@@ -200,7 +200,7 @@ final class FileManager {
 
         // 导出此目录（打包成 zip 存到下载目录）
         TextView exp = ui.pill("导出此目录", M3.TERTIARY_CONTAINER, M3.ON_TERTIARY_CONTAINER);
-        exp.setPadding(ui.dp(12), ui.dp(7), ui.dp(12), ui.dp(7));
+        exp.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         LinearLayout.LayoutParams expLp = ui.wrap();
         expLp.leftMargin = ui.dp(8);
         exp.setOnClickListener(v -> exportDir(act, ui, cur));
@@ -252,11 +252,11 @@ final class FileManager {
         boolean atRoot = !under(ceil, cur.getParentFile());
         TextView bottomBtn = ui.pill(atRoot ? "关闭" : "↑ 返回上级",
                 M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        bottomBtn.setPadding(ui.dp(22), ui.dp(11), ui.dp(22), ui.dp(11));
+        bottomBtn.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(12));
         bottomBtn.setGravity(android.view.Gravity.CENTER);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = ui.dp(10);
+        blp.topMargin = ui.dp(12);
         bottomBtn.setOnClickListener(v -> {
             if (atRoot) {
                 dlg.dismiss();
@@ -298,7 +298,7 @@ final class FileManager {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         root.addView(ui.text(f.getName(), 19, M3.ON_SURFACE, true));
@@ -312,13 +312,13 @@ final class FileManager {
         for (int i = 0; i < actions.length; i++) {
             final Runnable run = runs[i];
             TextView row = ui.text(actions[i], Ui.SP_TITLE, M3.ON_SURFACE, false);
-            row.setPadding(ui.dp(12), ui.dp(13), ui.dp(12), ui.dp(13));
+            row.setPadding(ui.dp(12), ui.dp(16), ui.dp(12), ui.dp(16));
             GradientDrawable rbg = ui.roundStroke(ui.pageBg(),
                     14, ui.col(M3.OUTLINE_VARIANT), 1);
             ui.clickable(row, rbg);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.setMargins(0, 0, 0, ui.dp(6));
+            rlp.setMargins(0, 0, 0, ui.dp(8));
             row.setOnClickListener(v -> {
                 dlg.dismiss();
                 run.run();
@@ -566,10 +566,10 @@ final class FileManager {
         GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER), 12,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.clickable(r, bg);
-        r.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        r.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = ui.dp(6);
+        lp.bottomMargin = ui.dp(8);
         r.setLayoutParams(lp);
 
         TextView t = ui.text(name, Ui.SP_BODY_LG, isParent ? M3.PRIMARY : M3.ON_SURFACE, isParent);

@@ -387,7 +387,7 @@ final class BackupCenter {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         FrameLayout handleWrap = new FrameLayout(act);
@@ -402,7 +402,7 @@ final class BackupCenter {
         root.addView(handleWrap);
 
         TextView t = ui.text("备份与恢复", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
-        t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(4));
+        t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(4));
         root.addView(t);
 
         TextView hint = ui.text(
@@ -412,7 +412,7 @@ final class BackupCenter {
         hint.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams hlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp2.setMargins(ui.dp(6), 0, ui.dp(6), ui.dp(10));
+        hlp2.setMargins(ui.dp(8), 0, ui.dp(8), ui.dp(12));
         root.addView(hint, hlp2);
 
         ScrollView scroll = new ScrollView(act);
@@ -470,13 +470,13 @@ final class BackupCenter {
         gh.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.setMargins(ui.dp(6), ui.dp(14), 0, ui.dp(6));
+        glp.setMargins(ui.dp(8), ui.dp(16), 0, ui.dp(8));
         list.addView(gh, glp);
 
         if (files.isEmpty()) {
             TextView empty = ui.text("还没有备份。点上面「立即备份」生成一份。",
                     Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-            empty.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+            empty.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
             LinearLayout box = ui.column();
             box.setBackground(ui.card(18));
             box.addView(empty);
@@ -689,13 +689,13 @@ final class BackupCenter {
                                   String sub, Runnable onClick) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(13), ui.dp(14), ui.dp(13));
+        row.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         row.setClickable(true);
         row.setFocusable(true);
 
         android.widget.ImageView ic = ui.icon(icon, M3.ON_SURFACE_VARIANT, 19);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
-        ilp.rightMargin = ui.dp(15);
+        ilp.rightMargin = ui.dp(16);
         row.addView(ic, ilp);
 
         LinearLayout texts = ui.column();
@@ -717,7 +717,7 @@ final class BackupCenter {
                                 final File f) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(10), ui.dp(12));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(12), ui.dp(12));
 
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
@@ -733,13 +733,13 @@ final class BackupCenter {
         texts.addView(s);
 
         TextView exp = ui.text("导出", Ui.SP_BODY_LG, M3.PRIMARY, false);
-        exp.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+        exp.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         exp.setOnClickListener(v -> exportOne(act, ui, f));
         row.addView(exp, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView del = ui.text("删除", Ui.SP_BODY_LG, M3.ERROR, false);
-        del.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+        del.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         del.setOnClickListener(v -> {
             new android.app.AlertDialog.Builder(act)
                     .setTitle("删除这份备份？")
@@ -839,7 +839,7 @@ final class BackupCenter {
     private static void askMagpieExport(final Activity act, final Ui ui) {
         LinearLayout box = ui.column();
         int pad = ui.dp(20);
-        box.setPadding(pad, ui.dp(6), pad, 0);
+        box.setPadding(pad, ui.dp(8), pad, 0);
 
         TextView tip = ui.text("给文件设一个口令。电脑上导入时要输同一个口令，忘了就打不开。",
                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
@@ -979,7 +979,7 @@ final class BackupCenter {
         final Ui ui = pendingUi == null ? new Ui(act) : pendingUi;
         LinearLayout box = ui.column();
         int pad = ui.dp(20);
-        box.setPadding(pad, ui.dp(6), pad, 0);
+        box.setPadding(pad, ui.dp(8), pad, 0);
 
         TextView tip = ui.text("输这个文件导出时设的口令。"
                         + "同一个 id 的供应商会被文件里的替换；没带密钥的会保留本机现有的密钥。",

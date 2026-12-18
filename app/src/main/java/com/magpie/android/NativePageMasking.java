@@ -186,7 +186,7 @@ final class NativePageMasking extends NativePage {
                         content.removeAllViews();
                         cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY,
                                 M3.ON_SURFACE_VARIANT, false);
-                        cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), 0);
+                        cacheHint.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), 0);
                         content.addView(cacheHint);
                         content.addView(summaryCard(cSumJson, cOn, null, cSettings));
                         if (cPm != null) {
@@ -394,7 +394,7 @@ final class NativePageMasking extends NativePage {
         GradientDrawable rb = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(selected ? M3.PRIMARY : M3.OUTLINE_VARIANT), 1);
         ui.glowCard(row, rb);
-        row.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         row.setLayoutParams(ui.matchWrap(6));
 
         LinearLayout texts = ui.column();
@@ -421,7 +421,7 @@ final class NativePageMasking extends NativePage {
 
         TextView pick = ui.text(selected ? "当前" : "切换",
                 Ui.SP_BODY, selected ? M3.ON_SURFACE_VARIANT : M3.PRIMARY, true);
-        pick.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
+        pick.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         pick.setOnClickListener(v -> {
             if (!selected) {
                 actModel("pick", id);
@@ -548,7 +548,7 @@ final class NativePageMasking extends NativePage {
             final int idx = i;
             TextView b = ui.text(DAYS[i] + " 天", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+            b.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             if (days == DAYS[idx]) {
                 b.setBackground(ui.roundStroke(ui.col(M3.PRIMARY_CONTAINER), 999,
                         ui.col(M3.PRIMARY), 1));
@@ -564,7 +564,7 @@ final class NativePageMasking extends NativePage {
             dayBtns[idx] = b;
             LinearLayout.LayoutParams blp = ui.wrap();
             if (i > 0) {
-                blp.leftMargin = ui.dp(6);
+                blp.leftMargin = ui.dp(8);
             }
             dayRow.addView(b, blp);
         }
@@ -590,10 +590,10 @@ final class NativePageMasking extends NativePage {
             body.addView(barRow(dayArr));
             LinearLayout lbl = ui.row();
             TextView a = ui.text(firstDayLabel(dayArr), 10.5f, M3.ON_SURFACE_VARIANT, false);
-            a.setPadding(0, ui.dp(3), 0, 0);
+            a.setPadding(0, ui.dp(4), 0, 0);
             lbl.addView(a, ui.weight(1));
             TextView b = ui.text("今天", Ui.SP_TINY, M3.PRIMARY, true);
-            b.setPadding(0, ui.dp(3), 0, 0);
+            b.setPadding(0, ui.dp(4), 0, 0);
             lbl.addView(b);
             body.addView(lbl);
         }
@@ -608,7 +608,7 @@ final class NativePageMasking extends NativePage {
             TextView flowCap = ui.text("magpie 在这台手机上脱敏", Ui.SP_TINY,
                     M3.ON_SURFACE_VARIANT, false);
             flowCap.setGravity(Gravity.CENTER);
-            flowCap.setPadding(0, ui.dp(6), 0, ui.dp(2));
+            flowCap.setPadding(0, ui.dp(8), 0, ui.dp(2));
             body.addView(flowCap);
         }
 
@@ -906,7 +906,7 @@ final class NativePageMasking extends NativePage {
         req.setOnClickListener(v -> { mode = "req"; refresh(true); });
         row1.addView(req);
         LinearLayout.LayoutParams rlp1 = (LinearLayout.LayoutParams) req.getLayoutParams();
-        rlp1.rightMargin = ui.dp(6);
+        rlp1.rightMargin = ui.dp(8);
         TextView val = modePill("按值", "val".equals(mode));
         val.setOnClickListener(v -> { mode = "val"; refresh(true); });
         row1.addView(val);
@@ -926,7 +926,7 @@ final class NativePageMasking extends NativePage {
                 refresh(true);
             });
             LinearLayout.LayoutParams blp = ui.wrap();
-            blp.leftMargin = ui.dp(10);
+            blp.leftMargin = ui.dp(12);
             row1.addView(b, blp);
         }
         hs1.addView(row1, new ViewGroup.LayoutParams(
@@ -944,7 +944,7 @@ final class NativePageMasking extends NativePage {
                 () -> pickFrom("agent"));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.rightMargin = ui.dp(6);
+        dlp.rightMargin = ui.dp(8);
         row2.addView(agentDrop, dlp);
         TextView provDrop = dropdown("提供方: " + displayName(filterProvider, "provider"),
                 () -> pickFrom("provider"));
@@ -1019,7 +1019,7 @@ final class NativePageMasking extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
         root.addView(ui.text(kind.equals("agent") ? "选择智能体" : "选择提供方",
@@ -1033,14 +1033,14 @@ final class NativePageMasking extends NativePage {
             boolean selected = (kind.equals("agent") ? filterAgent : filterProvider).equals(v);
             TextView row = ui.text(label, Ui.SP_TITLE,
                     selected ? M3.PRIMARY : M3.ON_SURFACE, selected);
-            row.setPadding(ui.dp(12), ui.dp(13), ui.dp(12), ui.dp(13));
+            row.setPadding(ui.dp(12), ui.dp(16), ui.dp(12), ui.dp(16));
             GradientDrawable rbg = ui.roundStroke(
                     selected ? ui.col(M3.PRIMARY_CONTAINER) : ui.pageBg(),
                     14, ui.col(M3.OUTLINE_VARIANT), 1);
             ui.clickable(row, rbg);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.setMargins(0, 0, 0, ui.dp(6));
+            rlp.setMargins(0, 0, 0, ui.dp(8));
             row.setOnClickListener(vv -> {
                 dlg.dismiss();
                 if (kind.equals("agent")) {
@@ -1165,7 +1165,7 @@ final class NativePageMasking extends NativePage {
     private View valueRow(JSONObject v, long max, int index) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(2), ui.dp(7), ui.dp(2), ui.dp(7));
+        row.setPadding(ui.dp(2), ui.dp(8), ui.dp(2), ui.dp(8));
 
         TextView idx = ui.mono(String.format(java.util.Locale.US, "%02d", index),
                 10.5f, M3.ON_SURFACE_VARIANT);
@@ -1183,7 +1183,7 @@ final class NativePageMasking extends NativePage {
 
         TextView kind = ui.text(kindName(NativeData.str(v, "kind", "")), 10.5f,
                 M3.ON_SURFACE_VARIANT, false);
-        kind.setPadding(ui.dp(6), 0, 0, 0);
+        kind.setPadding(ui.dp(8), 0, 0, 0);
         row.addView(kind);
 
         // 比例条
@@ -1260,7 +1260,7 @@ final class NativePageMasking extends NativePage {
             if (!day.equals(lastDay)) {
                 lastDay = day;
                 TextView g = ui.text(day, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
-                g.setPadding(ui.dp(2), ui.dp(10), 0, ui.dp(4));
+                g.setPadding(ui.dp(2), ui.dp(12), 0, ui.dp(4));
                 card.addView(g);
             }
             card.addView(recordRow(r));
@@ -1282,10 +1282,10 @@ final class NativePageMasking extends NativePage {
         GradientDrawable bg = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.glowCard(card, bg);
-        card.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = ui.dp(7);
+        lp.bottomMargin = ui.dp(8);
         card.setLayoutParams(lp);
 
         // 第一行：时间 | agent → provider | 主类型胶囊 | 数量 >>
@@ -1329,7 +1329,7 @@ final class NativePageMasking extends NativePage {
         TextView pill = ui.text(blocked ? "已拦截" : kindName(topKind) + " ×" + topN,
                 10.5f, blocked ? M3.ON_ERROR_CONTAINER : M3.ON_SURFACE, false);
         pill.setGravity(Gravity.CENTER);
-        pill.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
+        pill.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
         int dotColor = blocked ? ui.col(M3.ERROR)
                 : "secret".equalsIgnoreCase(topKind) ? 0xFF2E7D32
                 : "email".equalsIgnoreCase(topKind) ? 0xFF1565C0
@@ -1343,7 +1343,7 @@ final class NativePageMasking extends NativePage {
         pill.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 999));
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = ui.dp(6);
+        plp.leftMargin = ui.dp(8);
         l1.addView(pill, plp);
 
         l1.addView(ui.text(String.valueOf(NativeData.lng(r, "n")), 12.5f,
@@ -1476,7 +1476,7 @@ final class NativePageMasking extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
         root.addView(ui.text("脱敏详情", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
@@ -1485,7 +1485,7 @@ final class NativePageMasking extends NativePage {
                         + (NativeData.str(r, "provider", "").isEmpty()
                         ? "厂商" : NativeData.pretty(NativeData.str(r, "provider", ""))),
                 12.5f, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView sc = new ScrollView(host);
@@ -1548,7 +1548,7 @@ final class NativePageMasking extends NativePage {
         // 顶部一行小字：这条请求什么时候、走哪个路由
         TextView meta = ui.text("发现 " + total + " 个值 · 耗时 "
                 + NativeData.str(rec, "took", "0") + " ms", 11.5f, M3.ON_SURFACE_VARIANT, false);
-        meta.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+        meta.setPadding(ui.dp(4), 0, 0, ui.dp(12));
         body.addView(meta);
 
         if (total == 0) {
@@ -1578,7 +1578,7 @@ final class NativePageMasking extends NativePage {
     private View valueCard(JSONObject v) {
         LinearLayout card = ui.column();
         card.setBackground(ui.card(16));
-        card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        card.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
 
         // 第一行：分类圆点 + 分类名 + 右侧次数
         LinearLayout head = ui.row();
@@ -1615,7 +1615,7 @@ final class NativePageMasking extends NativePage {
         String arrow = masked + "  →  " + NativeData.str(v, "p", "");
         TextView line = ui.mono(arrow, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT);
         line.setTextIsSelectable(true);
-        line.setPadding(0, ui.dp(8), 0, ui.dp(6));
+        line.setPadding(0, ui.dp(8), 0, ui.dp(8));
         card.addView(line);
 
         // 第三行：查找方式 + 出现次数
@@ -1689,13 +1689,13 @@ final class NativePageMasking extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
         root.addView(ui.text("脱敏设置", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView sub = ui.text("改完立刻保存到 magpie，下一个请求就生效", Ui.SP_BODY,
                 M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(12));
         root.addView(sub);
 
         // 总闸关着时：顶部一条提示 + 所有子开关保存动作直接拦下
@@ -1766,7 +1766,7 @@ final class NativePageMasking extends NativePage {
         // ---- 脱敏词 ----
         LinearLayout wordsHead = ui.row();
         LinearLayout.LayoutParams hlp = ui.matchWrap(10);
-        hlp.topMargin = ui.dp(10);
+        hlp.topMargin = ui.dp(12);
         wordsHead.setLayoutParams(hlp);
         LinearLayout wt = ui.column();
         wt.addView(ui.text("脱敏词", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
@@ -1791,7 +1791,7 @@ final class NativePageMasking extends NativePage {
         ibg.setCornerRadius(ui.dp(12));
         ibg.setStroke(ui.dp(1), ui.col(M3.OUTLINE_VARIANT));
         input.setBackground(ibg);
-        input.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        input.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams ilp = ui.matchWrap(6);
         input.setLayoutParams(ilp);
         input.setVisibility(android.view.View.GONE);
@@ -1804,7 +1804,7 @@ final class NativePageMasking extends NativePage {
             org.json.JSONArray words = settings.optJSONArray("redactWords");
             if (words == null || words.length() == 0) {
                 TextView none = ui.text("还没有脱敏词", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-                none.setPadding(ui.dp(4), ui.dp(6), 0, ui.dp(6));
+                none.setPadding(ui.dp(4), ui.dp(8), 0, ui.dp(8));
                 wordList.addView(none);
                 return;
             }
@@ -1888,7 +1888,7 @@ final class NativePageMasking extends NativePage {
         GradientDrawable rb = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.glowCard(row, rb);
-        row.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         LinearLayout.LayoutParams lp = ui.matchWrap(8);
         row.setLayoutParams(lp);
 

@@ -353,7 +353,7 @@ final class MenuAllSheet {
         // 全屏页：不要圆角。原来那套「底部弹层 + 圆角 + 拖拽条」是给两三项的小面板用的，
         // 二十多项塞进去还留 8% 的空白很奇怪。
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 标题行：左箭头「返回」回菜单（用户对设置页的预期就是能退回去）
@@ -364,7 +364,7 @@ final class MenuAllSheet {
         back.setRotation(180f);
         LinearLayout backHit = ui.row();
         backHit.setGravity(Gravity.CENTER);
-        backHit.setPadding(ui.dp(4), ui.dp(6), ui.dp(10), ui.dp(6));
+        backHit.setPadding(ui.dp(4), ui.dp(8), ui.dp(12), ui.dp(8));
         backHit.setClickable(true);
         backHit.setFocusable(true);
         backHit.addView(back, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
@@ -393,7 +393,7 @@ final class MenuAllSheet {
             gh.setLetterSpacing(0.06f);
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            glp.setMargins(ui.dp(6), ui.dp(first ? 2 : 14), 0, ui.dp(6));
+            glp.setMargins(ui.dp(8), ui.dp(first ? 2 : 14), 0, ui.dp(8));
             first = false;
             list.addView(gh, glp);
 
@@ -546,7 +546,7 @@ final class MenuAllSheet {
                             final MenuSheet.Host host, final Item it) {
         LinearLayout r = ui.row();
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(ui.dp(16), ui.dp(13), ui.dp(14), ui.dp(13));
+        r.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         r.setClickable(true);
         r.setFocusable(true);
         Motion.press(r);
@@ -554,7 +554,7 @@ final class MenuAllSheet {
         if (it.icon != 0) {
             android.widget.ImageView ic = ui.icon(it.icon, M3.ON_SURFACE_VARIANT, 19);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
-            ilp.rightMargin = ui.dp(15);
+            ilp.rightMargin = ui.dp(16);
             r.addView(ic, ilp);
         }
 
@@ -613,7 +613,7 @@ final class MenuAllSheet {
         android.widget.ImageView chev = ui.icon(R.drawable.ic_chevron_right,
                 M3.ON_SURFACE_VARIANT, 15);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ui.dp(15), ui.dp(15));
-        clp.leftMargin = ui.dp(6);
+        clp.leftMargin = ui.dp(8);
         r.addView(chev, clp);
 
         r.setOnClickListener(v -> perform(act, ui, host, parent, it));
@@ -630,7 +630,7 @@ final class MenuAllSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         FrameLayout handleWrap = new FrameLayout(act);
@@ -645,7 +645,7 @@ final class MenuAllSheet {
         root.addView(handleWrap);
 
         TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
-        t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(10));
+        t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(12));
         root.addView(t);
 
         LinearLayout card = ui.column();
@@ -662,7 +662,7 @@ final class MenuAllSheet {
             final Item it = kids[i];
             LinearLayout row = ui.row();
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(ui.dp(16), ui.dp(15), ui.dp(14), ui.dp(15));
+            row.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
             row.setClickable(true);
             row.setFocusable(true);
             TextView label = ui.text(it.actionTitle, Ui.SP_TITLE, M3.ON_SURFACE, false);

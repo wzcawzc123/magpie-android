@@ -61,7 +61,7 @@ final class DeviceCompatSheet {
                                         + "官方 bun 也只有 Linux（glibc）构建，安卓本身跑不了。\n\n"
                                         + "这是系统内核限制，与 App 无关，App 侧无法绕过。",
                                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-                        why.setLineSpacing(ui.dp(3), 1f);
+                        why.setLineSpacing(ui.dp(4), 1f);
                         list.addView(why, ui.matchWrap(12));
 
                         list.addView(ui.groupTitle(R.drawable.ic_check, "仍然可以正常使用"));
@@ -71,7 +71,7 @@ final class DeviceCompatSheet {
                                         + "· 自动签到、脱敏、路由、局域网共享\n"
                                         + "· 存储分析、诊断端口等全部功能",
                                 Ui.SP_BODY, M3.ON_SURFACE, false);
-                        can.setLineSpacing(ui.dp(3), 1f);
+                        can.setLineSpacing(ui.dp(4), 1f);
                         list.addView(can, ui.matchWrap(10));
 
                         // ---- 实用替代路径 ----
@@ -83,19 +83,19 @@ final class DeviceCompatSheet {
                                         + "这时点下面的按钮复制链接，粘到手机浏览器（或电脑浏览器，"
                                         + "需先开局域网共享）里打开即可，功能完全一样。",
                                 Ui.SP_BODY, M3.ON_SURFACE, false);
-                        t1.setLineSpacing(ui.dp(3), 1f);
+                        t1.setLineSpacing(ui.dp(4), 1f);
                         list.addView(t1, ui.matchWrap(8));
 
                         final String url = GatewayService.webUrl(act);
                         TextView addr = ui.text(url, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                         addr.setLineSpacing(ui.dp(2), 1f);
-                        addr.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6));
+                        addr.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8));
                         list.addView(addr, ui.matchWrap(6));
 
                         TextView copy = ui.pill("复制网页地址", M3.PRIMARY_CONTAINER,
                                 M3.ON_PRIMARY_CONTAINER);
                         copy.setGravity(android.view.Gravity.CENTER);
-                        copy.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
+                        copy.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
                         copy.setLayoutParams(ui.matchWrap(8));
                         copy.setOnClickListener(new android.view.View.OnClickListener() {
                             @Override
@@ -120,7 +120,7 @@ final class DeviceCompatSheet {
                                         + "传到手机后用 App 的「菜单 → 插件 → 导入本地插件」安装，"
                                         + "这条路不走 bun 的在线安装，成功率更高。",
                                 Ui.SP_BODY, M3.ON_SURFACE, false);
-                        t2.setLineSpacing(ui.dp(3), 1f);
+                        t2.setLineSpacing(ui.dp(4), 1f);
                         list.addView(t2, ui.matchWrap(14));
 
                         TextView tip = ui.text(

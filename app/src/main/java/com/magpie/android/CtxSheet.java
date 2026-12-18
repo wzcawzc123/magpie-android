@@ -150,7 +150,7 @@ final class CtxSheet {
             TextView g = ui.mono(ref, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            glp.rightMargin = ui.dp(6);
+            glp.rightMargin = ui.dp(8);
             head.addView(g, glp);
         }
         if (counted) {
@@ -165,7 +165,7 @@ final class CtxSheet {
         usedRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ulp.topMargin = ui.dp(14);
+        ulp.topMargin = ui.dp(16);
         usedRow.setLayoutParams(ulp);
         usedRow.addView(ui.text("已用上下文", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
 
@@ -207,7 +207,7 @@ final class CtxSheet {
                 : " token", 13, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        olp.bottomMargin = ui.dp(5);
+        olp.bottomMargin = ui.dp(4);
         big.addView(of, olp);
         root.addView(big);
 
@@ -240,7 +240,7 @@ final class CtxSheet {
         TextView hitLabel = ui.text(" 命中", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.bottomMargin = ui.dp(5);
+        clp.bottomMargin = ui.dp(4);
         cacheBig.addView(hitLabel, clp);
         root.addView(cacheBig);
 
@@ -272,7 +272,7 @@ final class CtxSheet {
             bar.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(10));
-            blp.topMargin = ui.dp(14);
+            blp.topMargin = ui.dp(16);
             bar.setLayoutParams(blp);
             bar.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 999));
             bar.setClipToOutline(true);
@@ -339,7 +339,7 @@ final class CtxSheet {
                 TextView gt = ui.text(kindNameOf(kind), 13, M3.ON_SURFACE, true);
                 LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                gtlp.leftMargin = ui.dp(7);
+                gtlp.leftMargin = ui.dp(8);
                 gh.addView(gt, gtlp);
                 gh.addView(ui.text(NativeData.tokens(NativeData.num(p, "tokens")),
                         12.5f, M3.ON_SURFACE, true));
@@ -386,7 +386,7 @@ final class CtxSheet {
         ContextMap map = new ContextMap(act, ui, route, kinds, window, used);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(172));
-        lp.topMargin = ui.dp(10);
+        lp.topMargin = ui.dp(12);
         map.setLayoutParams(lp);
         return map;
     }
@@ -759,7 +759,7 @@ final class CtxSheet {
         TextView t = ui.text(name, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(7);
+        tlp.leftMargin = ui.dp(8);
         row.addView(t, tlp);
 
         row.addView(ui.mono(value, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT));
@@ -772,7 +772,7 @@ final class CtxSheet {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.dp(5);
+        lp.topMargin = ui.dp(4);
         lp.leftMargin = ui.dp(2);
         row.setLayoutParams(lp);
 

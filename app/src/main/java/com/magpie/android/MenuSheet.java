@@ -43,7 +43,7 @@ public final class MenuSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 拖拽条：整条可点，点一下关闭
@@ -66,7 +66,7 @@ public final class MenuSheet {
                         + GatewayService.gatewayPort(act) + " · 网页 "
                         + GatewayService.webPort(act),
                 12.5f, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), 0, 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView scroll = new ScrollView(act);
@@ -194,7 +194,7 @@ public final class MenuSheet {
         row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = ui.dp(9);
+        rlp.bottomMargin = ui.dp(8);
         row.setLayoutParams(rlp);
 
         // 图标：柔和马卡龙渐变圆底 + 同色相单色符号（按功能语义分配色相）

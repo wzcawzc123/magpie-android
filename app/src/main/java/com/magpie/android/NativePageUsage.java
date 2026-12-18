@@ -238,7 +238,7 @@ final class NativePageUsage extends NativePage {
         body.removeAllViews();
         if (fromCache) {
             cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
-            cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(2));
+            cacheHint.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(2));
             body.addView(cacheHint);
         }
         render(usage, req, reqWhy);
@@ -523,7 +523,7 @@ final class NativePageUsage extends NativePage {
             TextView ch = ui.text("缓存 " + NativeData.percent(cacheHit), 10,
                     M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams chlp = ui.wrap();
-            chlp.leftMargin = ui.dp(6);
+            chlp.leftMargin = ui.dp(8);
             head.addView(ch, chlp);
         }
 

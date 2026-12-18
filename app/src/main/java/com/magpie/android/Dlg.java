@@ -71,7 +71,7 @@ final class Dlg {
         final Dialog dlg = new Dialog(act);
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18));
+        root.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
 
         if (title != null && !title.isEmpty()) {
             TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
@@ -82,7 +82,7 @@ final class Dlg {
             s.setLineSpacing(ui.dp(2), 1f);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.topMargin = ui.dp(6);
+            slp.topMargin = ui.dp(8);
             root.addView(s, slp);
         }
 
@@ -90,7 +90,7 @@ final class Dlg {
         bodyBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = ui.dp(14);
+        blp.topMargin = ui.dp(16);
         root.addView(bodyBox, blp);
         if (body != null) {
             try {
@@ -105,7 +105,7 @@ final class Dlg {
                     ui.col(M3.ON_PRIMARY), true);
             primary.setBackground(primaryGradient(ui, 14));
             primary.setGravity(Gravity.CENTER);
-            primary.setPadding(ui.dp(16), ui.dp(13), ui.dp(16), ui.dp(13));
+            primary.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             plp.topMargin = ui.dp(16);
@@ -203,14 +203,14 @@ final class Dlg {
     static LinearLayout infoRow(Activity act, Ui ui, int iconRes, int hue,
                                 String title, String sub) {
         LinearLayout row = ui.row();
-        row.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         View iconBox = Pastel.iconBox(act, ui, iconRes, hue, 34, 17);
         row.addView(iconBox, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)));
 
         LinearLayout texts = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(11);
+        tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
         TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
@@ -229,7 +229,7 @@ final class Dlg {
                         final Runnable onCopy) {
         LinearLayout row = ui.row();
         row.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 12));
-        row.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         TextView t = ui.text(text, Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         t.setTypeface(Typeface.MONOSPACE);
         t.setSingleLine(true);
@@ -241,7 +241,7 @@ final class Dlg {
             TextView copy = ui.textColor(copyLabel, Ui.SP_BODY,
                     ui.col(M3.ON_PRIMARY_CONTAINER), true);
             copy.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 999));
-            copy.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
+            copy.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             clp.leftMargin = ui.dp(8);

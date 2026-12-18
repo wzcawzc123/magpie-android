@@ -61,7 +61,7 @@ final class TopBarSheet {
                         TextView reset = ui.pill("恢复默认（精简网关 + 插件 + 局域网）",
                                 M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
                         reset.setGravity(android.view.Gravity.CENTER);
-                        reset.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+                        reset.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
                         reset.setLayoutParams(ui.matchWrap(16));
                         reset.setOnClickListener(new View.OnClickListener() {
                             @Override
@@ -81,7 +81,7 @@ final class TopBarSheet {
                         // 底部提示：告诉用户下次怎么快速回到这个面板
                         LinearLayout tipRow = ui.row();
                         tipRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                        tipRow.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(4));
+                        tipRow.setPadding(ui.dp(4), ui.dp(20), ui.dp(4), ui.dp(4));
                         tipRow.setLayoutParams(ui.matchWrap(0));
                         tipRow.addView(ui.icon(R.drawable.ic_hand_heart,
                                 M3.ON_SURFACE_VARIANT, 14),
@@ -91,7 +91,7 @@ final class TopBarSheet {
                                 Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                        tlp.leftMargin = ui.dp(6);
+                        tlp.leftMargin = ui.dp(8);
                         tip.setLineSpacing(ui.dp(1), 1f);
                         tipRow.addView(tip, tlp);
                         list.addView(tipRow);
@@ -119,7 +119,7 @@ final class TopBarSheet {
         boolean on = Prefs.topbarOn(act, bit);
         LinearLayout row = ui.row();
         row.setLayoutParams(ui.matchWrap(10));
-        row.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6));
+        row.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8));
 
         LinearLayout texts = ui.column();
         texts.setLayoutParams(new LinearLayout.LayoutParams(
@@ -132,7 +132,7 @@ final class TopBarSheet {
 
         final TextView chip = ui.pill("", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
         chip.setGravity(android.view.Gravity.CENTER);
-        chip.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        chip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
 
         // 把「按当前 Prefs 刷新这颗按钮」注册进去，切换任意开关时全部重刷
         Runnable refreshChip = () -> {

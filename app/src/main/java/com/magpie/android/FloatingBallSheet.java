@@ -33,7 +33,7 @@ final class FloatingBallSheet {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(16);
-        root.setPadding(pad, ui.dp(4), pad, ui.dp(10));
+        root.setPadding(pad, ui.dp(4), pad, ui.dp(12));
         scroll.addView(root, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -43,7 +43,7 @@ final class FloatingBallSheet {
         GradientDrawable heroBg = ui.glowStroke(ui.col(M3.PRIMARY_CONTAINER), 20,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         hero.setBackground(heroBg);
-        hero.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        hero.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         hero.setLayoutParams(ui.matchWrap(12));
 
         LinearLayout heroHead = ui.row();
@@ -182,7 +182,7 @@ final class FloatingBallSheet {
     private static LinearLayout card(Activity act, Ui ui) {
         LinearLayout c = ui.column();
         c.setBackground(ui.cardBg());
-        c.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(8));
+        c.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(8));
         LinearLayout.LayoutParams lp = ui.matchWrap(10);
         c.setLayoutParams(lp);
         return c;
@@ -201,7 +201,7 @@ final class FloatingBallSheet {
         LinearLayout texts = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(10);
+        tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
         texts.addView(ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true));
         TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
@@ -216,13 +216,13 @@ final class FloatingBallSheet {
         sw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
         sw.setTextColor(ui.col(M3.ON_SURFACE));
         sw.setChecked(on);
-        sw.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        sw.setPadding(0, ui.dp(8), 0, ui.dp(8));
         return sw;
     }
 
     private static TextView valueText(Activity act, Ui ui, String s) {
         TextView v = ui.pill(s, M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        v.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5));
+        v.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         return v;
     }
 

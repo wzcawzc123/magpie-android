@@ -44,7 +44,7 @@ final class PartSheet {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(18);
-        root.setPadding(pad, ui.dp(6), pad, pad);
+        root.setPadding(pad, ui.dp(8), pad, pad);
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -74,7 +74,7 @@ final class PartSheet {
         note.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nlp.topMargin = ui.dp(10);
+        nlp.topMargin = ui.dp(12);
         note.setLayoutParams(nlp);
         root.addView(note);
 
@@ -132,10 +132,10 @@ final class PartSheet {
                 final String full = text;
                 // 顶部「复制全文」兜底（分块后跨块选中失效）
                 TextView copy = ui.pill("复制全文", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-                copy.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+                copy.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
                 LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                copyLp.topMargin = ui.dp(10);
+                copyLp.topMargin = ui.dp(12);
                 copy.setOnClickListener(v -> {
                     try {
                         android.content.ClipboardManager cm =
@@ -179,7 +179,7 @@ final class PartSheet {
                     appending[0] = true;
                     final TextView loadingRow = ui.text("正在加载…", Ui.SP_CAPTION,
                             M3.ON_SURFACE_VARIANT, false);
-                    loadingRow.setPadding(0, ui.dp(6), 0, ui.dp(6));
+                    loadingRow.setPadding(0, ui.dp(8), 0, ui.dp(8));
                     body.removeView(footer);
                     body.addView(loadingRow);
                     body.addView(footer);
@@ -441,7 +441,7 @@ final class PartSheet {
         GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER), 12,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         box.setBackground(bg);
-        box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        box.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
 
         TextView h = ui.text(title, Ui.SP_BODY, M3.ON_SURFACE, true);
         h.setLayoutParams(new LinearLayout.LayoutParams(
@@ -453,7 +453,7 @@ final class PartSheet {
         code.setTextIsSelectable(true);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = ui.dp(6);
+        clp.topMargin = ui.dp(8);
         box.addView(code, clp);
         return box;
     }

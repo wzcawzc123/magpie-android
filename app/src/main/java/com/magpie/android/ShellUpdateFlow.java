@@ -321,7 +321,7 @@ final class ShellUpdateFlow {
                             if (blp0 instanceof android.widget.LinearLayout.LayoutParams) {
                                 android.widget.LinearLayout.LayoutParams blp =
                                         (android.widget.LinearLayout.LayoutParams) blp0;
-                                blp.setMargins(ui.dp(6), 0, ui.dp(6), 0);
+                                blp.setMargins(ui.dp(8), 0, ui.dp(8), 0);
                                 b.setLayoutParams(blp);
                             }
                         }

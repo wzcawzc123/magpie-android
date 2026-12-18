@@ -73,7 +73,7 @@ abstract class NativePage {
 
         refreshHint = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         refreshHint.setGravity(android.view.Gravity.CENTER);
-        refreshHint.setPadding(0, ui.dp(2), 0, ui.dp(6));
+        refreshHint.setPadding(0, ui.dp(2), 0, ui.dp(8));
 
         // 下拉刷新：滚到顶再往下拽就重读这一页（60 秒内节流，只转动画）
         layout = new PullToRefresh(host, scroll, ui);
@@ -386,7 +386,7 @@ abstract class NativePage {
                 Ui.SP_BODY, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
         s.setGravity(android.view.Gravity.CENTER);
         s.setLayoutParams(ui.matchWrap(8));
-        s.setLineSpacing(ui.dp(3), 1f);
+        s.setLineSpacing(ui.dp(4), 1f);
         box.addView(s);
 
         TextView tip = ui.text(
@@ -399,7 +399,7 @@ abstract class NativePage {
         box.addView(tip);
 
         TextView log = ui.pill("看日志", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        log.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        log.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         StringBuilder sb = new StringBuilder();
         String tail = GatewayService.lastLog(6);
         if (tail != null && !tail.trim().isEmpty()) {
@@ -425,13 +425,13 @@ abstract class NativePage {
         target.removeAllViews();
 
         LinearLayout box = ui.cardWithMargin();
-        box.setPadding(ui.dp(18), ui.dp(20), ui.dp(18), ui.dp(20));
+        box.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
 
         TextView title = ui.text("这一页现在读不出来", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         box.addView(title);
 
         TextView body = ui.text(why, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        body.setLineSpacing(ui.dp(3), 1f);
+        body.setLineSpacing(ui.dp(4), 1f);
         body.setLayoutParams(ui.matchWrap(8));
         box.addView(body);
 
@@ -439,16 +439,16 @@ abstract class NativePage {
         // 走一次「菜单 → 控制后台」会重新对齐 key，再回来通常就好了。
         TextView fix = ui.text("请尝试去 菜单 → 控制后台，然后返回主界面重试。",
                 Ui.SP_BODY, M3.PRIMARY, true);
-        fix.setLineSpacing(ui.dp(3), 1f);
+        fix.setLineSpacing(ui.dp(4), 1f);
         fix.setLayoutParams(ui.matchWrap(10));
         box.addView(fix);
 
         // 密钥不对时：给一颗可直接点的「重启网关并重试」，比让用户自己去翻菜单快
         if (why != null && why.contains("密钥")) {
             TextView heal = ui.pill("重启网关并重试", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-            heal.setPadding(ui.dp(16), ui.dp(9), ui.dp(16), ui.dp(9));
+            heal.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             LinearLayout.LayoutParams hlp = ui.wrap();
-            hlp.topMargin = ui.dp(10);
+            hlp.topMargin = ui.dp(12);
             heal.setOnClickListener(v -> {
                 GatewayService.restart(host);
                 host.toastPublic("网关重启中，稍等几秒会自动重新读取");
@@ -461,12 +461,12 @@ abstract class NativePage {
         actions.setLayoutParams(ui.matchWrap(14));
 
         TextView retry = ui.pill("重试", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        retry.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        retry.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         retry.setOnClickListener(v -> refresh(true));
         actions.addView(retry);
 
         TextView web = ui.pill("打开网页", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        web.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        web.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         LinearLayout.LayoutParams wlp = ui.wrap();
         wlp.leftMargin = ui.dp(8);
         web.setOnClickListener(v -> host.startActivity(
@@ -479,7 +479,7 @@ abstract class NativePage {
         TextView hint = ui.text("magpie 的接口是内部接口，升级后字段可能变。"
                 + "网页界面永远是最全的，长按右上角地址栏也能直接进。",
                 Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        hint.setPadding(ui.dp(24), ui.dp(14), ui.dp(24), 0);
+        hint.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
         hint.setLineSpacing(ui.dp(2), 1f);
         target.addView(hint);
     }

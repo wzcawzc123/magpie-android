@@ -232,7 +232,7 @@ final class PluginMarkdown {
         tv.setTypeface(Typeface.MONOSPACE);
         tv.setLineSpacing(0, 1.35f);
         tv.setHorizontallyScrolling(true);
-        tv.setPadding(ui.dp(11), ui.dp(9), ui.dp(11), ui.dp(9));
+        tv.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         tv.setBackground(ui.roundStroke(cardBg, 8, lineColor, 1));
         HorizontalScrollView hsv = new HorizontalScrollView(act);
         hsv.setHorizontalScrollBarEnabled(false);
@@ -247,7 +247,7 @@ final class PluginMarkdown {
         boolean hasLink = inline(joined, sb, 0);
         TextView tv = newBody(baseSp);
         tv.setText(sb);
-        tv.setPadding(ui.dp(11), ui.dp(7), ui.dp(11), ui.dp(7));
+        tv.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         tv.setBackground(ui.round(cardBg, 8));
         if (hasLink) tv.setMovementMethod(LinkMovementMethod.getInstance());
         addBlock(tv, 0, 9);
@@ -401,7 +401,7 @@ final class PluginMarkdown {
             TextView tv = ui.textColor("", Ui.SP_BODY, header ? headColor : bodyColor, header);
             tv.setText(sb);
             tv.setLineSpacing(0, 1.35f);
-            tv.setPadding(ui.dp(9), ui.dp(6), ui.dp(9), ui.dp(6));
+            tv.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
             if (hasLink) tv.setMovementMethod(LinkMovementMethod.getInstance());
             row.addView(tv, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

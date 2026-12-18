@@ -612,7 +612,7 @@ final class PluginTools {
         final EditText input = new EditText(act);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.dp(10);
+        lp.topMargin = ui.dp(12);
         input.setLayoutParams(lp);
         input.setHint(R.string.marvis_paste_hint);
         input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(12.5f));
