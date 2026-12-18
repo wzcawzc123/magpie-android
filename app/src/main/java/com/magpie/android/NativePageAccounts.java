@@ -522,7 +522,9 @@ final class NativePageAccounts extends NativePage {
         LinearLayout card = ui.card();
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(ui.dp(INDENT_L1), ui.dp(4), ui.dp(INDENT_L1), ui.dp(4));
+        // 上下留 8dp：卡片背景底部有约 4dp 的内缩阴影带，
+        // 原来只留 4dp，阴影正好被下一张卡压住，看不见。
+        clp.setMargins(ui.dp(INDENT_L1), ui.dp(8), ui.dp(INDENT_L1), ui.dp(8));
         card.setLayoutParams(clp);
         wrap.addView(card);
         LinearLayout row = ui.row();
