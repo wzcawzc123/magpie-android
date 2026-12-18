@@ -4236,6 +4236,9 @@ public class AddProviderActivity extends Activity {
                 for (Map.Entry<String, EditText> e : contextIn.entrySet()) {
                     String cv = e.getValue().getText().toString().trim();
                     if (cv.isEmpty()) {
+                        // 只有「原本有值、现在被清空」才算删除。
+                        // 原本就没有的空框不该参与判断（配合上面的回填，
+                        // 用户没碰过的框不会是空的）。
                         if (contexts.has(e.getKey())) {
                             contexts.remove(e.getKey());
                             contextsChanged = true;
@@ -4357,6 +4360,16 @@ public class AddProviderActivity extends Activity {
         box.addView(compactModelFieldRow("协议", api));
         EditText context = compactField("上下文上限（空=厂商值）", false);
         context.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        // 必须回填现值：保存时空值会被当成「用户清空」而删掉已有上限。
+        // 原来这个框从不 setText，只改个显示名点保存，contexts 就被删了。
+        // 现值有两个来源：草稿 prefs（用户改过）和模型自身（上次保存的）。
+        String savedCtx = prefs != null ? str(prefs, mid + ".context") : "";
+        if (savedCtx.isEmpty() && m.has("context")) {
+            savedCtx = String.valueOf(m.optInt("context"));
+        }
+        if (!savedCtx.isEmpty()) {
+            context.setText(savedCtx);
+        }
         contextIn.put(mid, context);
         box.addView(compactModelFieldRow("上下文", context));
         LinearLayout kindRow = ui.row();

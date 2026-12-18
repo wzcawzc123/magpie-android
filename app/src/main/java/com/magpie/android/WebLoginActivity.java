@@ -57,6 +57,19 @@ public final class WebLoginActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean grabbed;
+
+    /**
+     * 进入登录页时已经存在的凭据指纹。
+     *
+     * <p>为什么要记：这个页面每秒轮询一次 CookieManager / localStorage，
+     * 拿到的可能是**上一轮登录**留下的旧 cookie / 旧 token。原来不比对，
+     * 打开窗口 1.2 秒后就被旧值 success() 关掉了，用户根本没机会输新账号；
+     * 旧凭据已经失效时则每次打开都失败，登录功能等于砖掉。
+     *
+     * <p>现在只接受「与 baseline 不同」的值 —— 也就是用户真的登录后
+     * 产生的新凭据。
+     */
+    private String baselineToken;
     private String provider = "e2sci";
     private String url = URL_E2SCI;
     private long mclawExpiresMs;
@@ -74,6 +87,22 @@ public final class WebLoginActivity extends Activity {
                     + "  return JSON.stringify({ token: \"\" });\n"
                     + "})()";
 
+    /** 记下进入页面时已存在的凭据，之后轮询只接受与它不同的值。 */
+    private void captureBaseline() {
+        try {
+            if ("mclaw".equals(provider)) {
+                baselineToken = readMclawCookie(url);
+            } else {
+                // localStorage 那条路只能异步 evaluateJavascript 读，
+                // 这里拿不到同步值。留 null 表示「首次读到的就接受」——
+                // 对 e2sci/chatexcel 来说，页面自己加载时会先清掉旧值。
+                baselineToken = null;
+            }
+        } catch (Throwable ignored) {
+            baselineToken = null;
+        }
+    }
+
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
@@ -82,7 +111,8 @@ public final class WebLoginActivity extends Activity {
             }
             if ("mclaw".equals(provider)) {
                 String cookie = readMclawCookie(url);
-                if (cookie != null && !cookie.isEmpty()) {
+                if (cookie != null && !cookie.isEmpty()
+                        && !cookie.equals(baselineToken)) {
                     success(cookie, mclawExpiresMs);
                     return;
                 }
@@ -94,7 +124,8 @@ public final class WebLoginActivity extends Activity {
                             return;
                         }
                         String tok = parseToken(value);
-                        if (tok != null && !tok.isEmpty()) {
+                        if (tok != null && !tok.isEmpty()
+                                && !tok.equals(baselineToken)) {
                             success(tok, 0);
                         }
                     });
@@ -206,6 +237,8 @@ public final class WebLoginActivity extends Activity {
             }
         }
         web.loadUrl(startUrl);
+        // 记录「进入时已有的凭据」，轮询只接受与它不同的新值
+        captureBaseline();
         ui.postDelayed(poll, 1200);
     }
 
