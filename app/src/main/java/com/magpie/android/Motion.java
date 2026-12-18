@@ -53,6 +53,22 @@ final class Motion {
      * OnTouchListener 返回 false，所以原有的 OnClickListener 不受影响。
      */
     static void press(View v) {
+        press(v, PRESS_SCALE, true);
+    }
+
+    /** 不震动的按压（列表行/卡片用：滚动时每张卡都震会很烦）。 */
+    static void pressQuiet(View v, float scale) {
+        press(v, scale, false);
+    }
+
+    /**
+     * 按压缩放。
+     *
+     * @param scale 缩到多小。大卡片/列表行传 0.98~0.99（0.87 会把卡片
+     *              捏扁，很怪）；小按钮/胶囊传 0.87
+     * @param buzz  是否同时震动。卡片列表不要震
+     */
+    static void press(View v, final float scale, final boolean buzz) {
         if (v == null) {
             return;
         }
@@ -63,13 +79,15 @@ final class Motion {
                     // 按下立刻缩 + 轻震：手指按下去的瞬间就有反馈，
                     // 比等视觉动画更能确认「点上了」。
                     // 缩放值见 PRESS_SCALE（用户指定 13%）。
-                    view.animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE)
+                    view.animate().scaleX(scale).scaleY(scale)
                             .setDuration(PRESS_IN_MS)
                             .setInterpolator(new DecelerateInterpolator()).start();
                     // 触觉：VIRTUAL_KEY 是系统给虚拟按键的那种短促轻震，
                     // 比 KEYBOARD_TAP 重一点、比 LONG_PRESS 轻。
                     // 没有振动马达的设备上调用是无害的空操作。
-                    haptic(view);
+                    if (buzz) {
+                        haptic(view);
+                    }
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:

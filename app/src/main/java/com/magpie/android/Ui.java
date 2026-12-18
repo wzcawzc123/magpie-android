@@ -775,6 +775,29 @@ final class Ui {
      *
      * @param root 遍历起点，通常是页面根容器
      */
+    /**
+     * 图标按钮的圆形涟漪背景（有界，不外扩）。
+     *
+     * <p><b>为什么不用 selectableItemBackgroundBorderless</b>：那是无界的，
+     * 涟漪按 View 对角线扩散、会超出边界。贴着屏幕右边缘的按钮（顶栏 ⋮）
+     * 就变成一个被切掉大半的灰色大圆，很难看。
+     *
+     * <p>这里用 OVAL 遮罩把涟漪锁在按钮范围内，颜色取主题 ON_SURFACE
+     * 的 12%，和整体配色一致。
+     */
+    android.graphics.drawable.Drawable iconButtonBg() {
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(0x00000000);          // 静止时透明
+
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(0xFFFFFFFF);
+
+        int ripple = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x1F000000;
+        return new RippleDrawable(ColorStateList.valueOf(ripple), circle, mask);
+    }
+
     void autoPressScale(android.view.View root) {
         if (root == null) {
             return;
@@ -785,12 +808,50 @@ final class Ui {
         }
         if (root.isClickable() && !hasTouchListener(root)) {
             root.setTag(R.id.tag_press_scale, Boolean.TRUE);
-            Motion.press(root);
+            // 按尺寸分档：大块（卡片、列表行、弹层行）缩 2% 就够，
+            // 缩 13% 会像被捏扁；小按钮/胶囊才用 13%。
+            // 大块也不震 —— 在列表里每按一张卡都震会很烦。
+            final int w = root.getWidth();
+            final int h = root.getHeight();
+            final boolean big = (w > 0 && h > 0 && Math.min(w, h) > dp(72))
+                    || root instanceof android.view.ViewGroup;
+            if (big) {
+                Motion.pressQuiet(root, 0.98f);
+            } else {
+                Motion.press(root, Motion.PRESS_SCALE, true);
+            }
         }
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup g = (android.view.ViewGroup) root;
             for (int i = 0; i < g.getChildCount(); i++) {
                 autoPressScale(g.getChildAt(i));
+            }
+        }
+    }
+
+    /**
+     * 兜底：递归清掉子 View 的 pressed 态和残留缩放。
+     *
+     * <p>任何路径没收到的 UP/CANCEL 都会让 View 停在按下状态（灰色 + 缩小）。
+     * 正常情况由 PullToRefresh 补发 CANCEL 解决；这里再加一层，
+     * 在刷新完成、页面重建时统一复位，保证不会永久卡住。
+     */
+    void resetPressState(android.view.View root) {
+        if (root == null) {
+            return;
+        }
+        if (root.isPressed()) {
+            root.setPressed(false);
+        }
+        if (root.getScaleX() != 1f || root.getScaleY() != 1f) {
+            root.animate().cancel();
+            root.setScaleX(1f);
+            root.setScaleY(1f);
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                resetPressState(g.getChildAt(i));
             }
         }
     }

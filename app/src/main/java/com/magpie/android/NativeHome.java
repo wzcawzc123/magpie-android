@@ -1120,7 +1120,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         TextView menu = ui.textFixed("\u22EE", Ui.SP_SUBTITLE, M3.ON_SURFACE_VARIANT, true);
         menuBtn = menu;
         menu.setGravity(Gravity.CENTER);
-        menu.setBackgroundResource(selectableItemBackground());
+        // 改用有界圆形涟漪：borderless 会把涟漪扩到 View 外，
+        // 这个按钮又贴着屏幕右缘，结果是被切掉大半的灰色大圆。
+        menu.setBackground(ui.iconButtonBg());
         menu.setOnClickListener(v -> showMenu());
         header.addView(menu, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         excludeFromGestures(menu);

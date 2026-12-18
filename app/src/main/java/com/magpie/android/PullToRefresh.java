@@ -108,12 +108,33 @@ final class PullToRefresh extends FrameLayout {
         scroll.animate().translationY(0).setDuration(140).start();
     }
 
+    /** 本轮手势是否已经给子 View 补发过 ACTION_CANCEL。 */
+    private boolean cancelSent;
+
+    /** 给子 View 补发一个合成的 ACTION_CANCEL（只发一次）。 */
+    private void sendCancelToChildren(MotionEvent src) {
+        if (cancelSent) {
+            return;
+        }
+        cancelSent = true;
+        MotionEvent cancel = MotionEvent.obtain(src);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        try {
+            super.dispatchTouchEvent(cancel);
+        } catch (Throwable ignored) {
+        } finally {
+            cancel.recycle();
+        }
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downY = ev.getY();
                 dragging = scroll.getScrollY() <= 0;
+                // 新一轮手势，重置补发标记
+                cancelSent = false;
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (!dragging || refreshing) {
@@ -121,6 +142,11 @@ final class PullToRefresh extends FrameLayout {
                 }
                 float dy = ev.getY() - downY;
                 if (dy > 0 && scroll.getScrollY() <= 0) {
+                    // 接管手势前必须给子 View 补一个 ACTION_CANCEL，
+                    // 否则卡片只收到 DOWN、收不到 UP/CANCEL ——
+                    // 前景涟漪停在 pressed 态、Motion.press 的 scale 卡在 0.87，
+                    // 整张卡一直灰着（用户反馈的「下拉刷新后卡片卡住」）。
+                    sendCancelToChildren(ev);
                     offset = (int) Math.min(dy * 0.55f, ui.dp(MAX_DP));
                     applyOffset(offset);
                     return true;
@@ -137,6 +163,9 @@ final class PullToRefresh extends FrameLayout {
                 }
                 dragging = false;
                 if (offset >= ui.dp(THRESHOLD_DP) && !refreshing) {
+                    // 快速下拉到阈值直接松手：MOVE 阶段可能还没接管过，
+                    // 这里同样要保证子 View 收到 CANCEL
+                    sendCancelToChildren(ev);
                     startRefresh();
                     offset = 0;
                     return true;
@@ -161,6 +190,9 @@ final class PullToRefresh extends FrameLayout {
     }
 
     private void startRefresh() {
+        // 兜底：开刷前先把所有子 View 的 pressed / 缩放复位，
+        // 防止任何路径漏掉 CANCEL 时卡片卡住
+        ui.resetPressState(this);
         refreshing = true;
         refreshStartedAt = System.currentTimeMillis();
         label.setText("正在刷新…");
