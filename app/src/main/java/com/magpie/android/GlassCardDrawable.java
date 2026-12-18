@@ -64,14 +64,23 @@ final class GlassCardDrawable extends Drawable {
         b.set(getBounds());
         final float r = Math.min(radius, Math.min(b.width(), b.height()) / 2f);
 
-        // ① 焦散底影：整体下移一点，露出一条淡淡的彩色边，
-        //    比纯灰投影更像玻璃底下透出的光。
+        // ① 柔和底影：三层不同浓度、不同偏移叠起来，形成「越往下越淡」的
+        //    渐变感。单层阴影边缘是一道硬线，会被看成卡片描边而不是影子；
+        //    Android 的 elevation 更糟 —— 它画的是四周一圈硬灰晕。
+        //    这里自己叠三层，既不硬也没有溢出色。
         if (Color.alpha(caustic) > 0 && shadowOffset > 0) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(caustic);
-            RectF sh = new RectF(b.left, b.top + shadowOffset,
-                    b.right, b.bottom + shadowOffset);
-            canvas.drawRoundRect(sh, r, r, paint);
+            int baseA = Color.alpha(caustic);
+            int rgb = caustic & 0x00FFFFFF;
+            final float[] offs = {1f, 2.5f, 5f};
+            final float[] alphas = {1.0f, 0.62f, 0.34f};
+            for (int i = 0; i < offs.length; i++) {
+                paint.setColor((rgb & 0x00FFFFFF)
+                        | ((int) (baseA * alphas[i]) << 24));
+                float o = shadowOffset * offs[i];
+                RectF sh = new RectF(b.left, b.top + o, b.right, b.bottom + o);
+                canvas.drawRoundRect(sh, r, r, paint);
+            }
         }
 
         // ② 主体填充

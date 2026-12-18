@@ -969,7 +969,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         int padH = ui.dp(14), padV = ui.dp(6);
-        header.setPadding(padH, padV, ui.dp(8), padV);
+        header.setPadding(padH, padV, ui.dp(6), padV);
         header.setMinimumHeight(ui.dp(60));
 
         avatar = new ImageView(this);
@@ -995,8 +995,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 标题优先：WRAP 占位（不被压扁），但限制最大宽度防止极端情况溢出。
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.leftMargin = ui.dp(12);
-        tlp.rightMargin = ui.dp(8);
+        tlp.leftMargin = ui.dp(10);
+        tlp.rightMargin = ui.dp(6);
         header.addView(titles, tlp);
         // 弹性空隙：把右侧胶囊推到最右（标题不再吃 weight，靠它顶位）
         header.addView(new View(this), new LinearLayout.LayoutParams(0,
@@ -1022,13 +1022,13 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 M3.ON_SURFACE_VARIANT, false);
         stateText.setSingleLine(true);
         LinearLayout.LayoutParams slp = ui.wrap();
-        slp.leftMargin = ui.dp(8);
+        slp.leftMargin = ui.dp(6);
         stateRow.addView(stateText, slp);
         titles.addView(stateRow);
 
         gwPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(gwPill, R.drawable.ic_gauge, Pastel.SKY);
-        gwPill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
+        gwPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         gwPill.setGravity(Gravity.CENTER);
         gwPill.setSingleLine(true);
         gwPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1062,7 +1062,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 与「网关」胶囊同款：SURFACE 底 + OUTLINE_VARIANT 描边，三个按钮颜色一致
         pluginPill = ui.textFixed("插件", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(pluginPill, R.drawable.ic_plug, Pastel.VIOLET);
-        pluginPill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
+        pluginPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         pluginPill.setGravity(Gravity.CENTER);
         pluginPill.setOnClickListener(v -> openWebView("plugins"));
         LinearLayout.LayoutParams plp = ui.wrap();
@@ -1073,7 +1073,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
         lanPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(lanPill, R.drawable.ic_radio, Pastel.MINT);
-        lanPill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
+        lanPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         lanPill.setGravity(Gravity.CENTER);
         lanPill.setOnClickListener(v -> showLanDialog());
         LinearLayout.LayoutParams llp = ui.wrap();
@@ -1089,7 +1089,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             TextView consolePill = ui.textFixed("后台", Ui.SP_CAPTION,
                     M3.ON_SURFACE_VARIANT, false);
             ui.pastelPill(consolePill, R.drawable.ic_monitor_cog, Pastel.SAND);
-            consolePill.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
+            consolePill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
             consolePill.setGravity(Gravity.CENTER);
             consolePill.setOnClickListener(v -> openWebUi());
             LinearLayout.LayoutParams clp = ui.wrap();
