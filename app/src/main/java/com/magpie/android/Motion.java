@@ -22,8 +22,8 @@ import java.util.function.LongFunction;
 final class Motion {
 
     /** 快：按压、切换选中态。 */
-    /** 按压缩到多小。0.92 = 缩 8%，再小会显得塌。 */
-    static final float PRESS_SCALE = 0.92f;
+    /** 按压缩到多小。0.87 = 缩 13%（用户指定），再小会显得塌。 */
+    static final float PRESS_SCALE = 0.87f;
     /** 按下多快到位。太快像闪一下，太慢感觉迟钝。 */
     static final long PRESS_IN_MS = 80;
     /** 松手弹回时长，比按下稍长，收尾更自然。 */
@@ -60,12 +60,21 @@ final class Motion {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     view.animate().cancel();
-                    // 0.97（缩 3%）实测太不明显 —— 用户反馈「缩放太小，
-                    // 交互不明显」。改成 0.92（缩 8%），并且按下要快（80ms），
-                    // 因为按压反馈的价值就在「立刻知道点上了」。
+                    // 按下立刻缩 + 轻震：手指按下去的瞬间就有反馈，
+                    // 比等视觉动画更能确认「点上了」。
+                    // 缩放值见 PRESS_SCALE（用户指定 13%）。
                     view.animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE)
                             .setDuration(PRESS_IN_MS)
                             .setInterpolator(new DecelerateInterpolator()).start();
+                    // 触觉：VIRTUAL_KEY 是系统给虚拟按键的那种短促轻震，
+                    // 比 KEYBOARD_TAP 重一点、比 LONG_PRESS 轻。
+                    // 没有振动马达的设备上调用是无害的空操作。
+                    try {
+                        view.performHapticFeedback(
+                                android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    } catch (Throwable ignored) {
+                        // 部分 ROM 在关闭触感反馈时会抛，忽略
+                    }
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:

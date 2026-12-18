@@ -379,8 +379,15 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                     // 按压缩小：按下 0.96，松手/取消弹回。和长按共用同一个
                     // OnTouchListener（setOnTouchListener 会互相覆盖）。
                     v.animate().cancel();
+                    try {
+                        v.performHapticFeedback(
+                                android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    } catch (Throwable ignored) {
+                    }
                     v.animate().scaleX(Motion.PRESS_SCALE).scaleY(Motion.PRESS_SCALE)
                             .setDuration(Motion.PRESS_IN_MS)
+                            .setInterpolator(
+                                    new android.view.animation.DecelerateInterpolator())
                             .setInterpolator(new android.view.animation.DecelerateInterpolator())
                             .start();
                     task = () -> {
