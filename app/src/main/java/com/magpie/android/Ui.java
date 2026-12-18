@@ -55,6 +55,9 @@ final class Ui {
     static final float SP_SUBTITLE = 21f;
     /** 数据重点：大数字。 */
     static final float SP_HERO = 30f;
+    /** 卡片四周给阴影留的空白（dp）。主体内缩这么多，阴影才有地方画。 */
+    static final float SHADOW_INSET_DP = 2.5f;
+
     static final float R_PILL = 999f, R_CARD = 16f, R_CARD_LG = 20f,
             R_CHIP = 12f, R_SMALL = 8f;
 
@@ -719,7 +722,8 @@ final class Ui {
             // 天光这类「无描边」主题：原来只靠明度差分层，卡片和背景在最亮
             // 屏幕下会糊在一起。现在加一道顶左高光 + 一层淡焦散影，
             // 不用画边框也能把卡片边缘交代清楚。
-            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca, 0, 0f, dp(1f));
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca, 0, 0f,
+                    dp(1f), dp(SHADOW_INSET_DP));
         }
         if (style.borderWidth <= 0) {
             // 柔和主题：纯白填充 + 一圈极淡的发丝描边。
@@ -728,17 +732,17 @@ final class Ui {
             // 8% 的 on-surface 几乎看不见线，但能保证边缘始终分得开。
             int hair = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000;
             return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
-                    hair, Math.max(1f, dp(1f)), dp(1f));
+                    hair, Math.max(1f, dp(1f)), dp(1f), dp(SHADOW_INSET_DP));
         }
         if (design) {
             // 玻璃：主色低透明描边，边缘像在发光
             int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
             return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
-                    stroke, dp(style.borderWidth), dp(1f));
+                    stroke, dp(style.borderWidth), dp(1f), dp(SHADOW_INSET_DP));
         }
         // 其它：中性发丝线
         return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
-                c[M3.OUTLINE_VARIANT], dp(style.borderWidth), dp(1f));
+                c[M3.OUTLINE_VARIANT], dp(style.borderWidth), dp(1f), dp(SHADOW_INSET_DP));
     }
 
     /** 点得动的卡片：叠一层涟漪。 */
@@ -760,36 +764,15 @@ final class Ui {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(cardBg());
         // 设计稿 panel-padding 是 18pt；其它主题维持 16。
-        int p = dp(style.console ? 18 : 16);
-        box.setPadding(p, p, p, p);
-        // 卡片投影一律交给 elevation 生成：系统画的阴影天然带「底部两侧最浓、
-        // 四周渐隐」的形状，正是卡片浮起来该有的样子。
-        //
-        // 之前我试过自己在 Drawable 里画，两条路都不对：
-        //   · 往下偏移画到卡片外 → 超出 View 被裁成一条直线（底部是直的）
-        //   · 收进卡片内部画 → 变成贯穿整条底边的暗带，和真实投影完全不像
-        // elevation 是唯一能直接得到「两个下角有影」的手段。
-        //
-        // 主题里 elevationDp=0 的（天光/仪器/墨）原本是完全平贴的，现在给一个
-        // 最小值，让卡片有轻微悬浮感；setOutline*ShadowColor 只在 API 28+ 生效，
-        // 低版本用默认黑色投影也够。
-        float el = Math.max(1f, style.elevationDp);
-        box.setElevation(dp(el));
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            // 浅色主题投影偏灰蓝（比纯黑自然），深色主题用更深的黑
-            box.setOutlineAmbientShadowColor(M3.dark(ctx) ? 0x40000000 : 0x1A1B2A40);
-            box.setOutlineSpotShadowColor(M3.dark(ctx) ? 0x55000000 : 0x2E1B2A40);
-        }
-        // 投影要画在卡片轮廓内，得给 View 一个和 Drawable 一致的 outline，
-        // 否则 elevation 会用矩形轮廓画出直角阴影。
-        box.setClipToOutline(false);
-        box.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override
-            public void getOutline(android.view.View v, android.graphics.Outline o) {
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(style.cardRadius));
-                o.setAlpha(Math.min(1f, Math.max(0.05f, el / 6f)));
-            }
-        });
+        // 内容内边距 = 设计值 + 背景内缩量（背景主体比 View 小一圈，
+        // 内容得跟着往里让，不然会压到阴影区显得贴边）。
+        int ins = Math.round(dp(SHADOW_INSET_DP));
+        int p = dp(style.console ? 18 : 16) + ins;
+        box.setPadding(p, p + ins, p, p + ins * 2);
+        // 投影不交给 elevation：卡片自己有白色背景，elevation 的阴影画在
+        // 卡片下面会被背景完全遮住（实测加了一点都看不见）。
+        // 现在由 GlassCardDrawable 在底部两侧画椭圆投影，见那边的注释。
+        box.setElevation(0);
         return box;
     }
 
