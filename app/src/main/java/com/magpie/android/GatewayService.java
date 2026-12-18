@@ -708,6 +708,10 @@ public class GatewayService extends Service {
         synchronized (LOCK) {
             process = p;
             starting.set(false);
+            // 记录 pid：ourKernelPid 以它为准（不靠 exe 名，
+            // bundled 版 exe 是 libmagpie.so、回退时是 linker64）
+            int pid = pidOf(p);
+            kernelPid = pid > 0 ? pid : -1;
         }
 
         // 启动期间被挡下的请求（restart / 自动重试）在这里补跑一次。
@@ -976,6 +980,18 @@ public class GatewayService extends Service {
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
+        // 只有当「当前 process 还是我们等的这个 p」时，才动全局状态和发通知。
+        // 否则我们是已被接管的旧 watch：贸然 ready=false + notifyDown 会把
+        // 刚起来的新内核状态清掉，而新 watch 的就绪循环已 break，
+        // 没人再置 ready=true —— isReady() 会一直假阴性到下次启动。
+        boolean stillMine;
+        synchronized (LOCK) {
+            stillMine = process == p;
+        }
+        if (!stillMine) {
+            appendLog("旧 watch 退出（已被新流程接管），不改全局状态");
+            return;
+        }
         synchronized (LOCK) {
             exitCode = code;
             ready = false;
@@ -1113,6 +1129,7 @@ public class GatewayService extends Service {
         }
         synchronized (LOCK) {
             process = null;
+            kernelPid = -1;
             ready = false;
         }
         LocalProxy.stop();
@@ -1160,6 +1177,7 @@ public class GatewayService extends Service {
             starting.set(false);
             p = process;
             process = null;
+            kernelPid = -1;
             ready = false;
         }
         if (p != null && p.isAlive()) {
@@ -1896,8 +1914,36 @@ public class GatewayService extends Service {
         return -1;
     }
 
-    /** 我们 exec 出来的那个内核进程的 pid（PPID 是本 App）；找不到返回 -1。 */
+    /**
+     * spawn 时记下的内核 pid（以它为准）。
+     *
+     * <p>为什么不再靠 exe 名扫描：内置 bun 变体 exe 是 libmagpie.so、
+     * W^X 回退时 exe 是 linker64，name=="magpie" 恒不成立 → 返回 -1。
+     * 后果是自杀式清理：sweepKernels 的「保护当前内核」条件不成立，
+     * 连正在跑的新内核一起杀掉；verify 每轮空转 6 秒后把健康内核
+     * 报成「仍由别人服务」；接管循环永远等不到「已接管」再重启一次。
+     *
+     * <p>反向误认也存在：execQuiet 调 `magpie settings set` 也是直接
+     * 子进程、basename 同为 magpie，/proc 遍历无序，可能选中它而当
+     * 成内核 pid，保护错对象、真内核被杀。
+     */
+    private static volatile int kernelPid = -1;
+
+    /** 我们 exec 出来的那个内核进程的 pid；找不到返回 -1。 */
     private static int ourKernelPid() {
+        // 首选 spawn 时记录的 pid（不依赖 exe 名，覆盖 bundled / linker64 两种）
+        int recorded = kernelPid;
+        if (recorded > 0) {
+            if ("1".equals(String.valueOf(recorded)) || procExe(recorded) == null) {
+                // 记的 pid 已经没了（进程退出，/proc 条目消失）
+                kernelPid = -1;
+            } else {
+                return recorded;
+            }
+        }
+
+        // 兜底：扫 /proc，但必须同时满足「PPID 是本 App」和「cmdline 含 serve」，
+        // 避免把 execQuiet 的 `magpie settings set` 误认成 serve 内核。
         int myPid = android.os.Process.myPid();
         File[] all = new File("/proc").listFiles();
         if (all == null) {
@@ -1918,11 +1964,46 @@ public class GatewayService extends Service {
                 continue;
             }
             String exe = procExe(pid);
-            if (exe != null && "magpie".equals(new File(exe).getName())) {
-                return pid;
+            if (exe == null) {
+                continue;
             }
+            String base = new File(exe).getName();
+            // 三种可能的 exe：magpie（完整版）/
+            // libmagpie.so（内置 bun）/ linker64（W^X 回退）
+            boolean likelyKernel = "magpie".equals(base)
+                    || base.startsWith("libmagpie")
+                    || "linker64".equals(base);
+            if (!likelyKernel) {
+                continue;
+            }
+            // 必须是 serve 子命令，排除 `magpie settings set` 这类工具调用
+            if (!cmdlineHasServe(pid)) {
+                continue;
+            }
+            kernelPid = pid;
+            return pid;
         }
         return -1;
+    }
+
+    /** 读 /proc/<pid>/cmdline，判断是否含 serve 子命令。 */
+    private static boolean cmdlineHasServe(int pid) {
+        try {
+            byte[] b = java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("/proc/" + pid + "/cmdline"));
+            if (b == null || b.length == 0) {
+                return false;
+            }
+            String all = new String(b, "UTF-8");
+            for (String part : all.split("\0")) {
+                if ("serve".equals(part)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 读 /proc/<pid>/status 里的 PPid 行；读不到返回 -1。 */
