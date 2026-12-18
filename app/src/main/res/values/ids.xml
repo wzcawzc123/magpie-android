@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 程序内部用的 tag 键，不在布局里引用。 -->
+<resources>
+    <!-- 标记某个 View 已经挂过按压缩放，避免重复挂导致叠加动画 -->
+    <item name="tag_press_scale" type="id" />
+</resources>

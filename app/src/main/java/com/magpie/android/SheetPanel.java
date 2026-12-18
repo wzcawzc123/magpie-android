@@ -92,6 +92,10 @@ final class SheetPanel {
             AppTrace.add("ui", "sheet !! " + t.getClass().getSimpleName());
         }
 
+        // 弹层里的按钮同样要按压反馈 —— 它们不走 NativePage，
+        // 页面那层的 autoPressScale 覆盖不到。
+        ui.autoPressScale(root);
+
         dlg.setContentView(root);
         Window w = dlg.getWindow();
         if (w != null) {

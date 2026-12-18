@@ -760,6 +760,61 @@ final class Ui {
      *   <li>只覆盖了 32 处，全项目 224 处监听大部分没有反馈</li>
      * </ol>
      */
+    /**
+     * 给整棵视图树里所有「已可点击但没有触摸反馈」的 View 补上按压缩小。
+     *
+     * <p><b>为什么需要这个</b>：全项目 224 处 setOnClickListener，靠人工逐个
+     * 包一层只覆盖了 47 处。剩下的按钮点下去毫无反应 —— 用户的原话是
+     * 「像点在一个画上去的图上」。与其一处处改（改了还会漏），不如在 View 树
+     * 层面兜一次底：凡是 clickable 且没有 OnTouchListener 的，全部挂缩放。
+     *
+     * <p><b>不动已有的</b>：已经设过 OnTouchListener 的（拖动、长按菜单、
+     * 自定义手势）一律跳过，否则会把人家的监听顶掉。
+     *
+     * <p>调用时机：页面内容重建之后。遍历一次几百个 View 约 1~2ms，可以接受。
+     *
+     * @param root 遍历起点，通常是页面根容器
+     */
+    void autoPressScale(android.view.View root) {
+        if (root == null) {
+            return;
+        }
+        // 已经处理过的打标记，避免重复挂（重复挂会叠加多个动画，缩两次）
+        if (root.getTag(R.id.tag_press_scale) != null) {
+            return;
+        }
+        if (root.isClickable() && !hasTouchListener(root)) {
+            root.setTag(R.id.tag_press_scale, Boolean.TRUE);
+            Motion.press(root);
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                autoPressScale(g.getChildAt(i));
+            }
+        }
+    }
+
+    /** View 有没有设过 OnTouchListener（反射取，公开 API 查不到）。 */
+    private static boolean hasTouchListener(android.view.View v) {
+        try {
+            java.lang.reflect.Field f = android.view.View.class
+                    .getDeclaredField("mListenerInfo");
+            f.setAccessible(true);
+            Object info = f.get(v);
+            if (info == null) {
+                return false;
+            }
+            java.lang.reflect.Field t = info.getClass()
+                    .getDeclaredField("mOnTouchListener");
+            t.setAccessible(true);
+            return t.get(info) != null;
+        } catch (Throwable ignored) {
+            // 反射失败就当没有：宁可重复挂一次缩放，也别漏掉反馈
+            return false;
+        }
+    }
+
     void pressable(View v, GradientDrawable bg, int rippleColor) {
         if (v == null || bg == null) {
             return;

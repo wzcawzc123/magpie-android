@@ -115,6 +115,8 @@ abstract class NativePage {
     /** 重新挂上（切回这个 tab 时由 {@link NativeHome#selectTab} 调）。 */
     void onAttach() {
         attached = true;
+        // 切回本 tab 时补一次（内容可能是上次挂的，标记过就不会重复）
+        ui.autoPressScale(content);
     }
 
     /**
@@ -140,6 +142,10 @@ abstract class NativePage {
     void rebuildKeepingScroll(final Runnable rebuild) {
         final int y = scroll.getScrollY();
         rebuild.run();
+        // 内容重建后统一补一次按压反馈：全项目 224 处 setOnClickListener，
+        // 靠人工包一层只覆盖到 47 处，剩下的点下去像点在图片上。
+        // 在树层面兜底，新页面、新按钮都自动获得。
+        ui.autoPressScale(content);
         if (y > 0) {
             // 布局还没完成时 scrollTo 会被夹到 0，等一帧再滚
             scroll.post(() -> scroll.scrollTo(0, y));
