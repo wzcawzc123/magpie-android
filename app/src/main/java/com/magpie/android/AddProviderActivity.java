@@ -269,6 +269,7 @@ public class AddProviderActivity extends Activity {
             return;
         }
         new Thread(() -> {
+          try {   // 外层兜底：任何 Throwable 都要留痕
             MagpieApi.Result r = null;
             Throwable err = null;
             // 请求单独 try：异常要打出来，不能和解析一起吞掉。
@@ -286,18 +287,15 @@ public class AddProviderActivity extends Activity {
             boolean on = false;
             if (r != null && r.ok() && r.body != null) {
                 try {
+                    // 用 plugins.mirror 这个布尔值，和插件设置页那个开关同一套口径。
+                    // 之前我看的是 registry.url —— 那是「源地址」，和 mirror 是两个
+                    // 层面的东西：关掉 mirror 后 registry.url 并不会跟着变回官方，
+                    // 所以按 url 判断会永远显示「开」，和设置页对不上。
                     org.json.JSONObject o = new org.json.JSONObject(r.body);
-                    org.json.JSONObject reg = o.optJSONObject("registry");
-                    String url = reg == null ? "" : reg.optString("url", "");
-                    String from = reg == null ? "" : reg.optString("from", "");
-                    on = "china".equals(from)
-                            || url.contains("npmmirror")
-                            || url.contains("taobao")
-                            || url.contains("cnpmjs");
-                    android.util.Log.i("MirrorTgl", "registry.url=" + url
-                            + " from=" + from + " → on=" + on);
+                    on = o.optBoolean("mirror", false);
+                    android.util.Log.i("MirrorTgl", "plugins.mirror=" + on);
                 } catch (Throwable t) {
-                    android.util.Log.e("MirrorTgl", "解析 registry 失败", t);
+                    android.util.Log.e("MirrorTgl", "解析 mirror 失败", t);
                 }
             } else if (err == null) {
                 android.util.Log.w("MirrorTgl", "拿不到 /api/plugins，保持开关原状");
@@ -314,7 +312,11 @@ public class AddProviderActivity extends Activity {
                     mirrorBusy = false;
                 }
             });
-        });
+          } catch (Throwable t) {
+            // 连 Thread 里抛的 Error 也要记，之前它们静默消失
+            android.util.Log.e("MirrorTgl", "线程体异常", t);
+          }
+        }, "mirror-load").start();
     }
 
     private void buildShell() {
@@ -361,16 +363,14 @@ public class AddProviderActivity extends Activity {
             mirrorBusy = true;
             mirrorSw.setEnabled(false);
             new Thread(() -> {
-                // 写插件源：开 → npmmirror（国内），关 → 官方 registry.npmjs.org
-                final String url = checked
-                        ? "https://registry.npmmirror.com"
-                        : "https://registry.npmjs.org";
-                final MagpieApi.Result r = MagpieApi.post(this, "/api/plugins/registry",
-                        "{\"url\":\"" + url + "\"}", 20000);
+                // 写 mirror 开关：和插件设置页那个开关同一个接口，
+                // 口径一致才不会出现「两个地方显示不同状态」。
+                final MagpieApi.Result r = MagpieApi.post(this, "/api/plugins/mirror",
+                        "{\"on\":" + checked + "}", 20000);
                 runOnUiThread(() -> {
                     mirrorBusy = false;
                     mirrorSw.setEnabled(true);
-                    android.util.Log.i("MirrorTgl", "POST registry → "
+                    android.util.Log.i("MirrorTgl", "POST mirror → "
                             + (r == null ? "null" : ("code=" + r.code)));
                     if (r == null || !r.ok()) {
                         mirrorSw.setChecked(!checked);
@@ -381,7 +381,7 @@ public class AddProviderActivity extends Activity {
                     chinaMirror = checked;
                     toast(checked ? "国内镜像已开：插件走国内源" : "国内镜像已关：插件走国际源");
                 });
-            });
+            }, "mirror-write").start();
         });
         titleRow.addView(mirrorBox);
         shell.addView(titleRow);
