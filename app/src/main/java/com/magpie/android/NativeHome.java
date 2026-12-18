@@ -376,9 +376,18 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                     fired = false;
                     down[0] = e.getRawX();
                     down[1] = e.getRawY();
+                    // 按压缩小：按下 0.96，松手/取消弹回。和长按共用同一个
+                    // OnTouchListener（setOnTouchListener 会互相覆盖）。
+                    v.animate().cancel();
+                    v.animate().scaleX(0.96f).scaleY(0.96f)
+                            .setDuration(80)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
                     task = () -> {
                         fired = true;
                         v.setPressed(false);
+                        v.animate().cancel();
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
                         action.run();
                     };
                     h.postDelayed(task, 300);
@@ -396,6 +405,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                         h.removeCallbacks(task);
                         task = null;
                     }
+                    v.animate().cancel();
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
                     break;
                 default:
                     break;
@@ -1041,7 +1052,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         } catch (Throwable ignored) {
         }
         gwPill.setVisibility(android.view.View.VISIBLE);
-        ui.rippleForeground(gwPill);
+        Motion.press(gwPill);
         gwPill.setOnClickListener(v -> showGatewayDialog());
         gwPill.setOnLongClickListener(v -> {
             openWebUi();
@@ -1065,7 +1076,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         ui.pastelPill(pluginPill, R.drawable.ic_plug, Pastel.VIOLET);
         pluginPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         pluginPill.setGravity(Gravity.CENTER);
-        ui.rippleForeground(pluginPill);
+        Motion.press(pluginPill);
         pluginPill.setOnClickListener(v -> openWebView("plugins"));
         LinearLayout.LayoutParams plp = ui.wrap();
         plp.rightMargin = ui.dp(4);
@@ -1077,7 +1088,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         ui.pastelPill(lanPill, R.drawable.ic_radio, Pastel.MINT);
         lanPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         lanPill.setGravity(Gravity.CENTER);
-        ui.rippleForeground(lanPill);
+        Motion.press(lanPill);
         lanPill.setOnClickListener(v -> showLanDialog());
         LinearLayout.LayoutParams llp = ui.wrap();
         llp.rightMargin = ui.dp(2);
@@ -1094,7 +1105,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             ui.pastelPill(consolePill, R.drawable.ic_monitor_cog, Pastel.SAND);
             consolePill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
             consolePill.setGravity(Gravity.CENTER);
-            ui.rippleForeground(consolePill);
+            Motion.press(consolePill);
             consolePill.setOnClickListener(v -> openWebUi());
             LinearLayout.LayoutParams clp = ui.wrap();
             clp.rightMargin = ui.dp(2);
@@ -1210,10 +1221,10 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             tlp.topMargin = ui.dp(4);
             item.addView(t, tlp);
 
-            // 底栏 tab 原来只挂 setOnClickListener，点了毫无反馈。
-            // 用无边框涟漪（背景透明，只能用 foreground）。
-            // 不挂缩放：下面还要设 LongPress300，setOnTouchListener 会互相覆盖。
-            ui.rippleForeground(item, false);
+            // 按压反馈用「缩小」而不是系统无边框涟漪 —— 那个在某些 ROM 上
+            // 画出来是一整块灰色方块（用户截图反馈），很难看。
+            // 缩放并进 LongPress300 的 onTouch 里（不能另设 OnTouchListener，
+            // 会把这个长按监听顶掉）。
             final LongPress300 longPress = new LongPress300(this, this::showMenu);
             item.setOnTouchListener(longPress);
             item.setOnClickListener(v -> {
