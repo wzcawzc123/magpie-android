@@ -2,6 +2,8 @@ package com.magpie.android;
 
 import android.content.ClipData;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -1389,21 +1391,37 @@ final class NativePageAccounts extends NativePage {
         // 外层用 column：进度条要贴在卡片底部（和概览页「账号额度」一致），
         // 标题行本身仍是横向 row，结构不变，折叠/点击都挂在 header 上。
         LinearLayout header = ui.column();
-        GradientDrawable hbg = ui.card(22);
-        ui.clickable(header, hbg);
-        if (ui.style.elevationDp > 0) {
-            header.setElevation(ui.dp(ui.style.elevationDp));
-        } else {
-            header.setElevation(0);
-        }
+        // 背景必须和概览页同一套：ui.cardBg() 返回 GlassCardDrawable，
+        // 阴影是它自己画的（主体内缩 2.5dp，留白里画 caustic 三层扩散）。
+        //
+        // 之前这里用 ui.card(22) —— 那只是个普通 GradientDrawable，不画阴影，
+        // 唯一阴影来源是下面那段 elevation，而天光主题 elevationDp=0，
+        // 条件恒不成立，所以永远没有阴影。加边距、调 elevation 全是无用功。
+        header.setBackground(ui.cardBg());
+        // 波纹改走 foreground：background 已经被 GlassCardDrawable 占着，
+        // 再套 RippleDrawable 会把它盖掉。mask 用同圆角的透明块限定波纹范围。
+        int ripple = ui.col(M3.ON_SURFACE) & 0x22FFFFFF;
+        GradientDrawable mask = ui.round(0xFFFFFFFF, ui.style.cardRadius);
+        header.setForeground(new RippleDrawable(
+                ColorStateList.valueOf(ripple), null, mask));
+        header.setClickable(true);
+        header.setFocusable(true);
+        Motion.press(header);
+        header.setElevation(0);
         LinearLayout headerRow = ui.row();
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
         headerRow.setPadding(ui.dp(16), ui.dp(16), ui.dp(12), ui.dp(16));
         header.addView(headerRow, ui.matchWrap(0));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.setMargins(ui.dp(INDENT_L1), ui.dp(4), ui.dp(INDENT_L1), ui.dp(4));
+        // 上下不再留 4dp：外层 wrap 已经有 8dp，叠起来会松一倍。
+        // 左右保留缩进。
+        hlp.setMargins(ui.dp(INDENT_L1), 0, ui.dp(INDENT_L1), 0);
         header.setLayoutParams(hlp);
+        // cardBg 的主体比 View 内缩 2.5dp 左右（留白画阴影），内容要跟着
+        // 往里让一点，否则贴着「看不见的边界」显得偏外。
+        int ins = Math.round(ui.dp(2.5f));
+        header.setPadding(ins, 0, ins, ins * 2);
 
         TextView arrow = ui.text("", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
