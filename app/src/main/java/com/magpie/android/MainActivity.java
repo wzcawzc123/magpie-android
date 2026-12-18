@@ -127,6 +127,16 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
 
     // ------------------------------------------------------------------
 
+    /** 当前 APK 是否 debuggable（等价于 BuildConfig.DEBUG，手工构建也能用）。 */
+    private boolean isDebuggableBuild() {
+        try {
+            return (getApplicationInfo().flags
+                    & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Throwable t) {
+            return false;   // 拿不到就当发布版，宁可不给调试
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -1014,7 +1024,12 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
         // 只隐藏滚动条，不禁用网页及其嵌套列表的滚动（PR #4 的 ②，唯一直接可用的一条）。
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        WebView.setWebContentsDebuggingEnabled(true); // adb forward tcp:9222 tcp:9222, then chrome://inspect
+        // 只在 debuggable 构建里开远程调试。
+        // 原来无条件 true：release 包同样生效，只要接通一台已授权的 USB 电脑，
+        // 就能经 DevTools 对全部 WebView（后台 + 登录页共享同一 profile）
+        // 执行任意 JS、读 Cookie/localStorage，等于接管后台和第三方登录态。
+        // 本项目手工构建、没有 BuildConfig，所以直接读 ApplicationInfo 的标志。
+        WebView.setWebContentsDebuggingEnabled(isDebuggableBuild());
 
         if (saved != null && saved.containsKey("magpie_web_state")) {
             web.restoreState(saved);

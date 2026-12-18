@@ -83,7 +83,18 @@ public class GatewayService extends Service {
     private static final Object LOCK = new Object();
     private static Process process;
     private static volatile boolean ready;
-    private static boolean starting;
+    /** 启动被挡下时置位：当前这轮结束后再跑一次（不丢请求、也不并发）。 */
+    private static volatile boolean pendingRestart;
+
+    /**
+     * 正在启动的守卫。
+     *
+     * <p>用 AtomicBoolean 而不是普通 boolean：restart() 和自动重试会从
+     * 不同线程同时进来，普通 boolean 的「读-判断-写」不是原子的，
+     * 两边都判 false 就各自 fork 一个内核 —— 双内核抢同一个端口。
+     */
+    private static final java.util.concurrent.atomic.AtomicBoolean starting =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private static int exitCode = -1;
     private static String bootError = "";
     /** 已经为「旧内核占网关」自愈过几次；只允许一次，防重启死循环。 */
@@ -353,10 +364,11 @@ public class GatewayService extends Service {
             }
             // 注意：不再根据 st==ST_RUNNING 早退——st 可能被错误的判断弄脏；
             // 真正「已在运行」的判断交给后台 boot() 里的 gatewayIsOurs()，这里只靠 starting 防重入。
-            if (starting) {
+            // CAS 抢占：只有第一个进来的继续，其余记 pendingRestart 后返回。
+            if (!starting.compareAndSet(false, true)) {
+                pendingRestart = true;
                 return START_STICKY;
             }
-            starting = true;
             ready = false;
             bootError = "";
             exitCode = -1;
@@ -375,7 +387,7 @@ public class GatewayService extends Service {
             }
             process = null;
             ready = false;
-            starting = false;
+            starting.set(false);
         }
         DiagServer.stop();
         LocalProxy.stop();
@@ -457,7 +469,7 @@ public class GatewayService extends Service {
                 if (gwHolder <= 0 || gwHolder == webHolder) {
                     synchronized (LOCK) {
                         ready = true;
-                        starting = false;
+                        starting.set(false);
                     }
                     postState(this, ST_RUNNING);
                     portConflict = 0;
@@ -529,7 +541,7 @@ public class GatewayService extends Service {
         } catch (Exception e) {
             Log.e(TAG, "boot failed", e);
             synchronized (LOCK) {
-                starting = false;
+                starting.set(false);
                 bootError = e.toString();
             }
             postNotice(this, "Magpie 启动失败", e.toString());
@@ -695,7 +707,21 @@ public class GatewayService extends Service {
 
         synchronized (LOCK) {
             process = p;
-            starting = false;
+            starting.set(false);
+        }
+
+        // 启动期间被挡下的请求（restart / 自动重试）在这里补跑一次。
+        // 放在 starting 放开之后、post 到主线程，避免和本次 boot 抢 LOCK。
+        if (pendingRestart) {
+            pendingRestart = false;
+            appendLog("启动期间有排队请求，本轮结束后补跑一次");
+            new Thread(() -> {
+                try {
+                    Thread.sleep(800);   // 让本次 boot 的善后（Diag/Proxy）先跑完
+                } catch (InterruptedException ignored) {
+                }
+                restart(ctx);
+            }, "magpie-boot-queued").start();
         }
 
         // 诊断端口跟着内核走：内核在，端口就在（AI 排查用，见 DiagServer 注释）
@@ -979,7 +1005,7 @@ public class GatewayService extends Service {
                 }
                 if (mine) {
                     synchronized (LOCK) {
-                        starting = false;
+                        starting.set(false);
                     }
                     boot();
                     return;
@@ -1021,7 +1047,7 @@ public class GatewayService extends Service {
                 waitPortsFree();
                 retries.set(0);
                 synchronized (LOCK) {
-                    starting = false;
+                    starting.set(false);
                 }
                 stopping.set(false);
                 boot();
@@ -1131,7 +1157,7 @@ public class GatewayService extends Service {
             stopping.set(true);
             // 复位状态：服务被系统销毁再重建（同一个 App 进程内）时，别让旧的
             // starting/process 残留把新实例堵在「正在启动」的早退分支上。
-            starting = false;
+            starting.set(false);
             p = process;
             process = null;
             ready = false;
@@ -1415,7 +1441,7 @@ public class GatewayService extends Service {
 
     static boolean isStarting() {
         synchronized (LOCK) {
-            return starting;
+            return starting.get();
         }
     }
 
@@ -1440,7 +1466,7 @@ public class GatewayService extends Service {
     static void resetState() {
         synchronized (LOCK) {
             ready = false;
-            starting = false;
+            starting.set(false);
             bootError = "";
             exitCode = -1;
         }
@@ -2883,7 +2909,7 @@ public class GatewayService extends Service {
             return ST_RUNNING;
         }
         synchronized (LOCK) {
-            if (starting || (process != null && process.isAlive())) {
+            if (starting.get() || (process != null && process.isAlive())) {
                 return ST_STARTING;
             }
         }

@@ -350,12 +350,31 @@ echo "→ zipalign"
 # 发布时务必显式传真实发布 keystore 与口令：KEYSTORE=... KS_PASS=... KEY_ALIAS=...；
 # 未设置时回退到仓库内的调试默认值并打印警告（仅限本地调试，切勿用于对外发布）。
 # 注意：密钥轮换不可擅自做（换发布钥会让已发布版本的更新签名不一致、无法覆盖升级）。
+# 预期发布钥的证书指纹（SHA-256）。发布构建必须断言一致。
+EXPECTED_CERT_SHA256="b7662bc979aa4efe3618b6ade5537134e7af2480475619f0e844db9e8ad1c40a"
+
 KEYSTORE="${KEYSTORE:-$ROOT/scripts/debug.keystore}"
+KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
+
+# RELEASE=1 时为发布构建：缺任何一项就 fail-closed，绝不静默回退。
+# 回退到调试钥发出去的包，用户无法覆盖升级，可能被迫卸载丢数据 ——
+# 这个错误发生过一次就得让整批用户重装，所以宁可当场失败。
+if [ "${RELEASE:-0}" = "1" ]; then
+    if [ -z "${KS_PASS:-}" ]; then
+        echo "错误：RELEASE=1 但没有设置 KS_PASS。发布构建必须显式注入口令。" >&2
+        echo "      （不允许回退到调试默认值：签名不一致会导致用户无法覆盖升级）" >&2
+        exit 1
+    fi
+    if [ "${KEYSTORE}" = "$ROOT/scripts/debug.keystore" ] && [ -z "${KEYSTORE:-}" ]; then
+        echo "错误：RELEASE=1 但 KEYSTORE 仍指向仓库内的调试 keystore。" >&2
+        exit 1
+    fi
+fi
+
 if [ -z "${KS_PASS:-}" ]; then
     KS_PASS="android"
     echo "警告：未设置 KS_PASS，回退到调试默认口令（仅限本地调试；发布前必须用环境变量注入真实口令）" >&2
 fi
-KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
 if [ ! -f "$KEYSTORE" ]; then
     echo "→ 生成调试签名（$KEYSTORE）"
     mkdir -p "$(dirname "$KEYSTORE")"
@@ -372,6 +391,27 @@ echo "→ apksigner"
     --ks-key-alias "$KEY_ALIAS" \
     --min-sdk-version 24 --v1-signing-enabled true --v2-signing-enabled true \
     --out "$APK" "$BUILD/aligned.apk"
+
+# 签名结果断言：证书指纹必须等于预期发布钥。
+# 不校验的话，口令/别名指错也能签出一张「有效但错误」的包，
+# 发出去用户覆盖安装就会失败（签名冲突，只能卸载重装、数据全丢）。
+ACTUAL=$(keytool -printcert -jarfile "$APK" 2>/dev/null \
+    | grep -oE "SHA256: [0-9A-F:]+" | head -1 | sed 's/SHA256: //' \
+    | tr -d ':' | tr 'A-F' 'a-f')
+if [ -z "$ACTUAL" ]; then
+    echo "错误：读不到签名证书指纹，无法断言。" >&2
+    rm -f "$APK"
+    exit 1
+fi
+if [ "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]; then
+    echo "错误：签名证书指纹不符。" >&2
+    echo "  期望 $EXPECTED_CERT_SHA256" >&2
+    echo "  实际 $ACTUAL" >&2
+    echo "  已删除该 APK，避免错误签名的包流出。" >&2
+    rm -f "$APK"
+    exit 1
+fi
+echo "  ✓ 签名指纹一致（发布钥）"
 
 rm -f "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 
