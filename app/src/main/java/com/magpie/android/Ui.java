@@ -9,6 +9,7 @@ import android.view.WindowManager;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -565,6 +566,20 @@ final class Ui {
         }
     }
 
+    /**
+     * 同心圆角：内层圆角 = 外层圆角 - 内边距（不得小于 0）。
+     *
+     * <p>来源 app-craft-pro / clear 的硬规矩 {@code R_inner = max(0, R_outer - Pad)}。
+     * 卡片里嵌输入框、胶囊、小方块时，如果内外用同一个圆角值，视觉上内层的
+     * 弧会比外层「更弯」，边框看起来不平行 —— 这就是所谓的套娃感。
+     *
+     * @param outerDp 外层圆角
+     * @param padDp   外层到内层的间距（一般是内边距，不是外边距）
+     */
+    static float innerRadius(float outerDp, float padDp) {
+        return Math.max(0f, outerDp - padDp);
+    }
+
     GradientDrawable round(int color, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -663,7 +678,15 @@ final class Ui {
     }
 
     /** 卡片底：surface container low + 1dp outline variant 描边。 */
-    GradientDrawable cardBg() {
+    /**
+     * 卡片底：圆角填充 + 顶左高光棱 + 同色焦散底影。
+     *
+     * <p>返回类型从 {@link GradientDrawable} 放宽到 {@link Drawable}，
+     * 因为高光棱需要自己画（GradientDrawable 只能画一圈均匀描边，
+     * 做不出「顶边亮底边暗」的单侧入射光）。调用方都是 setBackground()，
+     * 不关心具体类型。
+     */
+    Drawable cardBg() {
         // 卡片填充：浅色主题比页面亮一档（页面 SURFACE_CONTAINER_LOW、卡片 LOWEST
         // = 纯白），深色主题比页面亮一档（页面 SURFACE、卡片 CONTAINER_HIGH）。
         // 这样层次来自明度而不是描边，一屏十几张卡片也不会糊成一片线框。
@@ -681,8 +704,17 @@ final class Ui {
         }
         // 天光这类「无描边」主题：只靠填充色差 + 阴影把卡片从页面底上分出来，
         // 和设计稿 magpie-fi.html 的 .card 一致（那里只有 box-shadow，没有 border）。
+        // 高光棱与焦散影的取值：浅色主题用纯白高光（模拟斜上方打光），
+        // 深色主题用极淡冷白（深底上纯白会过曝）；焦散影取同色系最深一档，
+        // 8~10% 透明度，太浓会像脏污。
+        boolean dark = M3.dark(ctx);
+        int hi = dark ? 0x18FFFFFF : 0x7AFFFFFF;
+        int ca = dark ? 0x22000000 : 0x0F1B2A40;   // 浅色用带蓝的灰，不像死灰
         if (!style.cardBorder) {
-            return round(fill, style.cardRadius);
+            // 天光这类「无描边」主题：原来只靠明度差分层，卡片和背景在最亮
+            // 屏幕下会糊在一起。现在加一道顶左高光 + 一层淡焦散影，
+            // 不用画边框也能把卡片边缘交代清楚。
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca, 0, 0f, dp(1f));
         }
         if (style.borderWidth <= 0) {
             // 柔和主题：纯白填充 + 一圈极淡的发丝描边。
@@ -690,16 +722,18 @@ final class Ui {
             // 对比度差很多，只靠明度会出现「卡片和背景糊一起」（用户实测反馈）。
             // 8% 的 on-surface 几乎看不见线，但能保证边缘始终分得开。
             int hair = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000;
-            return roundStroke(fill, style.cardRadius, hair, 1);
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
+                    hair, Math.max(1f, dp(1f)), dp(1f));
         }
         if (design) {
             // 玻璃：主色低透明描边，边缘像在发光
             int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
-            return roundStroke(fill, style.cardRadius, stroke, style.borderWidth);
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
+                    stroke, dp(style.borderWidth), dp(1f));
         }
         // 其它：中性发丝线
-        return roundStroke(fill, style.cardRadius,
-                c[M3.OUTLINE_VARIANT], style.borderWidth);
+        return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
+                c[M3.OUTLINE_VARIANT], dp(style.borderWidth), dp(1f));
     }
 
     /** 点得动的卡片：叠一层涟漪。 */
