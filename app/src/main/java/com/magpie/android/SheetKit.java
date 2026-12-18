@@ -78,11 +78,11 @@ final class SheetKit {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(11);
         row.addView(texts, tlp);
-        TextView t = ui.text(title, 14.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         texts.addView(t);
         if (sub != null && !sub.isEmpty()) {
-            TextView s = ui.text(sub, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setSingleLine(true);
             s.setEllipsize(android.text.TextUtils.TruncateAt.END);
             texts.addView(s);
@@ -136,11 +136,11 @@ final class SheetKit {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(11);
         row.addView(texts, tlp);
-        TextView t = ui.text(title, 15, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         texts.addView(t);
         if (sub != null && !sub.isEmpty()) {
-            TextView s2 = ui.text(sub, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView s2 = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s2.setSingleLine(true);
             s2.setEllipsize(android.text.TextUtils.TruncateAt.END);
             texts.addView(s2);
@@ -181,7 +181,7 @@ final class SheetKit {
         final int[] cur = {selected};
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
-            TextView b = ui.text(labels[i], 13,
+            TextView b = ui.text(labels[i], Ui.SP_BODY_LG,
                     idx == cur[0] ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, true);
             b.setGravity(Gravity.CENTER);
             // 分段标签一律单行、不换行；窄格子里宁可省略也不折成两行

@@ -71,7 +71,7 @@ abstract class NativePage {
         scroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        refreshHint = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        refreshHint = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         refreshHint.setGravity(android.view.Gravity.CENTER);
         refreshHint.setPadding(0, ui.dp(2), 0, ui.dp(6));
 
@@ -347,7 +347,7 @@ abstract class NativePage {
         target.removeAllViews();
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(24), ui.dp(60), ui.dp(24), ui.dp(24));
-        TextView t = ui.text("正在读取 magpie…", 14, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text("正在读取 magpie…", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         t.setGravity(android.view.Gravity.CENTER);
         box.addView(t);
         target.addView(box);
@@ -366,7 +366,7 @@ abstract class NativePage {
         box.setPadding(ui.dp(24), ui.dp(56), ui.dp(24), ui.dp(24));
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
 
-        TextView t = ui.text("网关正在启动…", 16, M3.ON_SURFACE, true);
+        TextView t = ui.text("网关正在启动…", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         t.setGravity(android.view.Gravity.CENTER);
         box.addView(t);
 
@@ -383,7 +383,7 @@ abstract class NativePage {
         TextView s = ui.text(hasKernel
                         ? "magpie 的内核第一次启动要解压二进制，通常十几秒。"
                         : "没有检测到内核文件，当前安装的可能是「壳包」。",
-                12.5f, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
+                Ui.SP_BODY, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
         s.setGravity(android.view.Gravity.CENTER);
         s.setLayoutParams(ui.matchWrap(8));
         s.setLineSpacing(ui.dp(3), 1f);
@@ -392,7 +392,7 @@ abstract class NativePage {
         TextView tip = ui.text(
                 "如果网关启动超过三分钟，请检查下载的是否是小于 1M 不带内核安装包；"
                         + "第一次使用请下载大于等于 98M 带内核的安装包。",
-                12, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
+                Ui.SP_BODY, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
         tip.setGravity(android.view.Gravity.CENTER);
         tip.setLineSpacing(ui.dp(4), 1f);
         tip.setLayoutParams(ui.matchWrap(10));
@@ -407,7 +407,7 @@ abstract class NativePage {
         }
         String last = sb.length() > 240 ? sb.substring(sb.length() - 240) : sb.toString();
         if (!last.isEmpty()) {
-            TextView l = ui.mono(last, 10.5f, M3.ON_SURFACE_VARIANT);
+            TextView l = ui.mono(last, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
             l.setLayoutParams(ui.matchWrap(16));
             box.addView(l);
         }
@@ -427,10 +427,10 @@ abstract class NativePage {
         LinearLayout box = ui.cardWithMargin();
         box.setPadding(ui.dp(18), ui.dp(20), ui.dp(18), ui.dp(20));
 
-        TextView title = ui.text("这一页现在读不出来", 16, M3.ON_SURFACE, true);
+        TextView title = ui.text("这一页现在读不出来", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         box.addView(title);
 
-        TextView body = ui.text(why, 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView body = ui.text(why, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         body.setLineSpacing(ui.dp(3), 1f);
         body.setLayoutParams(ui.matchWrap(8));
         box.addView(body);
@@ -438,7 +438,7 @@ abstract class NativePage {
         // 密钥/拒绝一类的问题，多数是内核刚换代而壳里还存着旧凭据：
         // 走一次「菜单 → 控制后台」会重新对齐 key，再回来通常就好了。
         TextView fix = ui.text("请尝试去 菜单 → 控制后台，然后返回主界面重试。",
-                12, M3.PRIMARY, true);
+                Ui.SP_BODY, M3.PRIMARY, true);
         fix.setLineSpacing(ui.dp(3), 1f);
         fix.setLayoutParams(ui.matchWrap(10));
         box.addView(fix);
@@ -478,7 +478,7 @@ abstract class NativePage {
 
         TextView hint = ui.text("magpie 的接口是内部接口，升级后字段可能变。"
                 + "网页界面永远是最全的，长按右上角地址栏也能直接进。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         hint.setPadding(ui.dp(24), ui.dp(14), ui.dp(24), 0);
         hint.setLineSpacing(ui.dp(2), 1f);
         target.addView(hint);
@@ -487,7 +487,7 @@ abstract class NativePage {
     /** 空数据时的一句提示。 */
     View empty(String s) {
         LinearLayout box = ui.cardWithMargin();
-        TextView t = ui.text(s, 13, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(s, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         t.setGravity(android.view.Gravity.CENTER);
         t.setPadding(0, ui.dp(24), 0, ui.dp(24));
         box.addView(t);

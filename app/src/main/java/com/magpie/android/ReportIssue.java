@@ -47,7 +47,7 @@ final class ReportIssue {
 
         TextView hint = ui.text("写一句发生了什么，会自动附上版本、机型和日志末尾。"
                         + "点「去 GitHub 提交」后，在浏览器里点一下 Submit new issue 就行。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         box.addView(hint);
 

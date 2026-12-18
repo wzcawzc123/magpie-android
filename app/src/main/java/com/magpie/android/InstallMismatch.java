@@ -156,7 +156,7 @@ final class InstallMismatch {
         box.setPadding(pad, ui.dp(4), pad, ui.dp(8));
 
         TextView title = ui.text(bunNow ? "装错版本了" : "换回 bun 版才能看到数据",
-                16, M3.ON_SURFACE, true);
+                Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         box.addView(title);
 
         String body = bunNow
@@ -170,7 +170,7 @@ final class InstallMismatch {
                         + "bun 版的配置在 files/home/.config/magpie，"
                         + "而当前这个包读的是 files/magpie/data，所以看起来是空的。\n\n"
                         + "装回 bun 版就能看到原来的账号和插件。";
-        TextView b = ui.text(body, 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView b = ui.text(body, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         b.setLineSpacing(ui.dp(3), 1f);
         b.setLayoutParams(ui.matchWrap(10));
         box.addView(b);
@@ -189,7 +189,7 @@ final class InstallMismatch {
         box.addView(facts);
 
         TextView tip = ui.text("不确定的话，先去 菜单 → 备份与恢复 → 立即备份，把当前能看到的配置存一份。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         tip.setLayoutParams(ui.matchWrap(10));
         box.addView(tip);
@@ -215,10 +215,10 @@ final class InstallMismatch {
     private static void addFact(Context ctx, Ui ui, LinearLayout parent, String k, String v) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView kt = ui.mono(k, 11, M3.ON_SURFACE_VARIANT);
+        TextView kt = ui.mono(k, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT);
         row.addView(kt, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView vt = ui.text(v, 11, M3.ON_SURFACE, true);
+        TextView vt = ui.text(v, Ui.SP_CAPTION, M3.ON_SURFACE, true);
         row.addView(vt);
         parent.addView(row);
     }

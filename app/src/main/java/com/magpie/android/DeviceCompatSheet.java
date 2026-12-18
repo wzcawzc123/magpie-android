@@ -36,18 +36,18 @@ final class DeviceCompatSheet {
                     @Override
                     public void build(LinearLayout list, final Dialog dlg) {
                         if (ok) {
-                            TextView good = ui.text("插件运行时：正常", 14,
+                            TextView good = ui.text("插件运行时：正常", Ui.SP_BODY_LG,
                                     M3.TERTIARY, true);
                             list.addView(good, ui.matchWrap(8));
                             TextView d = ui.text("本机系统支持 bun 运行时，"
                                             + "插件安装与使用不受限制。",
-                                    12, M3.ON_SURFACE_VARIANT, false);
+                                    Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
                             d.setLineSpacing(ui.dp(2), 1f);
                             list.addView(d, ui.matchWrap(10));
                             return;
                         }
 
-                        TextView bad = ui.text("插件运行时：不可用", 14,
+                        TextView bad = ui.text("插件运行时：不可用", Ui.SP_BODY_LG,
                                 M3.ERROR, true);
                         list.addView(bad, ui.matchWrap(8));
 
@@ -60,7 +60,7 @@ final class DeviceCompatSheet {
                                         + "都含这个调用，所以降级内核或换 bun 版本都没用；"
                                         + "官方 bun 也只有 Linux（glibc）构建，安卓本身跑不了。\n\n"
                                         + "这是系统内核限制，与 App 无关，App 侧无法绕过。",
-                                12, M3.ON_SURFACE_VARIANT, false);
+                                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
                         why.setLineSpacing(ui.dp(3), 1f);
                         list.addView(why, ui.matchWrap(12));
 
@@ -70,7 +70,7 @@ final class DeviceCompatSheet {
                                         + "· 用量统计、费用、缓存命中、额度查看\n"
                                         + "· 自动签到、脱敏、路由、局域网共享\n"
                                         + "· 存储分析、诊断端口等全部功能",
-                                12, M3.ON_SURFACE, false);
+                                Ui.SP_BODY, M3.ON_SURFACE, false);
                         can.setLineSpacing(ui.dp(3), 1f);
                         list.addView(can, ui.matchWrap(10));
 
@@ -82,12 +82,12 @@ final class DeviceCompatSheet {
                                         + "App 内的网页界面依赖插件运行时，可能白屏或转圈。"
                                         + "这时点下面的按钮复制链接，粘到手机浏览器（或电脑浏览器，"
                                         + "需先开局域网共享）里打开即可，功能完全一样。",
-                                12, M3.ON_SURFACE, false);
+                                Ui.SP_BODY, M3.ON_SURFACE, false);
                         t1.setLineSpacing(ui.dp(3), 1f);
                         list.addView(t1, ui.matchWrap(8));
 
                         final String url = GatewayService.webUrl(act);
-                        TextView addr = ui.text(url, 10.5f, M3.ON_SURFACE_VARIANT, false);
+                        TextView addr = ui.text(url, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                         addr.setLineSpacing(ui.dp(2), 1f);
                         addr.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6));
                         list.addView(addr, ui.matchWrap(6));
@@ -119,13 +119,13 @@ final class DeviceCompatSheet {
                                         + "在电脑或浏览器里下载好插件包（.tgz，或解压后的文件夹），"
                                         + "传到手机后用 App 的「菜单 → 插件 → 导入本地插件」安装，"
                                         + "这条路不走 bun 的在线安装，成功率更高。",
-                                12, M3.ON_SURFACE, false);
+                                Ui.SP_BODY, M3.ON_SURFACE, false);
                         t2.setLineSpacing(ui.dp(3), 1f);
                         list.addView(t2, ui.matchWrap(14));
 
                         TextView tip = ui.text(
                                 "想彻底解决插件问题，只能把手机系统升级到 Android 12 及以上。",
-                                11.5f, M3.ON_SURFACE_VARIANT, false);
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                         tip.setLineSpacing(ui.dp(2), 1f);
                         list.addView(tip, ui.matchWrap(10));
                     }

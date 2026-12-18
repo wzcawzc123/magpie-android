@@ -62,13 +62,13 @@ final class KeepAliveCenter {
             }
         });
         bar.addView(backHit);
-        TextView title = ui.text("后台保活中心", 19, M3.ON_SURFACE, true);
+        TextView title = ui.text("后台保活中心", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(4);
         bar.addView(title, tlp);
 
-        final TextView selfCheck = ui.text("立即自检", 12.5f, M3.ON_PRIMARY, true);
+        final TextView selfCheck = ui.text("立即自检", Ui.SP_BODY, M3.ON_PRIMARY, true);
         selfCheck.setGravity(Gravity.CENTER);
         selfCheck.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
         selfCheck.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
@@ -86,13 +86,13 @@ final class KeepAliveCenter {
         LinearLayout hero = ui.column();
         hero.setBackground(ui.card(20));
         hero.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
-        hero.addView(ui.text("KEEP-ALIVE CENTER", 10.5f, M3.PRIMARY, true));
-        TextView h1 = ui.text("让网关在后台活下来", 20, M3.ON_SURFACE, true);
+        hero.addView(ui.text("KEEP-ALIVE CENTER", Ui.SP_TINY, M3.PRIMARY, true));
+        TextView h1 = ui.text("让网关在后台活下来", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams h1lp = ui.matchWrap(4);
         h1lp.topMargin = ui.dp(6);
         hero.addView(h1, h1lp);
         TextView h2 = ui.text("系统权限或省电策略没放行时，切出前台就容易断连。下面按「能不能自动查」"
-                + "分开列，查不到的给路径让你手动确认。", 12, M3.ON_SURFACE_VARIANT, false);
+                + "分开列，查不到的给路径让你手动确认。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         h2.setLineSpacing(ui.dp(2), 1f);
         hero.addView(h2, ui.matchWrap(12));
 
@@ -135,7 +135,7 @@ final class KeepAliveCenter {
         // ---- Root 完全保活 ----
         list.addView(sectionTitle(act, ui, "Root 完全保活", "可选 · 需 root"));
         LinearLayout rc = card(act, ui);
-        final TextView rootState = ui.text("未检测", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        final TextView rootState = ui.text("未检测", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         rootState.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(2));
         rc.addView(rootState);
         rc.addView(actionRow(act, ui,
@@ -245,7 +245,7 @@ final class KeepAliveCenter {
         addFull(list, sc);
 
         TextView note = ui.text("说明：自检成功只代表「这一刻」网关可用，不保证系统之后不冻结它。"
-                + "国产系统限制太狠时，建议上 Root 档位或装保活模块。", 11, M3.ON_SURFACE_VARIANT, false);
+                + "国产系统限制太狠时，建议上 Root 档位或装保活模块。", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         note.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -316,10 +316,10 @@ final class KeepAliveCenter {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(ui.dp(6), ui.dp(14), ui.dp(6), ui.dp(6));
-        TextView t = ui.text(text, 13, M3.ON_SURFACE, true);
+        TextView t = ui.text(text, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         row.addView(t, ui.weight(1));
         if (tail != null) {
-            TextView p = ui.text(tail, 10.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView p = ui.text(tail, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             row.addView(p);
         }
         LinearLayout wrap = ui.column();
@@ -353,8 +353,8 @@ final class KeepAliveCenter {
         box.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_LOWEST), 14));
         box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
         // 宽度/权重由调用方 addView 时的 LayoutParams 决定，这里不再自设（会被覆盖）
-        box.addView(ui.text(value, 16, M3.ON_SURFACE, true));
-        TextView l = ui.text(label, 10.5f, M3.ON_SURFACE_VARIANT, false);
+        box.addView(ui.text(value, Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
+        TextView l = ui.text(label, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         l.setLayoutParams(ui.matchWrap(1));
         box.addView(l);
         return box;
@@ -368,8 +368,8 @@ final class KeepAliveCenter {
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        texts.addView(ui.text(title, 14, M3.ON_SURFACE, false));
-        TextView d = ui.text(desc, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_BODY_LG, M3.ON_SURFACE, false));
+        TextView d = ui.text(desc, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         d.setLineSpacing(ui.dp(1.5f), 1f);
         d.setLayoutParams(ui.matchWrap(2));
         texts.addView(d);
@@ -389,13 +389,13 @@ final class KeepAliveCenter {
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        texts.addView(ui.text(title, 14, M3.ON_SURFACE, false));
-        TextView d = ui.text(desc, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_BODY_LG, M3.ON_SURFACE, false));
+        TextView d = ui.text(desc, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         d.setLineSpacing(ui.dp(1.5f), 1f);
         d.setLayoutParams(ui.matchWrap(2));
         texts.addView(d);
 
-        TextView btn = ui.text(label, 12.5f, M3.ON_PRIMARY, true);
+        TextView btn = ui.text(label, Ui.SP_BODY, M3.ON_PRIMARY, true);
         btn.setGravity(Gravity.CENTER);
         btn.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
         btn.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
@@ -424,15 +424,15 @@ final class KeepAliveCenter {
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        texts.addView(ui.text(c.name, 13.5f, M3.ON_SURFACE, false));
-        TextView hint = ui.text(c.hint, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(c.name, Ui.SP_BODY_LG, M3.ON_SURFACE, false));
+        TextView hint = ui.text(c.hint, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(1.5f), 1f);
         hint.setLayoutParams(ui.matchWrap(1));
         texts.addView(hint);
 
         if (c.action != null) {
             TextView go = ui.text(c.actionLabel == null ? "去设置" : c.actionLabel,
-                    12, M3.PRIMARY, true);
+                    Ui.SP_BODY, M3.PRIMARY, true);
             go.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
             go.setOnClickListener(v -> {
                 try {

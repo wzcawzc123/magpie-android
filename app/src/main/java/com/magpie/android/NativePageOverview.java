@@ -267,7 +267,7 @@ final class NativePageOverview extends NativePage {
                 "账号额度", Pastel.LAVENDER, null));
         TextView t = ui.text(stale ? "正在重新读取额度…"
                         : "正在向各家供应商要额度，通常十几秒 —— 上面这些数字已经出来了，先看它们。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(8));
         t.setLineSpacing(ui.dp(2), 1f);
         card.addView(t);
@@ -291,7 +291,7 @@ final class NativePageOverview extends NativePage {
         modelOptions.clear();
         modelOptions.addAll(mv);
         content.removeAllViews();
-        cacheHint = ui.text("缓存 · 更新中…", 10.5f, M3.ON_SURFACE_VARIANT, false);
+        cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         cacheHint.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0);
         content.addView(cacheHint);
         content.addView(UsageFilterView.periodBar(host, ui, period, v -> onPeriodPicked(v)));
@@ -362,8 +362,8 @@ final class NativePageOverview extends NativePage {
                 boolean on = value.equals(period);
                 int hue = periodHue(value);
                 TextView t = on
-                        ? ui.textColor(opt[1], 13, Pastel.fg(host, hue), on)
-                        : ui.text(opt[1], 13, M3.ON_SURFACE_VARIANT, on);
+                        ? ui.textColor(opt[1], Ui.SP_BODY_LG, Pastel.fg(host, hue), on)
+                        : ui.text(opt[1], Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, on);
                 t.setGravity(Gravity.CENTER);
                 t.setPadding(0, ui.dp(8), 0, ui.dp(8));
                 // 选中时文字下画一条同色相细短下划线（2dp 高）
@@ -391,8 +391,8 @@ final class NativePageOverview extends NativePage {
             boolean on = value.equals(period);
             int hue = periodHue(value);
             TextView t = on
-                    ? ui.textColor(opt[1], 12, Pastel.fg(host, hue), on)
-                    : ui.text(opt[1], 12, M3.ON_SURFACE_VARIANT, on);
+                    ? ui.textColor(opt[1], Ui.SP_BODY, Pastel.fg(host, hue), on)
+                    : ui.text(opt[1], Ui.SP_BODY, M3.ON_SURFACE_VARIANT, on);
             t.setGravity(android.view.Gravity.CENTER);
             t.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
             t.setBackground(on ? ui.round(Pastel.fill(host, hue, 0x4A), 999) : null);
@@ -581,13 +581,13 @@ final class NativePageOverview extends NativePage {
         double speedActual = decodeMs > 0 ? decodeOut * 1000.0 / decodeMs : 0;
         double speedMedian = medianSpeed(usage);
         line.addView(ui.bigNum(speedOf(speedActual)));
-        TextView unit = ui.text(" token/秒", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView unit = ui.text(" token/秒", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams ulp = ui.wrap();
         ulp.bottomMargin = ui.dp(5);
         line.addView(unit, ulp);
         long decodeN = NativeData.lng(usage, "decode_n");
         if (decodeN > 0) {
-            TextView cnt = ui.text("  " + decodeN + " 次计时", 11.5f,
+            TextView cnt = ui.text("  " + decodeN + " 次计时", Ui.SP_CAPTION,
                     M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams clp = ui.wrap();
             clp.bottomMargin = ui.dp(5);
@@ -642,7 +642,7 @@ final class NativePageOverview extends NativePage {
         LinearLayout card = ui.cardWithMargin();
 
         // ---- 主读数：请求数 ----
-        android.widget.TextView eyebrow = ui.text("请求数", 10f, M3.ON_SURFACE_VARIANT, false);
+        android.widget.TextView eyebrow = ui.text("请求数", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         eyebrow.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         eyebrow.setLetterSpacing(0.06f);
@@ -960,13 +960,13 @@ final class NativePageOverview extends NativePage {
         box.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(16));
         box.setGravity(Gravity.START);
 
-        TextView title = ui.text("输出速度", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView title = ui.text("输出速度", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         title.setSingleLine(true);
         box.addView(title);
 
         // ---- 第一组：实际平均峰值 ----
         box.addView(speedNumberRow(actual));
-        TextView lab1 = ui.text("实际平均峰值", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView lab1 = ui.text("实际平均峰值", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         lab1.setLayoutParams(ui.matchWrap(1));
         box.addView(lab1);
 
@@ -977,7 +977,7 @@ final class NativePageOverview extends NativePage {
         TextView num2 = speedNumberRow(median);
         num2.setLayoutParams(n2lp);
         box.addView(num2);
-        TextView lab2 = ui.text("理论峰值", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView lab2 = ui.text("理论峰值", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         lab2.setLayoutParams(ui.matchWrap(1));
         box.addView(lab2);
 
@@ -1244,7 +1244,7 @@ final class NativePageOverview extends NativePage {
                               int value) {
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(16), ui.dp(14), ui.dp(14), ui.dp(14));
-        box.addView(ui.text(title, 12, M3.ON_SURFACE_VARIANT, false));
+        box.addView(ui.text(title, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
 
         if (big != null) {
             LinearLayout numRow = ui.row();
@@ -1257,7 +1257,7 @@ final class NativePageOverview extends NativePage {
             }
             numRow.addView(v, ui.weight(1));
             if (corner != null && !corner.isEmpty()) {
-                TextView cv = ui.text(corner, 10.5f, M3.ON_SURFACE_VARIANT, false);
+                TextView cv = ui.text(corner, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 cv.setMaxLines(2);
                 cv.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                 cv.setLineSpacing(ui.dp(1), 1f);
@@ -1274,7 +1274,7 @@ final class NativePageOverview extends NativePage {
     }
 
     private TextView note(String text, int role) {
-        TextView t = ui.text(text, 11.5f, role, false);
+        TextView t = ui.text(text, Ui.SP_CAPTION, role, false);
         t.setLineSpacing(ui.dp(2), 1f);
         t.setLayoutParams(ui.matchWrap(4));
         return t;
@@ -1363,7 +1363,7 @@ final class NativePageOverview extends NativePage {
         if (series.length() == 0) {
             // 空状态：照设计稿给一句友好的提示，而不是一行冷冰的「没有记录」
             TextView t = ui.text("这个周期还没有记录，去跟 agent 聊两句就有了。",
-                    12.5f, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(12));
             t.setLineSpacing(ui.dp(2), 1f);
             card.addView(t);
@@ -1432,7 +1432,7 @@ final class NativePageOverview extends NativePage {
                 "账号额度", Pastel.LAVENDER, null), ui.weight(1));
         head.addView(ui.text(quotas.length() + " 个账号", 11,
                 M3.ON_SURFACE_VARIANT, false));
-        TextView arrow = ui.text("", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(android.view.Gravity.CENTER);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22));
         alp.leftMargin = ui.dp(6);
@@ -1486,7 +1486,7 @@ final class NativePageOverview extends NativePage {
         boolean expandedNow = Collapse.expanded(host, key, list.size() <= 1);
 
         LinearLayout head = ui.row();
-        TextView arrow = ui.text("", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         head.addView(arrow, new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
 
@@ -1496,7 +1496,7 @@ final class NativePageOverview extends NativePage {
         tlp.leftMargin = ui.dp(4);
         head.addView(titleBox, tlp);
 
-        TextView title = ui.text(name, 14, M3.ON_SURFACE, true);
+        TextView title = ui.text(name, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(title);
@@ -1546,11 +1546,11 @@ final class NativePageOverview extends NativePage {
         String title = !alias.isEmpty() ? alias : !user.isEmpty() ? user : "账号";
 
         LinearLayout row = ui.row();
-        TextView arrow = ui.text("", 10.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         row.addView(arrow, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)));
 
-        TextView n = ui.text(title, 12.5f, M3.ON_SURFACE, false);
+        TextView n = ui.text(title, Ui.SP_BODY, M3.ON_SURFACE, false);
         n.setSingleLine(true);
         n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
@@ -1560,12 +1560,12 @@ final class NativePageOverview extends NativePage {
 
         String err = NativeData.str(q, "error", "");
         if (!err.isEmpty()) {
-            row.addView(ui.text("读不到", 11, M3.ERROR, false));
+            row.addView(ui.text("读不到", Ui.SP_CAPTION, M3.ERROR, false));
         } else {
             String balance = NativeData.str(q, "balance", "");
             double worst = accountTightest(q);
             if (!balance.isEmpty()) {
-                row.addView(ui.text(balance, 11.5f, M3.ON_SURFACE_VARIANT, false));
+                row.addView(ui.text(balance, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
             } else if (worst < 101) {
                 row.addView(ui.textColor(NativeData.percent(worst) + " 剩余", 11.5f,
                         ui.quotaColor(worst), true));
@@ -1583,7 +1583,7 @@ final class NativePageOverview extends NativePage {
             }
         }
         if (!err.isEmpty()) {
-            TextView e = ui.text(err, 11, M3.ERROR, false);
+            TextView e = ui.text(err, Ui.SP_CAPTION, M3.ERROR, false);
             e.setLayoutParams(ui.matchWrap(6));
             detail.addView(e);
         }
@@ -1629,7 +1629,7 @@ final class NativePageOverview extends NativePage {
         String runsOut = NativeData.str(win, "runsOutAt", "");
 
         LinearLayout head = ui.row();
-        head.addView(ui.text(name, 12, M3.ON_SURFACE, false), ui.weight(1));
+        head.addView(ui.text(name, Ui.SP_BODY, M3.ON_SURFACE, false), ui.weight(1));
         String right;
         int color;
         if (unlimited) {
@@ -1648,7 +1648,7 @@ final class NativePageOverview extends NativePage {
             right = NativeData.percent(remaining) + " 剩余";
             color = ui.quotaColor(remaining);
         }
-        TextView r = ui.textColor(right, 11.5f, color, true);
+        TextView r = ui.textColor(right, Ui.SP_CAPTION, color, true);
         r.setSingleLine(true);
         // 名字在前占位，数字太长就省略号，不硬撑破卡片
         r.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1719,11 +1719,11 @@ final class NativePageOverview extends NativePage {
     private View quotaEmpty(String why) {
         LinearLayout card = ui.cardWithMargin();
         quotaBlock = card;
-        card.addView(ui.text("账号额度", 15, M3.ON_SURFACE, true));
+        card.addView(ui.text("账号额度", Ui.SP_TITLE, M3.ON_SURFACE, true));
         TextView t = ui.text(why == null
                         ? "还没有登录任何账号，或者这个账号类型不给额度。"
                         : "额度读不到：" + why,
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(8));
         t.setLineSpacing(ui.dp(2), 1f);
         card.addView(t);
@@ -1762,7 +1762,7 @@ final class NativePageOverview extends NativePage {
                 new android.content.Intent(host, SettingsActivity.class))));
 
         TextView note = ui.text("点地址复制。长按顶栏地址也能进网页界面。",
-                10.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         note.setLayoutParams(ui.matchWrap(10));
         card.addView(note);
         return card;
@@ -1777,11 +1777,11 @@ final class NativePageOverview extends NativePage {
                 tap.run();
             }
         });
-        TextView k = ui.text(key, 12, M3.ON_SURFACE_VARIANT, false);
+        TextView k = ui.text(key, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         k.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(88),
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(k);
-        TextView v = ui.text(value, 12, M3.ON_SURFACE, false);
+        TextView v = ui.text(value, Ui.SP_BODY, M3.ON_SURFACE, false);
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         row.addView(v, ui.weight(1));

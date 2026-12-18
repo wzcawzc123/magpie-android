@@ -58,7 +58,7 @@ public final class MenuSheet {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView title = ui.text("菜单", 21, M3.ON_SURFACE, true);
+        TextView title = ui.text("菜单", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setPadding(ui.dp(4), 0, 0, ui.dp(4));
         root.addView(title);
 
@@ -207,11 +207,11 @@ public final class MenuSheet {
         tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
 
-        TextView t = ui.text(title, 15.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         texts.addView(t);
 
-        TextView st = ui.text(sub, 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView st = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         st.setLineSpacing(ui.dp(1.5f), 1f);
         st.setLayoutParams(ui.matchWrap(3));
         texts.addView(st);

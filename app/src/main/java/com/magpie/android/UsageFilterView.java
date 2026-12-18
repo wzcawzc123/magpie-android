@@ -337,7 +337,7 @@ final class UsageFilterView {
         clp.rightMargin = ui.dp(8);
         btn.addView(chip, clp);
 
-        TextView label = ui.text(display, 13f,
+        TextView label = ui.text(display, Ui.SP_BODY_LG,
                 picked ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE_VARIANT, false);
         label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
@@ -363,7 +363,7 @@ final class UsageFilterView {
         String display = (currentValue == null || currentValue.isEmpty()) ? allLabel : currentValue;
         boolean isProvider = "选择供应商".equals(title);
         int hue = isProvider ? Pastel.LAVENDER : Pastel.VIOLET;
-        TextView b = ui.text(display + "  \u25BE", 12.5f, M3.ON_SURFACE, false);
+        TextView b = ui.text(display + "  \u25BE", Ui.SP_BODY, M3.ON_SURFACE, false);
         b.setSingleLine(true);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setGravity(Gravity.CENTER_VERTICAL);
@@ -421,7 +421,7 @@ final class UsageFilterView {
         root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
         root.setBackground(ui.dialogBg());
 
-        TextView titleView = ui.text(title, 15, M3.ON_SURFACE, true);
+        TextView titleView = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         titleView.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(2));
         root.addView(titleView, wrap());
         TextView sub = ui.text("共 " + (labels.size() - 1) + " 项", 11,
@@ -459,7 +459,7 @@ final class UsageFilterView {
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView tick = ui.text(on ? "\u2713" : "", 13,
+            TextView tick = ui.text(on ? "\u2713" : "", Ui.SP_BODY_LG,
                     M3.ON_PRIMARY_CONTAINER, true);
             item.addView(tick);
 

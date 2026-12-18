@@ -37,8 +37,23 @@ final class Ui {
 
     // ---- 视觉令牌（4pt 网格 / 字号阶梯 / 圆角），全站统一取值 ----
     static final int GAP_4 = 4, GAP_8 = 8, GAP_12 = 12, GAP_16 = 16, GAP_20 = 20, GAP_24 = 24;
-    static final float SP_CAPTION = 11f, SP_BODY = 12.5f, SP_BODY_LG = 13f,
-            SP_TITLE = 15f, SP_SUBTITLE = 17f;
+    // ---- 字号阶梯（七档，来源 ui-ux-pro-max 的 12/14/16/18/24/32 模块化尺度，
+    // 按中文界面的可读性微调）。全项目只用这几档，禁止再写 11.5 / 13.5 这种
+    // 拍脑袋数字 —— 之前统计到 26 种字号，视觉上全是毛边。
+    /** 最小辅助信息：时间戳、计数单位、极次要标注。 */
+    static final float SP_TINY = 10.5f;
+    /** 辅助信息：来源、副标题、行内说明。 */
+    static final float SP_CAPTION = 11.5f;
+    /** 正文（界面主力）：列表副标题、卡片描述。 */
+    static final float SP_BODY = 12.5f;
+    /** 正文偏大：卡片标题、按钮文字。 */
+    static final float SP_BODY_LG = 14f;
+    /** 区块标题。 */
+    static final float SP_TITLE = 15.5f;
+    /** 页面大标题。 */
+    static final float SP_SUBTITLE = 21f;
+    /** 数据重点：大数字。 */
+    static final float SP_HERO = 30f;
     static final float R_PILL = 999f, R_CARD = 16f, R_CARD_LG = 20f,
             R_CHIP = 12f, R_SMALL = 8f;
 

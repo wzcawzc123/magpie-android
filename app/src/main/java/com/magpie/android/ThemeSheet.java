@@ -39,14 +39,14 @@ final class ThemeSheet {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        root.addView(ui.text("界面主题", 17, M3.ON_SURFACE, true));
+        root.addView(ui.text("界面主题", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
 
         TextView intro = ui.text("选完立刻生效，不用重启。"
                         + "「玻璃」是当前的样子，「原版」是最早那版整卡布局，"
                         + "「仪器」是近黑底、炭灰发丝面板、等宽读数的仪器盘风，"
                         + "「天光」是冷调灰蓝底配亮蓝强调、数字更醒目的清爽款。"
                         + "「仪器」「墨」是固定暗色，不受下面「明暗」设置影响。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         intro.setLineSpacing(ui.dp(2), 1f);
         intro.setLayoutParams(ui.matchWrap(10));
         root.addView(intro);
@@ -118,7 +118,7 @@ final class ThemeSheet {
         }
 
         TextView foot = ui.text("主题只管观感和排版，不影响网关、数据和任何功能设置。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         foot.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams flp = ui.matchWrap(0);
         flp.topMargin = ui.dp(10);
@@ -163,7 +163,7 @@ final class ThemeSheet {
 
         LinearLayout titleRow = ui.row();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(ui.text(theme.name, 14.5f,
+        titleRow.addView(ui.text(theme.name, Ui.SP_TITLE,
                 on ? M3.PRIMARY : M3.ON_SURFACE, true));
         if (on) {
             TextView badge = ui.pill("使用中", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
@@ -175,7 +175,7 @@ final class ThemeSheet {
         }
         texts.addView(titleRow);
 
-        TextView desc = ui.text(theme.desc, 11, M3.ON_SURFACE_VARIANT, false);
+        TextView desc = ui.text(theme.desc, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         desc.setLineSpacing(ui.dp(1), 1f);
         desc.setLayoutParams(ui.matchWrap(0));
         texts.addView(desc);

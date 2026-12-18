@@ -124,13 +124,13 @@ final class PowerLab {
         LinearLayout wsHead = ui.row();
         wsHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
         wsHead.setPadding(0, ui.dp(10), 0, 0);
-        TextView wsLab = ui.text("息屏闲置后释放 CPU 唤醒锁", 13.5f, M3.ON_SURFACE, false);
+        TextView wsLab = ui.text("息屏闲置后释放 CPU 唤醒锁", Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         wsHead.addView(wsLab, ui.weight(1));
         final Toggle wsSw = ui.toggle(false);
         wsSw.setChecked(Prefs.wakeSaverEnabled(act));
         wsHead.addView(wsSw);
         wsCard.addView(wsHead);
-        final TextView wsStatus = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        final TextView wsStatus = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         wsStatus.setPadding(0, ui.dp(2), 0, ui.dp(8));
         wsCard.addView(wsStatus);
         final TextView wsMinBtn = outlinedBtn(act, ui, Prefs.wakeSaverMinutes(act) + " 分钟");
@@ -268,7 +268,7 @@ final class PowerLab {
             toast(act, on ? "已开启精确唤醒" : "已关闭精确唤醒");
         });
         divider(act, ui, autoCard);
-        TextView guideTitle = ui.text("引导设置（做完这三项效果最好）", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView guideTitle = ui.text("引导设置（做完这三项效果最好）", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         guideTitle.setPadding(0, ui.dp(8), 0, ui.dp(6));
         autoCard.addView(guideTitle);
         final TextView btnBattery = outlinedBtn(act, ui, "电池 → 无限制");
@@ -293,7 +293,7 @@ final class PowerLab {
         root.addView(ui.groupTitle(R.drawable.ic_terminal, "adb / Shizuku 命令"));
         LinearLayout cmdCard = card(act, ui);
         TextView cmdHint = ui.text("没有 root 时，用 adb 或 Shizuku 执行下面这些。Shizuku 的「终端」里直接粘贴即可。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         cmdHint.setLineSpacing(ui.dp(2), 1f);
         cmdHint.setLayoutParams(ui.matchWrap(6));
         cmdCard.addView(cmdHint);
@@ -313,7 +313,7 @@ final class PowerLab {
                         + "am set-standby-bucket com.magpie.android active";
         cmdCard.addView(cmdBlock(act, ui, "缓存冻结 / 进程上限 / 后台权限（通用，需 ADB/Shizuku）", cacheCmd));
         TextView fixNote = ui.text("注意：MILLET 名单只是镜像，真正的开关是 MIUI 省电策略里的「无限制」。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         fixNote.setLineSpacing(ui.dp(2), 1f);
         fixNote.setLayoutParams(ui.matchWrap(4));
         cmdCard.addView(fixNote);
@@ -323,7 +323,7 @@ final class PowerLab {
         root.addView(ui.groupTitle(R.drawable.ic_shield_check, "Shizuku（免 root 授权）"));
         LinearLayout szCard = card(act, ui);
         TextView szHint = ui.text("装了 Shizuku 并授权后，壳能以 shell 或 root 身份执行命令。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         szHint.setLineSpacing(ui.dp(2), 1f);
         szHint.setLayoutParams(ui.matchWrap(6));
         szCard.addView(szHint);
@@ -350,7 +350,7 @@ final class PowerLab {
         root.addView(ui.groupTitle(R.drawable.ic_zap, "一键设为「无限制」"));
         LinearLayout rootCard = card(act, ui);
         TextView rootHint = ui.text("直接改 MIUI 的省电策略数据库，等于替你在设置里点了「无限制」。改完会尝试重启 PowerKeeper 重读。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         rootHint.setLineSpacing(ui.dp(2), 1f);
         rootHint.setLayoutParams(ui.matchWrap(6));
         rootCard.addView(rootHint);
@@ -424,7 +424,7 @@ final class PowerLab {
     }
 
     private static TextView outlinedBtn(Activity act, Ui ui, String s) {
-        TextView t = ui.text(s, 13, M3.ON_SURFACE, true);
+        TextView t = ui.text(s, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         t.setPadding(ui.dp(14), ui.dp(9), ui.dp(14), ui.dp(9));
         t.setBackground(ui.roundStroke(0x00000000, 12, ui.col(M3.OUTLINE), 1));
         t.setOnClickListener(null);
@@ -444,9 +444,9 @@ final class PowerLab {
 
     private static void collapse(Activity act, Ui ui, LinearLayout parent, String key, String bodyText) {
         boolean exp = Collapse.expanded(act, key, false);
-        final TextView head = ui.text(exp ? "了解代价 ⌄" : "了解代价 ›", 11.5f, M3.PRIMARY, false);
+        final TextView head = ui.text(exp ? "了解代价 ⌄" : "了解代价 ›", Ui.SP_CAPTION, M3.PRIMARY, false);
         head.setPadding(0, ui.dp(6), 0, 0);
-        final TextView body = ui.text(bodyText, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        final TextView body = ui.text(bodyText, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         body.setLineSpacing(ui.dp(2), 1f);
         body.setPadding(0, ui.dp(4), 0, ui.dp(4));
         body.setVisibility(exp ? View.VISIBLE : View.GONE);
@@ -466,14 +466,14 @@ final class PowerLab {
         LinearLayout head = ui.row();
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         head.setPadding(0, ui.dp(10), 0, 0);
-        TextView lab = ui.text(label, 13.5f, M3.ON_SURFACE, false);
+        TextView lab = ui.text(label, Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         head.addView(lab, ui.weight(1));
         Toggle sw = ui.toggle(false);
         sw.setChecked(on);
         head.addView(sw);
         swRef[0] = sw;
         block.addView(head);
-        TextView st = ui.text(status, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView st = ui.text(status, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         st.setPadding(0, ui.dp(2), 0, ui.dp(8));
         block.addView(st);
         stRef[0] = st;
@@ -481,7 +481,7 @@ final class PowerLab {
     }
 
     private static TextView sectionTitle(Activity act, Ui ui, String s) {
-        TextView t = ui.text(s, 12.5f, M3.PRIMARY, true);
+        TextView t = ui.text(s, Ui.SP_BODY, M3.PRIMARY, true);
         t.setLayoutParams(ui.matchWrap(14));
         return t;
     }
@@ -496,15 +496,15 @@ final class PowerLab {
         box.setPadding(p, p, p, p);
         box.setLayoutParams(ui.matchWrap(6));
 
-        TextView l = ui.text(label, 11, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         box.addView(l);
 
-        TextView c = ui.mono(cmd, 10.5f, M3.ON_SURFACE);
+        TextView c = ui.mono(cmd, Ui.SP_TINY, M3.ON_SURFACE);
         c.setPadding(0, ui.dp(4), 0, 0);
         c.setTextIsSelectable(true);
         box.addView(c);
 
-        TextView copy = ui.text("点这里复制", 11, M3.PRIMARY, true);
+        TextView copy = ui.text("点这里复制", Ui.SP_CAPTION, M3.PRIMARY, true);
         copy.setPadding(0, ui.dp(6), 0, 0);
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager)
@@ -524,7 +524,7 @@ final class PowerLab {
 
     private static void loadStatus(final Activity act, final Ui ui, final LinearLayout box) {
         box.removeAllViews();
-        TextView loading = ui.text("正在读取…", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView loading = ui.text("正在读取…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         box.addView(loading);
 
         new Thread(() -> {
@@ -633,9 +633,9 @@ final class PowerLab {
         LinearLayout row = ui.row();
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(10), 0, ui.dp(10));
-        TextView key = ui.text(k, 12, M3.ON_SURFACE_VARIANT, false);
+        TextView key = ui.text(k, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         row.addView(key, ui.weight(1));
-        TextView val = ui.textColor(v, 13, statusColor(act, v), true);
+        TextView val = ui.textColor(v, Ui.SP_BODY_LG, statusColor(act, v), true);
         val.setGravity(android.view.Gravity.END);
         val.setTextIsSelectable(true);
         row.addView(val);
@@ -893,7 +893,7 @@ final class PowerLab {
         boolean fail = "部分命令未成功".equals(title);
         head.addView(ui.icon(fail ? R.drawable.ic_circle_alert : R.drawable.ic_check,
                 fail ? M3.ERROR : M3.TERTIARY, 22));
-        TextView tv = ui.text(title, 18, M3.ON_SURFACE, true);
+        TextView tv = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tvlp = ui.wrap();
         tvlp.leftMargin = ui.dp(10);
         head.addView(tv, tvlp);
@@ -907,7 +907,7 @@ final class PowerLab {
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);
             row.setPadding(ui.dp(2), ui.dp(9), ui.dp(2), ui.dp(9));
 
-            TextView label = ui.text(r[0], 13.5f, M3.ON_SURFACE, false);
+            TextView label = ui.text(r[0], Ui.SP_BODY_LG, M3.ON_SURFACE, false);
             row.addView(label, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -920,14 +920,14 @@ final class PowerLab {
             box.addView(row);
 
             if (r.length > 2 && r[2] != null && !r[2].isEmpty()) {
-                TextView det = ui.text(r[2], 10.5f, M3.ON_SURFACE_VARIANT, false);
+                TextView det = ui.text(r[2], Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 det.setPadding(ui.dp(2), 0, 0, ui.dp(6));
                 box.addView(det);
             }
             box.addView(ui.thinDivider());
         }
 
-        TextView n = ui.text(note, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView n = ui.text(note, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         n.setLineSpacing(ui.dp(2), 1f);
         n.setPadding(ui.dp(2), ui.dp(10), ui.dp(2), 0);
         box.addView(n);

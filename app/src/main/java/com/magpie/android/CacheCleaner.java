@@ -418,8 +418,8 @@ final class CacheCleaner {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // ---- 标题 ----
-        root.addView(ui.text("存储分析", 17, M3.ON_SURFACE, true));
-        final TextView overview = ui.text("正在统计…", 16, M3.ON_SURFACE, true);
+        root.addView(ui.text("存储分析", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
+        final TextView overview = ui.text("正在统计…", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         overview.setPadding(0, ui.dp(6), 0, ui.dp(2));
         root.addView(overview);
         final int[] keepDays = {7};
@@ -461,7 +461,7 @@ final class CacheCleaner {
         LinearLayout keepRow = ui.row();
         for (int i = 0; i < keepVals.length; i++) {
             final int v = keepVals[i];
-            TextView b = ui.text(keepLabels[i], 12, M3.ON_SURFACE_VARIANT, true);
+            TextView b = ui.text(keepLabels[i], Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
             b.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
             b.setOnClickListener(x -> {
                 keepDays[0] = v;
@@ -478,7 +478,7 @@ final class CacheCleaner {
         paintKeep[0].run();
         root.addView(keepRow, ui.matchWrap(10));
         TextView keepHint = ui.text("用量/脱敏记录只保留最近所选天数，更早的移入 Download 备份；「全部」则不清这两类。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         keepHint.setLineSpacing(ui.dp(2), 1f);
         keepHint.setLayoutParams(ui.matchWrap(8));
         root.addView(keepHint);
@@ -501,7 +501,7 @@ final class CacheCleaner {
         renderStorage[0] = () -> {
             storageBox.removeAllViews();
             if (treeRef[0] == null) {
-                storageBox.addView(ui.text("扫描中…", 11.5f, M3.ON_SURFACE_VARIANT, false));
+                storageBox.addView(ui.text("扫描中…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
                 return;
             }
             renderStorageRows(act, ui, storageBox, treeRef[0], 0, renderStorage[0]);
@@ -519,7 +519,7 @@ final class CacheCleaner {
         final Runnable[] reloadStorage = new Runnable[1];
         reloadStorage[0] = () -> {
             storageBox.removeAllViews();
-            storageBox.addView(ui.text("扫描中…", 11.5f, M3.ON_SURFACE_VARIANT, false));
+            storageBox.addView(ui.text("扫描中…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
             new Thread(() -> {
                 java.util.List<SNode> t = buildStorageTree(act, sizeCache);
                 long dataS = 0, cacheS = 0;
@@ -589,7 +589,7 @@ final class CacheCleaner {
 
         // ---- 定时清理 ----
         root.addView(ui.groupTitle(R.drawable.ic_clock, "定时清理"));
-        final android.widget.TextView autoHint = ui.text("", 11.5f,
+        final android.widget.TextView autoHint = ui.text("", Ui.SP_CAPTION,
                 M3.ON_SURFACE_VARIANT, false);
         autoHint.setLineSpacing(ui.dp(2), 1f);
         autoHint.setLayoutParams(ui.matchWrap(6));
@@ -658,7 +658,7 @@ final class CacheCleaner {
         root.addView(ui.groupTitle(R.drawable.ic_check, "清理"));
         TextView hint = ui.text("打勾选择要清的项，取消勾选的会保留。"
                 + "清理过程中界面会卡一下，属正常。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         hint.setLayoutParams(ui.matchWrap(4));
         root.addView(hint);
@@ -680,7 +680,7 @@ final class CacheCleaner {
         loadRef[0] = () -> {
             statusBox.removeAllViews();
             listBox.removeAllViews();
-            statusBox.addView(ui.text("正在扫描…", 11.5f, M3.ON_SURFACE_VARIANT, false));
+            statusBox.addView(ui.text("正在扫描…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
 
             new Thread(() -> {
                 File cacheDir = cacheRoot(act);
@@ -708,7 +708,7 @@ final class CacheCleaner {
 
                     listBox.removeAllViews();
                     if (fTs.isEmpty()) {
-                        listBox.addView(ui.text("没有可清理的东西。", 11.5f,
+                        listBox.addView(ui.text("没有可清理的东西。", Ui.SP_CAPTION,
                                 M3.ON_SURFACE_VARIANT, false));
                         clean.setEnabled(false);
                         return;
@@ -904,7 +904,7 @@ final class CacheCleaner {
     // ==================================================================
 
     private static TextView sectionTitle(Activity act, Ui ui, String s) {
-        TextView t = ui.text(s, 12.5f, M3.PRIMARY, true);
+        TextView t = ui.text(s, Ui.SP_BODY, M3.PRIMARY, true);
         t.setLayoutParams(ui.matchWrap(14));
         return t;
     }
@@ -916,12 +916,12 @@ final class CacheCleaner {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setLayoutParams(ui.matchWrap(4));
 
-        TextView l = ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         r.addView(l, lp);
 
-        TextView v = ui.text(value, 12, M3.ON_SURFACE, true);
+        TextView v = ui.text(value, Ui.SP_BODY, M3.ON_SURFACE, true);
         r.addView(v);
         return r;
     }
@@ -935,8 +935,8 @@ final class CacheCleaner {
         box.setPadding(p, p, p, p);
         box.setLayoutParams(ui.matchWrap(6));
 
-        box.addView(ui.text(title, 12, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 10.5f, M3.ON_SURFACE_VARIANT, false);
+        box.addView(ui.text(title, Ui.SP_BODY, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         s.setPadding(0, ui.dp(2), 0, 0);
         box.addView(s);
         return box;
@@ -1323,7 +1323,7 @@ final class CacheCleaner {
                 row.addView(cb);
 
                 if (n.dir && !n.children.isEmpty()) {
-                    TextView arrow = ui.text(n.expanded ? "\u25BE" : "\u25B8", 12,
+                    TextView arrow = ui.text(n.expanded ? "\u25BE" : "\u25B8", Ui.SP_BODY,
                             M3.ON_SURFACE_VARIANT, false);
                     arrow.setPadding(0, 0, ui.dp(6), 0);
                     arrow.setOnClickListener(v -> {
@@ -1343,7 +1343,7 @@ final class CacheCleaner {
                 name.setSingleLine(true);
                 name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 texts.addView(name);
-                TextView rel = ui.text(n.rel, 10.5f, M3.ON_SURFACE_VARIANT, false);
+                TextView rel = ui.text(n.rel, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 rel.setSingleLine(true);
                 rel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 texts.addView(rel);

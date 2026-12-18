@@ -37,7 +37,7 @@ final class DonateSheet {
         TextView tip = ui.text("如果这个移植对你有用，可以请我喝杯咖啡。\n"
                         + "赞赏纯属自愿，不构成任何服务承诺；magpie 本体由 yetone 开发，"
                         + "本项目只是非官方 Android 移植。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         tip.setLayoutParams(ui.matchWrap(8));
         box.addView(tip);
@@ -51,7 +51,7 @@ final class DonateSheet {
         alipayBtn.setOnClickListener(v -> openAlipay(act));
         box.addView(alipayBtn);
 
-        box.addView(ui.text("微信", 13, M3.ON_SURFACE, true));
+        box.addView(ui.text("微信", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
         ImageView wx = new ImageView(act);
         wx.setImageResource(R.drawable.donate_wechat);
         wx.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -63,7 +63,7 @@ final class DonateSheet {
         box.addView(wx, wlp);
         wx.setOnClickListener(v -> zoom(act, style, R.drawable.donate_wechat, "微信赞赏码"));
 
-        box.addView(ui.text("支付宝", 13, M3.ON_SURFACE, true));
+        box.addView(ui.text("支付宝", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
         ImageView ali = new ImageView(act);
         ali.setImageResource(R.drawable.donate_alipay);
         ali.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -74,7 +74,7 @@ final class DonateSheet {
         box.addView(ali, alp);
         ali.setOnClickListener(v -> zoom(act, style, R.drawable.donate_alipay, "支付宝收款码"));
 
-        TextView hint = ui.text("点图片可放大，长按保存或直接扫码", 11,
+        TextView hint = ui.text("点图片可放大，长按保存或直接扫码", Ui.SP_CAPTION,
                 M3.ON_SURFACE_VARIANT, false);
         hint.setLayoutParams(ui.matchWrap(8));
         box.addView(hint);

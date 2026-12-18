@@ -75,11 +75,11 @@ final class ChromeLoginSheet {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(texts, tlp);
-        texts.addView(ui.text(title, 13, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
-        row.addView(ui.text("›", 16, M3.ON_SURFACE_VARIANT, false));
+        row.addView(ui.text("›", 26, M3.ON_SURFACE_VARIANT, false));
 
         row.setOnClickListener(v -> {
             dlg.dismiss();

@@ -21,7 +21,7 @@ import android.widget.TextView;
  * <p>用法：
  * <pre>
  *   Dialog d = SheetPanel.show(act, ui, "标题", "副标题", (list, dlg) -&gt; {
- *       list.addView(ui.text("内容", 13, M3.ON_SURFACE, false));
+ *       list.addView(ui.text("内容", Ui.SP_BODY_LG, M3.ON_SURFACE, false));
  *   });
  * </pre>
  */
@@ -66,12 +66,12 @@ final class SheetPanel {
         root.addView(handleWrap);
 
         if (title != null && !title.isEmpty()) {
-            TextView t = ui.text(title, 21, M3.ON_SURFACE, true);
+            TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
             t.setPadding(ui.dp(4), 0, 0, ui.dp(4));
             root.addView(t);
         }
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView s = ui.text(subtitle, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(subtitle, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLineSpacing(ui.dp(2), 1f);
             s.setPadding(ui.dp(4), 0, 0, ui.dp(10));
             root.addView(s);

@@ -92,12 +92,12 @@ final class WbCenter {
         });
         header.addView(back);
 
-        TextView title = ui.text("账号管理", 19, M3.ON_SURFACE, true);
+        TextView title = ui.text("账号管理", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView settings = ui.text("账号设置", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView settings = ui.text("账号设置", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         settings.setPadding(ui.dp(8), ui.dp(6), ui.dp(4), ui.dp(6));
         settings.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -126,11 +126,11 @@ final class WbCenter {
         creditCard.setBackground(cbg);
         creditCard.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(14));
 
-        creditCard.addView(ui.text("可用积分", 13, M3.ON_SURFACE_VARIANT, false));
+        creditCard.addView(ui.text("可用积分", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
 
         LinearLayout numRow = ui.row();
         numRow.setGravity(Gravity.CENTER_VERTICAL);
-        tvCredits = ui.text("—", 40, M3.ON_SURFACE, true);
+        tvCredits = ui.text("—", Ui.SP_HERO, M3.ON_SURFACE, true);
         tvCredits.setIncludeFontPadding(false);
         tvCredits.setPadding(0, ui.dp(4), 0, ui.dp(6));
         numRow.addView(tvCredits, new LinearLayout.LayoutParams(0,
@@ -140,7 +140,7 @@ final class WbCenter {
 
         LinearLayout cRow = ui.row();
         cRow.setGravity(Gravity.CENTER_VERTICAL);
-        tvCreditsSub = ui.text("读取中…", 12, M3.ON_SURFACE_VARIANT, false);
+        tvCreditsSub = ui.text("读取中…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tvCreditsSub.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -149,7 +149,7 @@ final class WbCenter {
         });
         cRow.addView(tvCreditsSub);
         cRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
-        tvCreditsSide = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        tvCreditsSide = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         cRow.addView(tvCreditsSide);
         creditCard.addView(cRow);
         body.addView(creditCard);
@@ -158,9 +158,9 @@ final class WbCenter {
         LinearLayout secRow = ui.row();
         secRow.setGravity(Gravity.CENTER_VERTICAL);
         secRow.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(8));
-        secRow.addView(ui.text("签到中心", 20, M3.ON_SURFACE, true));
+        secRow.addView(ui.text("签到中心", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         secRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
-        final TextView acctSwitch = ui.text("全部账号 ⌄", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        final TextView acctSwitch = ui.text("全部账号 ⌄", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         acctSwitch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -224,7 +224,7 @@ final class WbCenter {
         LinearLayout bar = ui.row();
         bar.setPadding(ui.dp(14), ui.dp(8), ui.dp(14),
                 ui.dp(12) + MainActivity.barHeightOf(act, "navigation_bar_height"));
-        btnSign = ui.text("今日已签到", 14, M3.ON_SURFACE_VARIANT, true);
+        btnSign = ui.text("今日已签到", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, true);
         btnSign.setGravity(Gravity.CENTER);
         btnSign.setPadding(0, ui.dp(13), 0, ui.dp(13));
         btnSign.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 16));
@@ -232,7 +232,7 @@ final class WbCenter {
         bar.addView(btnSign, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        btnRefresh = ui.text("刷新状态", 14, M3.PRIMARY, true);
+        btnRefresh = ui.text("刷新状态", Ui.SP_BODY_LG, M3.PRIMARY, true);
         btnRefresh.setGravity(Gravity.CENTER);
         btnRefresh.setPadding(0, ui.dp(13), 0, ui.dp(13));
         btnRefresh.setBackground(ui.round(mix(ui.col(M3.PRIMARY_CONTAINER),
@@ -316,7 +316,7 @@ final class WbCenter {
         box.setPadding(pad, ui.dp(6), pad, 0);
 
         TextView tip = ui.text("自动模式只跑勾上的项。没勾的保持手动，随时可以单独点。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         box.addView(tip, ui.matchWrap(10));
 
@@ -340,9 +340,9 @@ final class WbCenter {
             tlp.leftMargin = ui.dp(4);
             line.addView(texts, tlp);
 
-            TextView nm = ui.text(names[i], 14.5f, M3.ON_SURFACE, false);
+            TextView nm = ui.text(names[i], Ui.SP_TITLE, M3.ON_SURFACE, false);
             texts.addView(nm);
-            TextView sb = ui.text(subs[i], 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView sb = ui.text(subs[i], Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             sb.setLayoutParams(ui.matchWrap(1));
             texts.addView(sb);
 
@@ -352,7 +352,7 @@ final class WbCenter {
         }
 
         TextView warn = ui.text("勾选只影响「自动」。单个动作在列表里点一下照样能手动跑。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         warn.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams wlp = ui.matchWrap(8);
         box.addView(warn, wlp);
@@ -391,7 +391,7 @@ final class WbCenter {
 
     private static TextView segItem(Activity act, Ui ui, String label,
                                     boolean on, final Runnable r) {
-        TextView t = ui.text(label, 10.5f,
+        TextView t = ui.text(label, Ui.SP_TINY,
                 on ? M3.ON_PRIMARY : M3.ON_SURFACE_VARIANT, on);
         t.setGravity(Gravity.CENTER);
         t.setPadding(ui.dp(11), ui.dp(5), ui.dp(11), ui.dp(5));
@@ -425,9 +425,9 @@ final class WbCenter {
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         clp.leftMargin = ui.dp(12);
-        TextView t = ui.text(name, 15, M3.ON_SURFACE, true);
+        TextView t = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         col.addView(t);
-        TextView sub = ui.text(subText, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView sub = ui.text(subText, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         sub.setLayoutParams(ui.matchWrap(3));
         col.addView(sub);
         r.addView(col, clp);
@@ -435,16 +435,16 @@ final class WbCenter {
         LinearLayout right = ui.column();
         right.setGravity(Gravity.END);
         LinearLayout.LayoutParams rlp = ui.wrap();
-        TextView val = ui.text("", 13, M3.TERTIARY, true);
+        TextView val = ui.text("", Ui.SP_BODY_LG, M3.TERTIARY, true);
         val.setGravity(Gravity.END);
         right.addView(val);
-        TextView badge = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        TextView badge = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         badge.setGravity(Gravity.END);
         badge.setLayoutParams(ui.matchWrap(3));
         right.addView(badge);
         r.addView(right, rlp);
 
-        TextView chev = ui.text("›", 18, M3.ON_SURFACE_VARIANT, false);
+        TextView chev = ui.text("›", 26, M3.ON_SURFACE_VARIANT, false);
         chev.setPadding(ui.dp(8), 0, 0, 0);
         r.addView(chev);
 
@@ -470,10 +470,10 @@ final class WbCenter {
     private static TextView addStat(Activity act, Ui ui, LinearLayout parent, String label) {
         LinearLayout col = ui.column();
         col.setGravity(Gravity.CENTER);
-        TextView l = ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         l.setGravity(Gravity.CENTER);
         col.addView(l);
-        TextView v = ui.text("—", 18, M3.ON_SURFACE, true);
+        TextView v = ui.text("—", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         v.setGravity(Gravity.CENTER);
         v.setLayoutParams(ui.matchWrap(4));
         col.addView(v);
@@ -516,7 +516,7 @@ final class WbCenter {
                         allRow.addView(allT, alp);
                         allRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
                         if (allOn) {
-                            allRow.addView(ui.text("当前", 11.5f, M3.TERTIARY, true));
+                            allRow.addView(ui.text("当前", Ui.SP_CAPTION, M3.TERTIARY, true));
                         }
                         allRow.setOnClickListener(new View.OnClickListener() {
                             @Override
@@ -541,7 +541,7 @@ final class WbCenter {
                             r.addView(ui.icon(k.equals(cur) ? R.drawable.ic_check
                                     : R.drawable.ic_circle_user_round,
                                     k.equals(cur) ? M3.TERTIARY : M3.ON_SURFACE_VARIANT, 18));
-                            TextView t = ui.text(id, 14,
+                            TextView t = ui.text(id, Ui.SP_BODY_LG,
                                     k.equals(cur) ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT,
                                     k.equals(cur));
                             LinearLayout.LayoutParams tlp = ui.wrap();
@@ -549,7 +549,7 @@ final class WbCenter {
                             r.addView(t, tlp);
                             r.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
                             if (k.equals(cur)) {
-                                r.addView(ui.text("当前", 11.5f, M3.TERTIARY, true));
+                                r.addView(ui.text("当前", Ui.SP_CAPTION, M3.TERTIARY, true));
                             }
                             r.setOnClickListener(new View.OnClickListener() {
                                 @Override
@@ -578,10 +578,10 @@ final class WbCenter {
                     public void build(LinearLayout list, Dialog dlg) {
                         java.util.List<WbLog.Item> all = WbLog.today(act);
                         if (all.isEmpty()) {
-                            list.addView(ui.text("今天还没有执行过任务", 13,
+                            list.addView(ui.text("今天还没有执行过任务", Ui.SP_BODY_LG,
                                     M3.ON_SURFACE_VARIANT, false), ui.matchWrap(10));
                             list.addView(ui.text("点上面任意一行执行，或用「自动」模式跑一轮。",
-                                    11.5f, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(6));
+                                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(6));
                             return;
                         }
                         // 按账号分组
@@ -605,22 +605,22 @@ final class WbCenter {
                                 r.setGravity(Gravity.CENTER_VERTICAL);
                                 r.setPadding(ui.dp(4), ui.dp(7), ui.dp(4), ui.dp(7));
                                 LinearLayout col = ui.column();
-                                col.addView(ui.text(it.task, 12.5f,
+                                col.addView(ui.text(it.task, Ui.SP_BODY,
                                         it.ok ? M3.ON_SURFACE : M3.ERROR, false));
-                                col.addView(ui.text(it.time, 10.5f,
+                                col.addView(ui.text(it.time, Ui.SP_TINY,
                                         M3.ON_SURFACE_VARIANT, false));
                                 r.addView(col, new LinearLayout.LayoutParams(0,
                                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                                 String tail = it.ok
                                         ? (it.reward > 0 ? "+" + it.reward : "成功")
                                         : "失败";
-                                r.addView(ui.text(tail, 12.5f,
+                                r.addView(ui.text(tail, Ui.SP_BODY,
                                         it.ok ? M3.TERTIARY : M3.ERROR, true));
                                 list.addView(r);
                                 list.addView(ui.thinDivider());
                                 sum += it.reward;
                             }
-                            list.addView(ui.text("合计 +" + sum + " 积分", 11.5f,
+                            list.addView(ui.text("合计 +" + sum + " 积分", Ui.SP_CAPTION,
                                     M3.ON_SURFACE_VARIANT, false), ui.matchWrap(14));
                         }
                     }
@@ -645,7 +645,7 @@ final class WbCenter {
                     @Override
                     public void build(LinearLayout list, Dialog dlg) {
                         if (a == null) {
-                            list.addView(ui.text("没有找到 WorkBuddy 凭据", 13,
+                            list.addView(ui.text("没有找到 WorkBuddy 凭据", Ui.SP_BODY_LG,
                                     M3.ERROR, true));
                             return;
                         }
@@ -662,7 +662,7 @@ final class WbCenter {
                         addInfo(act, ui, list, "数据来源", "magpie 已登录账号");
                         list.addView(ui.text("想换账号？到 magpie 的「账号」页重新登录 WorkBuddy，"
                                         + "这里会自动跟着变。",
-                                11.5f, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(14));
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(14));
                     }
                 });
     }
@@ -671,9 +671,9 @@ final class WbCenter {
         LinearLayout r = ui.row();
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8));
-        r.addView(ui.text(k, 13, M3.ON_SURFACE_VARIANT, false));
+        r.addView(ui.text(k, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
         r.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
-        TextView tv = ui.text(v, 13, M3.ON_SURFACE, true);
+        TextView tv = ui.text(v, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         tv.setSingleLine(true);
         tv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         tv.setMaxWidth(ui.dp(180));

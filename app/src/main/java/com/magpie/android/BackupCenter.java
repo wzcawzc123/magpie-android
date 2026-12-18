@@ -401,14 +401,14 @@ final class BackupCenter {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView t = ui.text("备份与恢复", 18, M3.ON_SURFACE, true);
+        TextView t = ui.text("备份与恢复", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(4));
         root.addView(t);
 
         TextView hint = ui.text(
                 "本机备份是本 App 自己的 zip（只能在手机上恢复）。"
                         + "要让电脑上的 magpie 也能导入，用下面的「导出为 magpie 格式」。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams hlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -475,7 +475,7 @@ final class BackupCenter {
 
         if (files.isEmpty()) {
             TextView empty = ui.text("还没有备份。点上面「立即备份」生成一份。",
-                    12.5f, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             empty.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
             LinearLayout box = ui.column();
             box.setBackground(ui.card(18));
@@ -701,10 +701,10 @@ final class BackupCenter {
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView t = ui.text(title, 15, M3.ON_SURFACE, false);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, false);
         t.setSingleLine(true);
         texts.addView(t);
-        TextView s = ui.text(sub, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
 
@@ -725,20 +725,20 @@ final class BackupCenter {
 
         String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                 .format(new Date(f.lastModified()));
-        TextView t = ui.text(stamp, 14, M3.ON_SURFACE, false);
+        TextView t = ui.text(stamp, Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         t.setSingleLine(true);
         texts.addView(t);
         TextView s = ui.text(human(f.length()), 11.5f, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
 
-        TextView exp = ui.text("导出", 13, M3.PRIMARY, false);
+        TextView exp = ui.text("导出", Ui.SP_BODY_LG, M3.PRIMARY, false);
         exp.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
         exp.setOnClickListener(v -> exportOne(act, ui, f));
         row.addView(exp, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView del = ui.text("删除", 13, M3.ERROR, false);
+        TextView del = ui.text("删除", Ui.SP_BODY_LG, M3.ERROR, false);
         del.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
         del.setOnClickListener(v -> {
             new android.app.AlertDialog.Builder(act)
@@ -842,7 +842,7 @@ final class BackupCenter {
         box.setPadding(pad, ui.dp(6), pad, 0);
 
         TextView tip = ui.text("给文件设一个口令。电脑上导入时要输同一个口令，忘了就打不开。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         box.addView(tip, ui.matchWrap(10));
 
@@ -864,7 +864,7 @@ final class BackupCenter {
         box.addView(withKeys, ui.matchWrap(10));
 
         TextView warn = ui.text("含登录与密钥时，拿到文件和口令的人可以直接用这些账号，口令要设强一点。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         warn.setLineSpacing(ui.dp(2), 1f);
         box.addView(warn);
 
@@ -983,7 +983,7 @@ final class BackupCenter {
 
         TextView tip = ui.text("输这个文件导出时设的口令。"
                         + "同一个 id 的供应商会被文件里的替换；没带密钥的会保留本机现有的密钥。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         box.addView(tip, ui.matchWrap(10));
 

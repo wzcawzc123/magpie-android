@@ -161,10 +161,10 @@ final class RunHealth {
         root.setPadding(ui.dp(20), ui.dp(18), ui.dp(20),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
-        TextView t = ui.text(title, 17, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         root.addView(t);
 
-        TextView d = ui.text(body, 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView d = ui.text(body, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         d.setLineSpacing(ui.dp(3), 1f);
         d.setLayoutParams(ui.matchWrap(10));
         root.addView(d);
@@ -174,7 +174,7 @@ final class RunHealth {
             guide.setBackground(ui.card(16));
             guide.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
             for (String line : RunConditions.brandGuide()) {
-                TextView g = ui.text(line, 12, M3.ON_SURFACE, false);
+                TextView g = ui.text(line, Ui.SP_BODY, M3.ON_SURFACE, false);
                 g.setLineSpacing(ui.dp(2), 1f);
                 g.setLayoutParams(ui.matchWrap(5));
                 guide.addView(g);
@@ -186,7 +186,7 @@ final class RunHealth {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, ui.dp(14), 0, 0);
 
-        TextView later = ui.text("知道了", 13.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView later = ui.text("知道了", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         later.setPadding(ui.dp(16), ui.dp(10), ui.dp(16), ui.dp(10));
         later.setOnClickListener(v -> dlg.dismiss());
         row.addView(later);
@@ -194,7 +194,7 @@ final class RunHealth {
         row.addView(new android.view.View(act),
                 new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
-        TextView go = ui.text("去检查运行条件", 13.5f, M3.ON_PRIMARY, true);
+        TextView go = ui.text("去检查运行条件", Ui.SP_BODY_LG, M3.ON_PRIMARY, true);
         go.setGravity(Gravity.CENTER);
         go.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
         go.setBackground(ui.round(ui.col(M3.PRIMARY), 999));

@@ -338,7 +338,7 @@ public class AddProviderActivity extends Activity {
         ui.clickable(back, ui.round(0, 24));
         back.setOnClickListener(v -> onBackPressed());
         titleRow.addView(back);
-        TextView title = ui.text("供应商管理", 21, M3.ON_SURFACE, true);
+        TextView title = ui.text("供应商管理", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setContentDescription("供应商管理标题");
         titleRow.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -347,7 +347,7 @@ public class AddProviderActivity extends Activity {
         // npm 插件源和部分供应商端点走国内镜像，国内网络下装插件快很多。
         LinearLayout mirrorBox = ui.row();
         mirrorBox.setGravity(Gravity.CENTER_VERTICAL);
-        TextView mirrorLabel = ui.text("国内镜像", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView mirrorLabel = ui.text("国内镜像", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         mirrorBox.addView(mirrorLabel);
         final ToggleSwitch mirrorSw = new ToggleSwitch(this, ui,
                 chinaMirror != null && chinaMirror);
@@ -539,7 +539,7 @@ public class AddProviderActivity extends Activity {
         String[] names = {"供应商", "发现", "已安装"};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            TextView t = ui.text(names[i], 14, M3.ON_SURFACE, true);
+            TextView t = ui.text(names[i], Ui.SP_BODY_LG, M3.ON_SURFACE, true);
             t.setGravity(Gravity.CENTER);
             t.setContentDescription(names[i] + "标签");
             t.setOnClickListener(v -> selectTab(idx, true,
@@ -644,7 +644,7 @@ public class AddProviderActivity extends Activity {
             default:
                 text = "↓安装"; fg = ui.col(M3.ON_SURFACE); bg = 0x26000000; break;
         }
-        TextView b = ui.textColor(text, 12, fg, true);
+        TextView b = ui.textColor(text, Ui.SP_BODY, fg, true);
         b.setGravity(Gravity.CENTER);
         b.setPadding(0, 0, 0, 0);
         if (bg != 0) b.setBackground(ui.round(bg, 999));
@@ -932,7 +932,7 @@ public class AddProviderActivity extends Activity {
             ui.clickable(back, ui.round(0, 24));
             back.setOnClickListener(v -> popOverlay());
             titleRow.addView(back);
-            TextView t = ui.text(title, 21, M3.ON_SURFACE, true);
+            TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             titleRow.addView(t, new LinearLayout.LayoutParams(
@@ -1097,14 +1097,14 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView section(String s) {
-        TextView t = ui.text(s, 13, M3.ON_SURFACE_VARIANT, true);
+        TextView t = ui.text(s, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, true);
         t.setLayoutParams(ui.matchWrap(16));
         t.setPadding(ui.dp(4), 0, 0, 0);
         return t;
     }
 
     private TextView note(String s) {
-        TextView t = ui.text(s, 12, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(s, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(6));
         t.setPadding(ui.dp(4), 0, ui.dp(4), 0);
         return t;
@@ -1114,9 +1114,9 @@ public class AddProviderActivity extends Activity {
         LinearLayout c = card();
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
-        box.addView(ui.text(title, 15, M3.ON_SURFACE, true));
+        box.addView(ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true));
         if (sub != null && !sub.isEmpty()) {
-            TextView s = ui.text(sub, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLayoutParams(ui.matchWrap(4));
             box.addView(s);
         }
@@ -1137,7 +1137,7 @@ public class AddProviderActivity extends Activity {
         row.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         ProgressBar pb = new ProgressBar(this);
         row.addView(pb, new LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)));
-        TextView t = ui.text(s, 13.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(s, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.leftMargin = ui.dp(12);
@@ -1147,7 +1147,7 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView primaryButton(String s, Runnable onClick) {
-        TextView b = ui.text(s, 15, M3.ON_PRIMARY, true);
+        TextView b = ui.text(s, Ui.SP_TITLE, M3.ON_PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(ui.dp(48));
         b.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
@@ -1157,7 +1157,7 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView ghostButton(String s, Runnable onClick) {
-        TextView b = ui.text(s, 13.5f, M3.PRIMARY, true);
+        TextView b = ui.text(s, Ui.SP_BODY_LG, M3.PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(ui.dp(48));
         b.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
@@ -1304,14 +1304,14 @@ public class AddProviderActivity extends Activity {
         // 标题 + 小标签同一行
         LinearLayout titleRow = ui.row();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = ui.text(title, 14.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         titleRow.addView(t);
         if (tags != null) {
             for (String tag : tags) {
                 if (tag == null || tag.isEmpty()) continue;
-                TextView chip = ui.text(tag, 10.5f, M3.ON_SURFACE_VARIANT, false);
+                TextView chip = ui.text(tag, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 chip.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 999));
                 chip.setPadding(ui.dp(7), ui.dp(2), ui.dp(7), ui.dp(2));
                 LinearLayout.LayoutParams clp = ui.wrap();
@@ -1321,7 +1321,7 @@ public class AddProviderActivity extends Activity {
         }
         texts.addView(titleRow);
         if (sub != null && !sub.isEmpty()) {
-            TextView st = ui.text(sub, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView st = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             st.setMaxLines(2);
             st.setEllipsize(TextUtils.TruncateAt.END);
             st.setLayoutParams(ui.matchWrap(2));
@@ -1376,7 +1376,7 @@ public class AddProviderActivity extends Activity {
         t.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(t);
         if (sub != null && !sub.isEmpty()) {
-            TextView st = ui.text(sub, 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView st = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             st.setMaxLines(1);
             st.setEllipsize(TextUtils.TruncateAt.END);
             st.setLayoutParams(ui.matchWrap(1));
@@ -1395,7 +1395,7 @@ public class AddProviderActivity extends Activity {
 
     /** 自定义入口的紧凑图标块（30dp）。 */
     private View compactIconTile(String label) {
-        TextView t = ui.text(label, 14, M3.ON_PRIMARY_CONTAINER, true);
+        TextView t = ui.text(label, Ui.SP_BODY_LG, M3.ON_PRIMARY_CONTAINER, true);
         t.setGravity(Gravity.CENTER);
         t.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 9));
         t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(30), ui.dp(30)));
@@ -1437,7 +1437,7 @@ public class AddProviderActivity extends Activity {
             texts.addView(t);
         }
         if (sub != null && !sub.isEmpty()) {
-            TextView s = ui.text(sub, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setMaxLines(2);
             s.setEllipsize(TextUtils.TruncateAt.END);
             s.setLayoutParams(ui.matchWrap(2));
@@ -1459,7 +1459,7 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView chevron() {
-        return ui.text("›", 18, M3.ON_SURFACE_VARIANT, false);
+        return ui.text("›", 26, M3.ON_SURFACE_VARIANT, false);
     }
 
     private EditText field(String hint, boolean password) {
@@ -1483,7 +1483,7 @@ public class AddProviderActivity extends Activity {
     private View fieldRow(String label, EditText input) {
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
-        TextView l = ui.text(label, 12.5f, M3.ON_SURFACE_VARIANT, true);
+        TextView l = ui.text(label, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
         box.addView(l);
         input.setLayoutParams(ui.matchWrap(6));
         box.addView(input);
@@ -1510,10 +1510,10 @@ public class AddProviderActivity extends Activity {
         // 的标准按钮（已验证点击正常），show 时把「移除」染成红色。
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(22), ui.dp(20), ui.dp(22), ui.dp(10));
-        box.addView(ui.text("移除 " + name + "?", 18, M3.ON_SURFACE, true));
+        box.addView(ui.text("移除 " + name + "?", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView msg = ui.text(
                 "这将删除它的已保存配置。使用它的 Agent 可能切换到其他供应商或默认模型。",
-                13, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         msg.setLayoutParams(ui.matchWrap(12));
         box.addView(msg);
 
@@ -1646,7 +1646,7 @@ public class AddProviderActivity extends Activity {
     /** 紧凑小按钮：展开区专用，不再用 48dp 大按钮撑高。 */
     /** 行尾动作按钮：和 ON/OFF 开关同尺寸（60×40dp），不再是大胶囊。 */
     private TextView toggleSizeButton(String s, boolean primary, Runnable onClick) {
-        TextView b = ui.text(s, 12, primary ? M3.ON_PRIMARY : M3.PRIMARY, true);
+        TextView b = ui.text(s, Ui.SP_BODY, primary ? M3.ON_PRIMARY : M3.PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setPadding(0, 0, 0, 0);
         ui.clickable(b, primary ? ui.round(ui.col(M3.PRIMARY), 999)
@@ -1662,7 +1662,7 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView compactButton(String s, boolean primary, Runnable onClick) {
-        TextView b = ui.text(s, 13, primary ? M3.ON_PRIMARY : M3.PRIMARY, true);
+        TextView b = ui.text(s, Ui.SP_BODY_LG, primary ? M3.ON_PRIMARY : M3.PRIMARY, true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(ui.dp(36));
         b.setMinWidth(ui.dp(52));
@@ -2106,9 +2106,9 @@ public class AddProviderActivity extends Activity {
         LinearLayout content = ui.column();
         content.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18));
         content.addView(ui.text(plugin ? "停用这个插件直到重新启用"
-                : "停用这个供应商直到重新启用", 16, M3.ON_SURFACE, true));
+                : "停用这个供应商直到重新启用", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView sub = ui.text(name + " 下所有账号将暂停使用，到时自动恢复。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         sub.setLayoutParams(ui.matchWrap(6));
         content.addView(sub);
         LinearLayout row = ui.row();
@@ -2235,7 +2235,7 @@ public class AddProviderActivity extends Activity {
         } else {
             summary = accounts.size() + " 个账号 · 额度没读到";
         }
-        TextView summaryText = ui.text(summary, 12.5f, M3.ON_SURFACE, false);
+        TextView summaryText = ui.text(summary, Ui.SP_BODY, M3.ON_SURFACE, false);
         summaryText.setContentDescription("账号实时汇总");
         head.addView(summaryText);
         double leftPct = quotaCards.isEmpty() ? -1 : QuotaAgg.headlineLeft(quotaCards);
@@ -2306,7 +2306,7 @@ public class AddProviderActivity extends Activity {
 
         LinearLayout head = ui.row();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView arrow = ui.text("▸", 11, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("▸", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         head.addView(arrow, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
         LinearLayout titleBox = ui.column();
@@ -2316,7 +2316,7 @@ public class AddProviderActivity extends Activity {
         head.addView(titleBox, tlp);
         LinearLayout nameRow = ui.row();
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = ui.text(title, 14.5f, M3.ON_SURFACE, true);
+        TextView name = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         // 名字占剩余宽度：过长先省略，不把「首选」标签挤出去
@@ -2491,7 +2491,7 @@ public class AddProviderActivity extends Activity {
             TextView t = ui.text(quotas == null
                     ? "额度读取中，读到后这里会显示套餐和额度窗口。"
                     : "这个账号没有可读的额度窗口（可能只是登录态，也可能是供应商暂时不给数据）。",
-                    12, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(8));
             body.addView(t);
             return;
@@ -2549,7 +2549,7 @@ public class AddProviderActivity extends Activity {
             body.addView(accountWindowRow(windows.get(i), i == 0));
         }
         if (windows.isEmpty()) {
-            TextView t = ui.text("这个账号没有可读的额度窗口。", 12,
+            TextView t = ui.text("这个账号没有可读的额度窗口。", Ui.SP_BODY,
                     M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(8));
             body.addView(t);
@@ -2569,7 +2569,7 @@ public class AddProviderActivity extends Activity {
         double limit = NativeData.dec(win, "limit");
         String unit = Zh.of(str(win, "unit"));
         LinearLayout head = ui.row();
-        head.addView(ui.text(name, 14.5f, M3.ON_SURFACE, true),
+        head.addView(ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         String right;
         int color;
@@ -2588,7 +2588,7 @@ public class AddProviderActivity extends Activity {
             right = NativeData.percent(remaining) + " 剩余";
             color = ui.quotaColor(remaining);
         }
-        TextView rightView = ui.textColor(right, 12.5f, color, true);
+        TextView rightView = ui.textColor(right, Ui.SP_BODY, color, true);
         rightView.setSingleLine(true);
         rightView.setEllipsize(TextUtils.TruncateAt.END);
         head.addView(rightView);
@@ -2629,7 +2629,7 @@ public class AddProviderActivity extends Activity {
                 : !asOf.isEmpty() ? "缓存于 " + NativeData.stamp(asOf)
                 : "供应商没有给出读取时间";
         if (q.optBoolean("last")) text += " · 最近一次被调用";
-        TextView t = ui.text(text, 12, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(text, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(8));
         return t;
     }
@@ -2794,7 +2794,7 @@ public class AddProviderActivity extends Activity {
         row.setLayoutParams(ui.matchWrap(2));
         if (!unknownVer) {
             String label = !version.isEmpty() ? "插件版本 v" + version : "插件未安装";
-            row.addView(ui.text(label, 12.5f, M3.ON_SURFACE_VARIANT, true));
+            row.addView(ui.text(label, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true));
         }
         if (update && entry != null && updating.contains(str(entry, "spec"))) {
             // 更新中：同样的位置显示转圈
@@ -2806,7 +2806,7 @@ public class AddProviderActivity extends Activity {
             return row;
         }
         if (update) {
-            TextView up = ui.text("更新至 v" + latest, 12.5f, M3.PRIMARY, true);
+            TextView up = ui.text("更新至 v" + latest, Ui.SP_BODY, M3.PRIMARY, true);
             up.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
             up.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 999,
                     ui.col(M3.OUTLINE_VARIANT), 1));
@@ -2891,7 +2891,7 @@ public class AddProviderActivity extends Activity {
         for (int i = 0; i < values.length; i++) {
             final int idx = i;
             String text = (values[i].equals(current) ? "✓ " : "    ") + labels[i];
-            TextView item = ui.text(text, 15,
+            TextView item = ui.text(text, Ui.SP_TITLE,
                     values[i].equals(current) ? M3.PRIMARY : M3.ON_SURFACE,
                     values[i].equals(current));
             item.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
@@ -2921,7 +2921,7 @@ public class AddProviderActivity extends Activity {
     private void showContentDialog(String title, View content) {
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(10));
-        box.addView(ui.text(title, 16, M3.ON_SURFACE, true));
+        box.addView(ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         if (content.getParent() instanceof ViewGroup) {
@@ -3760,7 +3760,7 @@ public class AddProviderActivity extends Activity {
             int rest = items.size() - to;
             android.widget.TextView more = ui.text(
                     "继续下滑加载更多（还剩 " + rest + " 个）",
-                    12, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             more.setGravity(android.view.Gravity.CENTER);
             more.setPadding(0, ui.dp(14), 0, ui.dp(14));
             list.addView(more);
@@ -3951,7 +3951,7 @@ public class AddProviderActivity extends Activity {
         double was = m.optDouble("rateWas", 0);
         if (!free && !(rate > 0) && !(was > rate)) return null;
         boolean showFree = free || (!(rate > 0) && was > rate);
-        TextView tag = ui.textColor("", 10.5f, 0, true);
+        TextView tag = ui.textColor("", Ui.SP_TINY, 0, true);
         tag.setGravity(Gravity.CENTER);
         tag.setSingleLine(true);
         tag.setPadding(ui.dp(5), ui.dp(1), ui.dp(5), ui.dp(1));
@@ -4036,14 +4036,14 @@ public class AddProviderActivity extends Activity {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(12);
-        TextView bigTitle = ui.text(pname, 20, M3.ON_SURFACE, true);
+        TextView bigTitle = ui.text(pname, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         bigTitle.setGravity(Gravity.LEFT);
         titles.addView(bigTitle);
-        TextView subTitle = ui.text("", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView subTitle = ui.text("", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         subTitle.setGravity(Gravity.LEFT);
         titles.addView(subTitle);
         headRow.addView(titles, tlp);
-        TextView saveBtn = ui.text("保存", 14, M3.ON_PRIMARY, true);
+        TextView saveBtn = ui.text("保存", Ui.SP_BODY_LG, M3.ON_PRIMARY, true);
         saveBtn.setGravity(Gravity.CENTER);
         saveBtn.setBackground(ui.round(ui.col(M3.PRIMARY), 10));
         saveBtn.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(72), ui.dp(40)));
@@ -4338,7 +4338,7 @@ public class AddProviderActivity extends Activity {
         box.addView(compactModelFieldRow("上下文", context));
         LinearLayout kindRow = ui.row();
         kindRow.setLayoutParams(ui.matchWrap(8));
-        kindRow.addView(ui.text("类型", 13, M3.ON_SURFACE_VARIANT, false));
+        kindRow.addView(ui.text("类型", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
         String[][] kinds = {{"", "自动"}, {"image", "图片"},
                 {"video", "视频"}, {"speech", "语音"},
                 {"transcription", "转写"}};
@@ -4358,7 +4358,7 @@ public class AddProviderActivity extends Activity {
         // 速度档
         LinearLayout tierRow = ui.row();
         tierRow.setLayoutParams(ui.matchWrap(8));
-        tierRow.addView(ui.text("速度档", 13, M3.ON_SURFACE_VARIANT, false));
+        tierRow.addView(ui.text("速度档", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
         String[][] tiers = {{"", "常规"}, {"priority", "优先"},
                 {"ultrafast", "极速"}};
         String curTier = tierPick.containsKey(mid)
@@ -4386,7 +4386,7 @@ public class AddProviderActivity extends Activity {
             final Set<String> keptRef = kept;
             LinearLayout lvRow = ui.row();
             lvRow.setLayoutParams(ui.matchWrap(8));
-            lvRow.addView(ui.text("推理档位", 13, M3.ON_SURFACE_VARIANT, false));
+            lvRow.addView(ui.text("推理档位", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
             for (String lv : efforts) {
                 TextView chip = compactButton(lv, keptRef.contains(lv), () -> {
                     if (keptRef.contains(lv)) keptRef.remove(lv);
@@ -4404,7 +4404,7 @@ public class AddProviderActivity extends Activity {
             LinearLayout imgRow = ui.row();
             imgRow.setGravity(Gravity.CENTER_VERTICAL);
             imgRow.setLayoutParams(ui.matchWrap(8));
-            TextView label = ui.text("可看图", 13, M3.ON_SURFACE, false);
+            TextView label = ui.text("可看图", Ui.SP_BODY_LG, M3.ON_SURFACE, false);
             imgRow.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             ToggleSwitch toggle = new ToggleSwitch(this, ui,
@@ -4623,7 +4623,7 @@ public class AddProviderActivity extends Activity {
             basic.addView(SheetKit.divider(this, ui));
             LinearLayout apiBox = ui.column();
             apiBox.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
-            apiBox.addView(ui.text("API 类型", 12.5f, M3.ON_SURFACE_VARIANT, true));
+            apiBox.addView(ui.text("API 类型", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true));
             LinearLayout apiRow = ui.row();
             apiRow.setLayoutParams(ui.matchWrap(8));
             String[][] apis = {{"chat", "OpenAI 兼容"}, {"responses", "Responses"},
@@ -4687,12 +4687,12 @@ public class AddProviderActivity extends Activity {
         keyRow.setGravity(Gravity.CENTER_VERTICAL);
         keyRow.setPadding(ui.dp(14), ui.dp(10), ui.dp(8), ui.dp(10));
         LinearLayout keyTexts = ui.column();
-        keyTexts.addView(ui.text("Key", 12.5f, M3.ON_SURFACE_VARIANT, true));
+        keyTexts.addView(ui.text("Key", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true));
         keyIn.setLayoutParams(ui.matchWrap(6));
         keyTexts.addView(keyIn);
         keyRow.addView(keyTexts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView eye = ui.text("显示", 13, M3.PRIMARY, true);
+        TextView eye = ui.text("显示", Ui.SP_BODY_LG, M3.PRIMARY, true);
         eye.setGravity(Gravity.CENTER);
         eye.setMinWidth(ui.dp(48));
         eye.setMinHeight(ui.dp(48));
@@ -5019,7 +5019,7 @@ public class AddProviderActivity extends Activity {
     private View buildDirectSignInPanel(String[] sub, String expandKey) {
         String agent = sub[0];
         LinearLayout content = ui.column();
-        TextView intro = ui.text("登录方式", 13, M3.ON_SURFACE, true);
+        TextView intro = ui.text("登录方式", Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         intro.setAlpha(0.8f);
         intro.setLayoutParams(ui.matchWrap(16));
         content.addView(intro);
@@ -5034,9 +5034,9 @@ public class AddProviderActivity extends Activity {
             LinearLayout risk = card();
             LinearLayout box = ui.column();
             box.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
-            box.addView(ui.text("封号风险提示", 15, M3.ON_SURFACE, true));
+            box.addView(ui.text("封号风险提示", Ui.SP_TITLE, M3.ON_SURFACE, true));
             TextView s = ui.text("通过第三方客户端走订阅额度，可能被厂商封号。"
-                    + "确认了解后再开始登录。", 12.5f, M3.ON_SURFACE_VARIANT, false);
+                    + "确认了解后再开始登录。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLayoutParams(ui.matchWrap(4));
             box.addView(s);
             TextView ok = compactButton("我了解，继续", true, () -> {
@@ -5676,7 +5676,7 @@ public class AddProviderActivity extends Activity {
             if (!k.isEmpty() && count == 0) continue;
             String label = (k.isEmpty() ? "全部" : kindLabel(k)) + " " + count;
             boolean on = k.equals(pluginKindPick);
-            TextView chip = ui.text(label, 13, on ? M3.PRIMARY : M3.ON_SURFACE_VARIANT, true);
+            TextView chip = ui.text(label, Ui.SP_BODY_LG, on ? M3.PRIMARY : M3.ON_SURFACE_VARIANT, true);
             chip.setGravity(Gravity.CENTER);
             chip.setMinHeight(ui.dp(36));
             chip.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
@@ -5706,7 +5706,7 @@ public class AddProviderActivity extends Activity {
         if ("ours".equals(pluginSrcPick)) srcLabel = "magpie 社区";
         else if ("third".equals(pluginSrcPick)) srcLabel = "第三方";
         else if ("gh".equals(pluginSrcPick)) srcLabel = "非官方插件 · GitHub";
-        TextView srcBtn = ui.text("来源  " + srcLabel + "  ⌄", 12.5f,
+        TextView srcBtn = ui.text("来源  " + srcLabel + "  ⌄", Ui.SP_BODY,
                 M3.ON_SURFACE, true);
         srcBtn.setGravity(Gravity.CENTER);
         srcBtn.setSingleLine(true);
@@ -5725,7 +5725,7 @@ public class AddProviderActivity extends Activity {
 
         String sortLabel = "hot".equals(pluginSortPick) ? "最热"
                 : "liked".equals(pluginSortPick) ? "最受好评" : "名称";
-        TextView sortBtn = ui.text("排序  " + sortLabel + "  ⌄", 12.5f,
+        TextView sortBtn = ui.text("排序  " + sortLabel + "  ⌄", Ui.SP_BODY,
                 M3.ON_SURFACE, true);
         sortBtn.setGravity(Gravity.CENTER);
         sortBtn.setSingleLine(true);
@@ -6034,7 +6034,7 @@ public class AddProviderActivity extends Activity {
             bar1.addView(new View(this), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
             if (srcKeys.size() > 1) {
                 String srcLabel = installedSrcLabel(installedSrcPick);
-                TextView srcBtn = ui.text("来源 " + srcLabel + " ⌄", 12, M3.ON_SURFACE, true);
+                TextView srcBtn = ui.text("来源 " + srcLabel + " ⌄", Ui.SP_BODY, M3.ON_SURFACE, true);
                 srcBtn.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
                 srcBtn.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 8,
                         ui.col(M3.OUTLINE_VARIANT), 1));
@@ -6175,7 +6175,7 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView installedSegChip(String label, boolean on, Runnable r) {
-        TextView t = ui.text(label, 12.5f,
+        TextView t = ui.text(label, Ui.SP_BODY,
                 on ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, on);
         t.setGravity(Gravity.CENTER);
         t.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
@@ -6315,12 +6315,12 @@ public class AddProviderActivity extends Activity {
         // 名字行：名字 · v版本 · [v最新 可用]
         LinearLayout nmRow = ui.row();
         nmRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView nm = ui.text(name, 14.5f, M3.ON_SURFACE, true);
+        TextView nm = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         nm.setSingleLine(true);
         nm.setEllipsize(TextUtils.TruncateAt.END);
         nmRow.addView(nm);
         if (!version.isEmpty()) {
-            TextView ver = ui.text("v" + version, 10.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView ver = ui.text("v" + version, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             ver.setTypeface(Typeface.MONOSPACE);
             LinearLayout.LayoutParams vlp = ui.wrap();
             vlp.leftMargin = ui.dp(6);
@@ -6329,7 +6329,7 @@ public class AddProviderActivity extends Activity {
         // 窄屏（手机）: 带淡蓝底纹的文字标签一律隐藏，只留类型文字和 ● 状态行
         boolean narrow = getResources().getConfiguration().screenWidthDp < 600;
         if (update && !latest.isEmpty() && !narrow) {
-            TextView up = ui.text("v" + latest + " 可用", 10.5f, M3.PRIMARY, true);
+            TextView up = ui.text("v" + latest + " 可用", Ui.SP_TINY, M3.PRIMARY, true);
             up.setPadding(ui.dp(6), ui.dp(1), ui.dp(6), ui.dp(1));
             up.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 5));
             LinearLayout.LayoutParams ulp = ui.wrap();
@@ -6342,7 +6342,7 @@ public class AddProviderActivity extends Activity {
         String sum = lst == null ? "" : summaryOf(lst);
         if (!nameSub.isEmpty()) sum = nameSub;
         if (!sum.isEmpty()) {
-            TextView sm = ui.text(sum, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView sm = ui.text(sum, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             sm.setMaxLines(2);
             sm.setEllipsize(TextUtils.TruncateAt.END);
             sm.setLayoutParams(ui.matchWrap(2));
@@ -6405,7 +6405,7 @@ public class AddProviderActivity extends Activity {
             pb.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(60), ui.dp(31)));
             acts.addView(pb);
         } else if (update) {
-            TextView up = ui.textColor("更新", 13, 0xFF1B7A4B, true);
+            TextView up = ui.textColor("更新", Ui.SP_BODY_LG, 0xFF1B7A4B, true);
             up.setPadding(ui.dp(16), ui.dp(5), ui.dp(16), ui.dp(5));
             up.setBackground(ui.roundStroke(
                     ui.col(M3.SURFACE_CONTAINER_LOWEST), 999, 0xFF1B7A4B, 1));
@@ -6420,7 +6420,7 @@ public class AddProviderActivity extends Activity {
         }
         if (!outs.isEmpty() && !off) {
             final boolean fAnySigned = anySigned;
-            TextView si = ui.text("登录", 13, fAnySigned ? M3.PRIMARY : M3.ON_PRIMARY, true);
+            TextView si = ui.text("登录", Ui.SP_BODY_LG, fAnySigned ? M3.PRIMARY : M3.ON_PRIMARY, true);
             si.setPadding(ui.dp(18), ui.dp(5), ui.dp(18), ui.dp(5));
             if (fAnySigned) {
                 si.setBackground(ui.round(0, 999));
@@ -6449,7 +6449,7 @@ public class AddProviderActivity extends Activity {
             if (acts.getChildCount() > 0) slp.leftMargin = ui.dp(8);
             acts.addView(si, slp);
         }
-        TextView offBtn = ui.text(off ? "启用" : "停用", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView offBtn = ui.text(off ? "启用" : "停用", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         offBtn.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         offBtn.setOnClickListener(v -> {
             JSONObject body = new JSONObject();
@@ -6460,7 +6460,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout.LayoutParams olp = ui.wrap();
         if (acts.getChildCount() > 0) olp.leftMargin = ui.dp(4);
         acts.addView(offBtn, olp);
-        TextView rm = ui.text("移除", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView rm = ui.text("移除", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         rm.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         rm.setOnClickListener(v -> confirmDeletePlugin(e, name));
         LinearLayout.LayoutParams rlp = ui.wrap();
@@ -6483,7 +6483,7 @@ public class AddProviderActivity extends Activity {
         String pkg = packageNameOf(str(e, "spec"));
         LinearLayout box = ui.column();
         box.setLayoutParams(ui.matchWrap(2));
-        TextView t = ui.text("更新内容 ›", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text("更新内容 ›", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setPadding(0, ui.dp(3), 0, ui.dp(3));
         box.addView(t);
         LinearLayout listBox = ui.column();
@@ -6544,7 +6544,7 @@ public class AddProviderActivity extends Activity {
                 11, M3.ON_SURFACE_VARIANT, false);
         row.addView(bunTv, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView chk = ui.text("检查更新", 12.5f, M3.PRIMARY, true);
+        TextView chk = ui.text("检查更新", Ui.SP_BODY, M3.PRIMARY, true);
         chk.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
         chk.setOnClickListener(v -> {
             toast("正在检查更新…");
@@ -6781,7 +6781,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout autoRow = ui.row();
         autoRow.setLayoutParams(ui.matchWrap(8));
         autoRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView autoLabel = ui.text("自动更新", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView autoLabel = ui.text("自动更新", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         autoRow.addView(autoLabel, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         String current = str(p, "autoUpdate");
@@ -7014,13 +7014,13 @@ public class AddProviderActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         wlp.leftMargin = ui.dp(12);
         who.setLayoutParams(wlp);
-        TextView nm = ui.text(name, 15, M3.ON_SURFACE, true);
+        TextView nm = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         nm.setSingleLine(true);
         nm.setEllipsize(TextUtils.TruncateAt.END);
         who.addView(nm);
         String by = bylineOf(l);
         if (by.isEmpty()) by = "magpie 社区";
-        TextView byTv = ui.text(by + " · " + pkg, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView byTv = ui.text(by + " · " + pkg, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         byTv.setSingleLine(true);
         byTv.setEllipsize(TextUtils.TruncateAt.END);
         byTv.setLayoutParams(ui.matchWrap(2));
@@ -7033,7 +7033,7 @@ public class AddProviderActivity extends Activity {
         // ---------- 简介 ----------
         String sum = desc.isEmpty() ? summaryOf(l) : desc;
         if (!sum.isEmpty()) {
-            TextView dsum = ui.text(sum, 13, M3.ON_SURFACE, false);
+            TextView dsum = ui.text(sum, Ui.SP_BODY_LG, M3.ON_SURFACE, false);
             dsum.setLineSpacing(ui.dp(2), 1f);
             dsum.setPadding(ui.dp(4), 0, ui.dp(4), 0);
             content.addView(dsum);
@@ -7094,7 +7094,7 @@ public class AddProviderActivity extends Activity {
         // ---------- replaces 提示 ----------
         if (!str(l, "replaces").isEmpty() || l.optBoolean("replaces")) {
             TextView rep = ui.text("magpie 内置的此订阅登录已弃用：由此插件接替，"
-                    + "内置里登录的账号会迁到插件。", 12, M3.ON_SURFACE_VARIANT, false);
+                    + "内置里登录的账号会迁到插件。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             rep.setLineSpacing(ui.dp(2), 1f);
             LinearLayout.LayoutParams rlp = ui.matchWrap(12);
             rlp.leftMargin = ui.dp(4);
@@ -7109,7 +7109,7 @@ public class AddProviderActivity extends Activity {
         hbp.leftMargin = ui.dp(2);
         hbp.rightMargin = ui.dp(4);
         histBox.setLayoutParams(hbp);
-        TextView histToggle = ui.text("更新日志  ›", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView histToggle = ui.text("更新日志  ›", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         histToggle.setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4));
         histBox.addView(histToggle);
         LinearLayout histList = ui.column();
@@ -7154,7 +7154,7 @@ public class AddProviderActivity extends Activity {
                         LinearLayout.LayoutParams itlp = ui.matchWrap(k == 0 ? 6 : 10);
                         item.setLayoutParams(itlp);
                         LinearLayout hrow = ui.row();
-                        hrow.addView(ui.text("v" + ver, 12, M3.ON_SURFACE, true));
+                        hrow.addView(ui.text("v" + ver, Ui.SP_BODY, M3.ON_SURFACE, true));
                         if (!date.isEmpty()) {
                             TextView dateTv = ui.text(zhDate(date), 11,
                                     M3.ON_SURFACE_VARIANT, false);
@@ -7183,7 +7183,7 @@ public class AddProviderActivity extends Activity {
         // ---------- 底部：警告 + 关闭 ----------
         content.addView(SheetKit.divider(this, ui));
         TextView warn = ui.text("插件是他人的代码：由它登录并发出请求，或作为中间件看到请求。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         warn.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams wlp2 = ui.matchWrap(12);
         wlp2.leftMargin = ui.dp(4);
@@ -7355,7 +7355,7 @@ public class AddProviderActivity extends Activity {
             pb.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(72), ui.dp(31)));
             return pb;
         }
-        TextView b = ui.textColor(text, 12.5f, fg, true);
+        TextView b = ui.textColor(text, Ui.SP_BODY, fg, true);
         b.setGravity(Gravity.CENTER);
         b.setMinWidth(ui.dp(72));
         b.setPadding(ui.dp(16), ui.dp(7), ui.dp(16), ui.dp(7));
@@ -7400,7 +7400,7 @@ public class AddProviderActivity extends Activity {
     private LinearLayout detailFactCell(String k, String v, String tag) {
         LinearLayout cell = ui.column();
         cell.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
-        cell.addView(ui.text(k, 10.5f, M3.ON_SURFACE_VARIANT, true));
+        cell.addView(ui.text(k, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, true));
         TextView val = ui.text(v.isEmpty() ? "—" : v, 12.5f, M3.ON_SURFACE, false);
         if (tag != null) val.setTag(tag);
         val.setLayoutParams(ui.matchWrap(2));
@@ -7412,9 +7412,9 @@ public class AddProviderActivity extends Activity {
     private LinearLayout detailAutoFact(JSONObject entry) {
         LinearLayout cell = ui.column();
         cell.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
-        cell.addView(ui.text("自动更新", 10.5f, M3.ON_SURFACE_VARIANT, true));
+        cell.addView(ui.text("自动更新", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, true));
         if (entry == null || entry.optBoolean("pinned")) {
-            cell.addView(ui.text("—", 12.5f, M3.ON_SURFACE, false));
+            cell.addView(ui.text("—", Ui.SP_BODY, M3.ON_SURFACE, false));
             return cell;
         }
         ToggleSwitch t = new ToggleSwitch(this, ui, entry.optBoolean("auto"));
@@ -7448,12 +7448,12 @@ public class AddProviderActivity extends Activity {
     private LinearLayout detailCheckFact(JSONObject entry) {
         LinearLayout cell = ui.column();
         cell.setPadding(ui.dp(11), ui.dp(8), ui.dp(11), ui.dp(8));
-        cell.addView(ui.text("上次检查", 10.5f, M3.ON_SURFACE_VARIANT, true));
+        cell.addView(ui.text("上次检查", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, true));
         String at = entry == null ? "" : str(entry.optJSONObject("looked"), "at");
         String when = at.length() >= 16 ? at.substring(11, 16) : "—";
         LinearLayout row = ui.row();
-        row.addView(ui.text(when, 12.5f, M3.ON_SURFACE, false));
-        TextView check = ui.text("检查", 12, M3.ON_SURFACE_VARIANT, false);
+        row.addView(ui.text(when, Ui.SP_BODY, M3.ON_SURFACE, false));
+        TextView check = ui.text("检查", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         check.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));
         ui.clickable(check, ui.round(0, 8));
         check.setOnClickListener(v -> {
@@ -7504,7 +7504,7 @@ public class AddProviderActivity extends Activity {
     }
 
     private TextView detailLink(String label, String url) {
-        TextView t = ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         t.setPadding(ui.dp(9), ui.dp(4), ui.dp(9), ui.dp(4));
         t.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER), 7));
         if (url != null && !url.isEmpty()) {
@@ -7604,7 +7604,7 @@ public class AddProviderActivity extends Activity {
         LinearLayout content = ui.column();
         // 顶部统一显示「登录方式」；已登录提示挪到说明里，不重复占位。
         // 拉大与下方按钮行的间距（真机反馈贴太近）。
-        TextView modeTitle = ui.text("登录方式", 13, M3.ON_SURFACE, true);
+        TextView modeTitle = ui.text("登录方式", Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         modeTitle.setAlpha(0.8f);
         modeTitle.setLayoutParams(ui.matchWrap(16));
         content.addView(modeTitle);

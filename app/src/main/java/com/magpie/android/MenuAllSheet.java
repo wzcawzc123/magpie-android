@@ -374,7 +374,7 @@ final class MenuAllSheet {
         });
         bar.addView(backHit, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView title = ui.text("设置", 20, M3.ON_SURFACE, true);
+        TextView title = ui.text("设置", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(4);
@@ -389,7 +389,7 @@ final class MenuAllSheet {
 
         boolean first = true;
         for (Section s : sections(act)) {
-            TextView gh = ui.text(s.title, 11.5f, M3.ON_SURFACE_VARIANT, true);
+            TextView gh = ui.text(s.title, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, true);
             gh.setLetterSpacing(0.06f);
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -558,7 +558,7 @@ final class MenuAllSheet {
             r.addView(ic, ilp);
         }
 
-        TextView t = ui.text(it.title, 15, M3.ON_SURFACE, false);
+        TextView t = ui.text(it.title, Ui.SP_TITLE, M3.ON_SURFACE, false);
         t.setSingleLine(true);
         r.addView(t, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -602,7 +602,7 @@ final class MenuAllSheet {
         }
 
         if (it.value != null && !it.value.isEmpty()) {
-            TextView v = ui.text(it.value, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView v = ui.text(it.value, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             v.setSingleLine(true);
             LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -644,7 +644,7 @@ final class MenuAllSheet {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView t = ui.text(title, 18, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(10));
         root.addView(t);
 
@@ -665,7 +665,7 @@ final class MenuAllSheet {
             row.setPadding(ui.dp(16), ui.dp(15), ui.dp(14), ui.dp(15));
             row.setClickable(true);
             row.setFocusable(true);
-            TextView label = ui.text(it.actionTitle, 15, M3.ON_SURFACE, false);
+            TextView label = ui.text(it.actionTitle, Ui.SP_TITLE, M3.ON_SURFACE, false);
             row.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             android.widget.ImageView chev = ui.icon(R.drawable.ic_chevron_right,

@@ -84,7 +84,7 @@ final class LayoutScaleSheet {
 
                         TextView tip = ui.text("提示：调到「大」后如果某些地方还是挤，"
                                         + "可以再配合「界面主题」里的排版风格一起调。",
-                                11, M3.ON_SURFACE_VARIANT, false);
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                         tip.setLineSpacing(ui.dp(2), 1f);
                         list.addView(tip);
 

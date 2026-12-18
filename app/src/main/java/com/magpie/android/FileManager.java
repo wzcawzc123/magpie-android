@@ -231,7 +231,7 @@ final class FileManager {
         });
 
         if (list.isEmpty()) {
-            TextView empty = ui.text("（空目录）", 12, M3.ON_SURFACE_VARIANT, false);
+            TextView empty = ui.text("（空目录）", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             empty.setPadding(0, ui.dp(20), 0, 0);
             box.addView(empty);
         } else {
@@ -311,7 +311,7 @@ final class FileManager {
         };
         for (int i = 0; i < actions.length; i++) {
             final Runnable run = runs[i];
-            TextView row = ui.text(actions[i], 15, M3.ON_SURFACE, false);
+            TextView row = ui.text(actions[i], Ui.SP_TITLE, M3.ON_SURFACE, false);
             row.setPadding(ui.dp(12), ui.dp(13), ui.dp(12), ui.dp(13));
             GradientDrawable rbg = ui.roundStroke(ui.pageBg(),
                     14, ui.col(M3.OUTLINE_VARIANT), 1);
@@ -572,13 +572,13 @@ final class FileManager {
         lp.bottomMargin = ui.dp(6);
         r.setLayoutParams(lp);
 
-        TextView t = ui.text(name, 13, isParent ? M3.PRIMARY : M3.ON_SURFACE, isParent);
+        TextView t = ui.text(name, Ui.SP_BODY_LG, isParent ? M3.PRIMARY : M3.ON_SURFACE, isParent);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         r.addView(t, ui.weight(1));
 
         if (size != null) {
-            TextView s = ui.mono(size, 11, M3.ON_SURFACE_VARIANT);
+            TextView s = ui.mono(size, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT);
             s.setPadding(ui.dp(8), 0, 0, 0);
             r.addView(s);
         }

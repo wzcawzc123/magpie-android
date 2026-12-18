@@ -237,7 +237,7 @@ final class NativePageUsage extends NativePage {
         ensureSkeleton();
         body.removeAllViews();
         if (fromCache) {
-            cacheHint = ui.text("缓存 · 更新中…", 10.5f, M3.ON_SURFACE_VARIANT, false);
+            cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(2));
             body.addView(cacheHint);
         }
@@ -328,7 +328,7 @@ final class NativePageUsage extends NativePage {
         card.addView(head);
 
         if (models.length() == 0) {
-            TextView t = ui.text("这个周期没有调用。", 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView t = ui.text("这个周期没有调用。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(10));
             card.addView(t);
             return card;
@@ -393,7 +393,7 @@ final class NativePageUsage extends NativePage {
         if (cost > 0) {
             sub += " · " + NativeData.cost(cost);
         }
-        TextView s = ui.text(sub, 10.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView s = ui.text(sub, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(3));
         box.addView(s);
         return box;
@@ -412,7 +412,7 @@ final class NativePageUsage extends NativePage {
         card.addView(head);
 
         if (agents.length() == 0) {
-            TextView t = ui.text("没有客户端调用记录。", 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView t = ui.text("没有客户端调用记录。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(10));
             card.addView(t);
             return card;
@@ -426,7 +426,7 @@ final class NativePageUsage extends NativePage {
             row.setLayoutParams(ui.matchWrap(9));
             String id = NativeData.str(a, "id", "?");
             String nm = NativeData.str(a, "name", NativeData.pretty(id));
-            row.addView(ui.text(nm, 12.5f, M3.ON_SURFACE, i == 0), ui.weight(1));
+            row.addView(ui.text(nm, Ui.SP_BODY, M3.ON_SURFACE, i == 0), ui.weight(1));
             long tok = NativeData.lng(a, "input") + NativeData.lng(a, "output");
             row.addView(ui.text(NativeData.count(NativeData.num(a, "calls")) + " 次 · "
                     + NativeData.tokens(tok), 11.5f, M3.ON_SURFACE_VARIANT, false));
@@ -452,7 +452,7 @@ final class NativePageUsage extends NativePage {
 
         if (req == null) {
             TextView t = ui.text(why == null ? "明细读不到。" : "明细读不到：" + why,
-                    12.5f, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(10));
             card.addView(t);
             return card;
@@ -460,7 +460,7 @@ final class NativePageUsage extends NativePage {
 
         JSONArray rows = NativeData.arr(req, "rows");
         if (rows.length() == 0) {
-            TextView t = ui.text("这个周期还没有请求。", 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView t = ui.text("这个周期还没有请求。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(10));
             card.addView(t);
             return card;
@@ -480,7 +480,7 @@ final class NativePageUsage extends NativePage {
         }
         if (rows.length() > shown) {
             TextView more = ui.text("只显示最近 " + shown + " 条，完整列表去网页界面看",
-                    11, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             more.setLayoutParams(ui.matchWrap(12));
             card.addView(more);
         }
@@ -512,7 +512,7 @@ final class NativePageUsage extends NativePage {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         head.addView(t);
 
-        TextView name = ui.text(model, 12.5f, failed ? M3.ERROR : M3.ON_SURFACE, false);
+        TextView name = ui.text(model, Ui.SP_BODY, failed ? M3.ERROR : M3.ON_SURFACE, false);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         head.addView(name, ui.weight(1));

@@ -187,9 +187,9 @@ final class FeatureGuide {
         bubble.setBackground(bg);
         bubble.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(14));
 
-        TextView t = ui.text(title, 16, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         bubble.addView(t);
-        TextView d = ui.text(desc, 13, M3.ON_SURFACE_VARIANT, false);
+        TextView d = ui.text(desc, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         d.setLineSpacing(ui.dp(3), 1f);
         d.setLayoutParams(ui.matchWrap(10));
         bubble.addView(d);
@@ -197,12 +197,12 @@ final class FeatureGuide {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         if (stepText != null) {
-            row.addView(ui.text(stepText, 11.5f, M3.ON_SURFACE_VARIANT, false));
+            row.addView(ui.text(stepText, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
         }
         row.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
         if (leftLabel != null) {
-            TextView skip = ui.text(leftLabel, 13, M3.ON_SURFACE_VARIANT, false);
+            TextView skip = ui.text(leftLabel, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
             skip.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
             skip.setOnClickListener(v -> {
                 dlg.dismiss();
@@ -213,7 +213,7 @@ final class FeatureGuide {
             row.addView(skip);
         }
 
-        TextView next = ui.text(rightLabel, 13, M3.ON_PRIMARY, true);
+        TextView next = ui.text(rightLabel, Ui.SP_BODY_LG, M3.ON_PRIMARY, true);
         next.setGravity(Gravity.CENTER);
         next.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(10));
         next.setBackground(ui.round(ui.col(M3.PRIMARY), 999));

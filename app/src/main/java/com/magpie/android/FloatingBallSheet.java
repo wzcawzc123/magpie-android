@@ -49,7 +49,7 @@ final class FloatingBallSheet {
         LinearLayout heroHead = ui.row();
         heroHead.setGravity(Gravity.CENTER_VERTICAL);
         heroHead.addView(ui.icon(R.drawable.ic_aperture, M3.ON_PRIMARY_CONTAINER, 22));
-        TextView heroTitle = ui.text("为什么要开这个", 14, M3.ON_PRIMARY_CONTAINER, true);
+        TextView heroTitle = ui.text("为什么要开这个", Ui.SP_BODY_LG, M3.ON_PRIMARY_CONTAINER, true);
         LinearLayout.LayoutParams htlp = ui.wrap();
         htlp.leftMargin = ui.dp(8);
         heroHead.addView(heroTitle, htlp);
@@ -58,7 +58,7 @@ final class FloatingBallSheet {
         TextView heroBody = ui.text(
                 "部分系统（MIUI / 澎湃）即使电源设置选了「无限制」，息屏后仍会掐掉网关，"
                         + "AI 请求就断了。屏幕上有悬浮窗的应用，系统的冻结判定会宽松很多。",
-                11.5f, M3.ON_PRIMARY_CONTAINER, false);
+                Ui.SP_CAPTION, M3.ON_PRIMARY_CONTAINER, false);
         heroBody.setLineSpacing(ui.dp(2), 1f);
         heroBody.setLayoutParams(ui.matchWrap(6));
         hero.addView(heroBody);
@@ -203,8 +203,8 @@ final class FloatingBallSheet {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(10);
         row.addView(texts, tlp);
-        texts.addView(ui.text(title, 14.5f, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
         return row;
@@ -238,8 +238,8 @@ final class FloatingBallSheet {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(texts, tlp);
-        texts.addView(ui.text(label, 13, M3.ON_SURFACE, false));
-        TextView s = ui.text(sub, 10.5f, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(label, Ui.SP_BODY_LG, M3.ON_SURFACE, false));
+        TextView s = ui.text(sub, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(1));
         texts.addView(s);
 

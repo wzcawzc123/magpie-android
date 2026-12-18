@@ -60,17 +60,17 @@ final class PartSheet {
         dot.setBackground(dd);
         head.addView(dot, new LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)));
 
-        TextView t = ui.text(title, 17, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(8);
         head.addView(t, tlp);
 
-        head.addView(ui.text(tokens + " token", 12.5f, M3.ON_SURFACE_VARIANT, false));
+        head.addView(ui.text(tokens + " token", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
         root.addView(head);
 
         TextView note = ui.text("即 magpie 发出的内容，开启脱敏时为脱敏后的内容。"
-                + "仅在内存中保留最近 10 个请求。", 12, M3.ON_SURFACE_VARIANT, false);
+                + "仅在内存中保留最近 10 个请求。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         note.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -86,7 +86,7 @@ final class PartSheet {
         blp.topMargin = ui.dp(12);
         body.setLayoutParams(blp);
 
-        TextView loading = ui.text("正在读取原文…", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView loading = ui.text("正在读取原文…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         loading.setPadding(0, ui.dp(16), 0, 0);
         body.addView(loading);
         root.addView(body);
@@ -122,7 +122,7 @@ final class PartSheet {
                 body.removeAllViews();
                 if (text == null) {
                     TextView t2 = ui.text("原文已经不在了：magpie 只在内存里保留最近 10 个请求。",
-                            12, M3.ON_SURFACE_VARIANT, false);
+                            Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
                     t2.setLineSpacing(ui.dp(2), 1f);
                     body.addView(t2, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -153,7 +153,7 @@ final class PartSheet {
 
                 final java.util.List<String> chunks = splitChunks(full);
                 final int totalLines = countLines(full);
-                final TextView footer = ui.text("", 10.5f, M3.ON_SURFACE_VARIANT, false);
+                final TextView footer = ui.text("", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 footer.setPadding(0, ui.dp(8), 0, 0);
                 final int[] next = {0};
                 final boolean[] appending = {false};
@@ -177,7 +177,7 @@ final class PartSheet {
                         return;
                     }
                     appending[0] = true;
-                    final TextView loadingRow = ui.text("正在加载…", 11,
+                    final TextView loadingRow = ui.text("正在加载…", Ui.SP_CAPTION,
                             M3.ON_SURFACE_VARIANT, false);
                     loadingRow.setPadding(0, ui.dp(6), 0, ui.dp(6));
                     body.removeView(footer);
@@ -424,7 +424,7 @@ final class PartSheet {
     }
 
     private static TextView chunkView(Activity act, Ui ui, String chunk) {
-        TextView tv = ui.mono(chunk, 10.5f, M3.ON_SURFACE_VARIANT);
+        TextView tv = ui.mono(chunk, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
         tv.setLineSpacing(ui.dp(1), 1f);
         tv.setTextIsSelectable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -443,12 +443,12 @@ final class PartSheet {
         box.setBackground(bg);
         box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
 
-        TextView h = ui.text(title, 12, M3.ON_SURFACE, true);
+        TextView h = ui.text(title, Ui.SP_BODY, M3.ON_SURFACE, true);
         h.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(h);
 
-        TextView code = ui.mono(text, 10.5f, M3.ON_SURFACE_VARIANT);
+        TextView code = ui.mono(text, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
         code.setLineSpacing(ui.dp(1), 1f);
         code.setTextIsSelectable(true);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(

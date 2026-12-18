@@ -303,7 +303,7 @@ final class RunConditions {
         });
         bar.addView(backHit, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView title = ui.text("运行条件", 20, M3.ON_SURFACE, true);
+        TextView title = ui.text("运行条件", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(4);
@@ -336,7 +336,7 @@ final class RunConditions {
         list.addView(card, clp2);
 
         // 品牌专属路径
-        TextView gh = ui.text("按你这台手机，需要确认这些", 11.5f, M3.ON_SURFACE_VARIANT, true);
+        TextView gh = ui.text("按你这台手机，需要确认这些", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, true);
         gh.setLetterSpacing(0.06f);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -347,7 +347,7 @@ final class RunConditions {
         guide.setBackground(ui.card(18));
         guide.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         for (String line : brandGuide()) {
-            TextView t = ui.text(line, 12.5f, M3.ON_SURFACE, false);
+            TextView t = ui.text(line, Ui.SP_BODY, M3.ON_SURFACE, false);
             t.setLineSpacing(ui.dp(3), 1f);
             t.setLayoutParams(ui.matchWrap(6));
             guide.addView(t);
@@ -357,7 +357,7 @@ final class RunConditions {
         list.addView(guide, glp2);
 
         TextView tip = ui.text("每次更新 App（尤其是卸载重装过的）都要回来重新看一遍 —— "
-                + "很多系统会在应用更新后把这些权限重置成默认值。", 11.5f, M3.ON_SURFACE_VARIANT, false);
+                + "很多系统会在应用更新后把这些权限重置成默认值。", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(3), 1f);
         LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -420,16 +420,16 @@ final class RunConditions {
         LinearLayout texts = ui.column();
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView name = ui.text(c.name, 14.5f, M3.ON_SURFACE, false);
+        TextView name = ui.text(c.name, Ui.SP_TITLE, M3.ON_SURFACE, false);
         texts.addView(name);
-        TextView hint = ui.text(c.hint, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView hint = ui.text(c.hint, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(1.5f), 1f);
         hint.setLayoutParams(ui.matchWrap(2));
         texts.addView(hint);
 
         if (c.action != null) {
             TextView go = ui.text(c.actionLabel == null ? "去设置" : c.actionLabel,
-                    12.5f, M3.PRIMARY, true);
+                    Ui.SP_BODY, M3.PRIMARY, true);
             go.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
             go.setOnClickListener(v -> {
                 try {

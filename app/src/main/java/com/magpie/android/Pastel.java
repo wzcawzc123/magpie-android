@@ -212,14 +212,14 @@ final class Pastel {
         int boxDp = ui.dp(28);
         row.addView(box, new LinearLayout.LayoutParams(boxDp, boxDp));
 
-        android.widget.TextView t = ui.text(title, 15, M3.ON_SURFACE, true);
+        android.widget.TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(9);
         row.addView(t, tlp);
 
         if (trailing != null) {
-            row.addView(ui.text(trailing, 11, M3.ON_SURFACE_VARIANT, false));
+            row.addView(ui.text(trailing, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
         }
         return row;
     }

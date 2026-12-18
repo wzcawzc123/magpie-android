@@ -33,7 +33,7 @@ final class CheckinPanel {
         root.setBackground(ui.dialogBg());
         root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
 
-        TextView title = ui.text("签到状态检查", 17, M3.ON_SURFACE, true);
+        TextView title = ui.text("签到状态检查", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         root.addView(title);
         final LinearLayout summaryBox = ui.column();
         root.addView(summaryBox);
@@ -47,7 +47,7 @@ final class CheckinPanel {
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(360)));
 
         TextView note = ui.text("说明：只能补「今天」这一签；之前漏掉的上游不接受补签。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         note.setPadding(0, ui.dp(8), 0, 0);
         root.addView(note);
 
@@ -68,7 +68,7 @@ final class CheckinPanel {
         final Map<String, String> errs = new java.util.LinkedHashMap<>();
         final Runnable[] renderRef = new Runnable[1];
 
-        listBox.addView(ui.text("正在读取…", 12, M3.ON_SURFACE_VARIANT, false));
+        listBox.addView(ui.text("正在读取…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
 
         renderRef[0] = () -> {
             try {
@@ -76,7 +76,7 @@ final class CheckinPanel {
                 summaryBox.removeAllViews();
                 JSONObject state = stateRef[0];
                 if (state == null) {
-                    listBox.addView(ui.text("读不到签到状态。", 12, M3.ON_SURFACE_VARIANT, false));
+                    listBox.addView(ui.text("读不到签到状态。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
                     return;
                 }
                 List<String> pids = collectPids(state, provRef[0]);
@@ -96,7 +96,7 @@ final class CheckinPanel {
                 srow.setOrientation(LinearLayout.HORIZONTAL);
                 srow.setGravity(Gravity.CENTER_VERTICAL);
                 TextView sum = ui.text("今天未签 " + due + " 家 · 已签 " + done + " 家 · 已停用 " + off + " 家",
-                        12, M3.ON_SURFACE_VARIANT, false);
+                        Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
                 srow.addView(sum, new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 final int fdue = due;
@@ -141,7 +141,7 @@ final class CheckinPanel {
                 summaryBox.addView(srow);
 
                 if (pids.isEmpty()) {
-                    listBox.addView(ui.text("没有可签到的供应商。", 12, M3.ON_SURFACE_VARIANT, false));
+                    listBox.addView(ui.text("没有可签到的供应商。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
                     return;
                 }
 
@@ -165,7 +165,7 @@ final class CheckinPanel {
                     host.post(() -> {
                         listBox.removeAllViews();
                         summaryBox.removeAllViews();
-                        listBox.addView(ui.text("网关未运行，先启动网关。", 12,
+                        listBox.addView(ui.text("网关未运行，先启动网关。", Ui.SP_BODY,
                                 M3.ON_SURFACE_VARIANT, false));
                     });
                     return;
@@ -183,7 +183,7 @@ final class CheckinPanel {
                 AppTrace.add("ui", "checkin load !! " + t.getClass().getSimpleName());
                 host.post(() -> {
                     listBox.removeAllViews();
-                    listBox.addView(ui.text("读取失败。", 12, M3.ON_SURFACE_VARIANT, false));
+                    listBox.addView(ui.text("读取失败。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
                 });
             }
         });
@@ -203,7 +203,7 @@ final class CheckinPanel {
         item.addView(row);
 
         String name = displayName(pid, prov);
-        TextView nameView = ui.text(name, 13, M3.ON_SURFACE, true);
+        TextView nameView = ui.text(name, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         nameView.setSingleLine(true);
         nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(nameView, new LinearLayout.LayoutParams(
@@ -229,7 +229,7 @@ final class CheckinPanel {
             statusText[0] = "无记录 · 可补签";
         }
 
-        final TextView statusView = ui.text(statusText[0], 12, role, false);
+        final TextView statusView = ui.text(statusText[0], Ui.SP_BODY, role, false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.rightMargin = ui.dp(8);
@@ -261,7 +261,7 @@ final class CheckinPanel {
 
         String err = errs.get(pid);
         if (err != null && !err.isEmpty()) {
-            TextView e = ui.text(err, 11, M3.ERROR, false);
+            TextView e = ui.text(err, Ui.SP_CAPTION, M3.ERROR, false);
             e.setPadding(0, ui.dp(2), 0, 0);
             item.addView(e);
         }

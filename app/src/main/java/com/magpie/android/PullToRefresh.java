@@ -66,7 +66,7 @@ final class PullToRefresh extends FrameLayout {
         holder.addView(spinner, new android.widget.LinearLayout.LayoutParams(
                 ui.dp(18), ui.dp(18)));
 
-        label = ui.text("下拉刷新", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        label = ui.text("下拉刷新", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         label.setPadding(ui.dp(8), 0, 0, 0);
         holder.addView(label);
 

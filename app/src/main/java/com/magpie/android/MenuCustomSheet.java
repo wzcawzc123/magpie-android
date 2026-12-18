@@ -66,13 +66,13 @@ final class MenuCustomSheet {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView t = ui.text("自定义菜单", 18, M3.ON_SURFACE, true);
+        TextView t = ui.text("自定义菜单", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(4));
         root.addView(t);
 
         TextView hint = ui.text(
                 "勾上的项会出现在菜单里，按勾选顺序排列。「打开控制后台」「赞赏作者」「设置」固定保留，不能移除。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams hlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -107,7 +107,7 @@ final class MenuCustomSheet {
         btns.setGravity(Gravity.CENTER_VERTICAL);
         btns.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4));
 
-        TextView reset = ui.text("恢复默认", 13.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView reset = ui.text("恢复默认", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         reset.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
         reset.setOnClickListener(v -> {
             // 直接落盘，别让用户以为点了没反应（以前只是把勾选重置在面板里，
@@ -125,13 +125,13 @@ final class MenuCustomSheet {
 
         btns.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
-        TextView cancel = ui.text("取消", 14, M3.ON_SURFACE_VARIANT, false);
+        TextView cancel = ui.text("取消", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         cancel.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
         cancel.setOnClickListener(v -> dialog.dismiss());
         btns.addView(cancel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView save = ui.text("保存", 14, M3.PRIMARY, true);
+        TextView save = ui.text("保存", Ui.SP_BODY_LG, M3.PRIMARY, true);
         save.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
         save.setOnClickListener(v -> {
             Prefs.setMenuExtra(act, picked);
@@ -191,13 +191,13 @@ final class MenuCustomSheet {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(texts, tlp);
 
-        TextView t = ui.text(it.title, 15, M3.ON_SURFACE, false);
+        TextView t = ui.text(it.title, Ui.SP_TITLE, M3.ON_SURFACE, false);
         t.setSingleLine(true);
         texts.addView(t);
 
         String d = MenuAllSheet.desc(it.key);
         if (!d.isEmpty()) {
-            TextView s = ui.text(d, 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(d, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             s.setMaxLines(1);
             s.setEllipsize(android.text.TextUtils.TruncateAt.END);
             s.setLayoutParams(ui.matchWrap(2));

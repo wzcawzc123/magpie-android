@@ -100,12 +100,12 @@ final class AddProviderSheet {
         root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
-        TextView title = ui.text("添加供应商", 21, M3.ON_SURFACE, true);
+        TextView title = ui.text("添加供应商", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setPadding(ui.dp(4), 0, 0, ui.dp(4));
         root.addView(title);
 
         TextView sub = ui.text("选一家，填上它的 API key。地址和模型表 magpie 会自己铺好。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
         root.addView(sub);
 
@@ -181,11 +181,11 @@ final class AddProviderSheet {
         tlp.leftMargin = ui.dp(12);
         box.addView(texts, tlp);
 
-        TextView t = ui.text(name, 14.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         texts.addView(t);
 
-        TextView s = ui.text(note, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView s = ui.text(note, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLineSpacing(ui.dp(1), 1f);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
@@ -204,7 +204,7 @@ final class AddProviderSheet {
 
         TextView hint = ui.text("把 " + presetName + " 的 API key 贴进来。key 只存在手机的 "
                         + "magpie 数据目录里，不会上传。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         box.addView(hint);
 
@@ -237,7 +237,7 @@ final class AddProviderSheet {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.topMargin = ui.dp(8);
         box.addView(pasteBtn, plp);
-        final TextView pasteHint = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        final TextView pasteHint = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         pasteHint.setVisibility(android.view.View.GONE);
         LinearLayout.LayoutParams phlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

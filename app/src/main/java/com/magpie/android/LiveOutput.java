@@ -326,11 +326,11 @@ final class LiveOutput {
             Motion.startPulse(dot);   // 有请求在生成：呼吸
         }
 
-        TextView title = ui.text("实时输出", 13.5f, M3.ON_SURFACE, true);
+        TextView title = ui.text("实时输出", Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         head.addView(title);
 
         if (live != null) {
-            TextView badge = ui.text("回答中", 9.5f, M3.ON_PRIMARY, true);
+            TextView badge = ui.text("回答中", Ui.SP_TINY, M3.ON_PRIMARY, true);
             badge.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
             int px = ui.dp(7), py = ui.dp(2);
             badge.setPadding(px, py, px, py);
@@ -338,7 +338,7 @@ final class LiveOutput {
             blp.leftMargin = ui.dp(7);
             head.addView(badge, blp);
         } else {
-            TextView idle = ui.text("空闲", 10.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView idle = ui.text("空闲", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams ilp = ui.wrap();
             ilp.leftMargin = ui.dp(7);
             head.addView(idle, ilp);
@@ -352,7 +352,7 @@ final class LiveOutput {
 
         if (live == null) {
             TextView hint = ui.text("经 agent 发出请求后，这里显示它正在用的模型、实时速度和首字时间。",
-                    11, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             hint.setLineSpacing(ui.dp(2), 1f);
             hint.setLayoutParams(ui.matchWrap(6));
             card.addView(hint);
@@ -372,7 +372,7 @@ final class LiveOutput {
         tvModel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         modelRow.addView(tvModel, ui.weight(1));
         if (!effort.isEmpty()) {
-            TextView ev = ui.text(effort, 10, M3.ON_SURFACE_VARIANT, false);
+            TextView ev = ui.text(effort, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             ev.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_HIGH), 999,
                     ui.col(M3.OUTLINE_VARIANT), 1f));
             int px = ui.dp(7), py = ui.dp(2);
@@ -405,7 +405,7 @@ final class LiveOutput {
         // ---- 底部一行：已收内容（字节 + 估算 token + 多久前出字） ----
         String tail = tailText(live, now);
         if (!tail.isEmpty()) {
-            tvTail = ui.text(tail, 10.5f, M3.ON_SURFACE_VARIANT, false);
+            tvTail = ui.text(tail, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             tvTail.setLayoutParams(ui.matchWrap(2));
             card.addView(tvTail);
         }
@@ -458,9 +458,9 @@ final class LiveOutput {
     /** 「标签在上、等宽读数在下」的一格，挂到 row 上并返回那个读数 TextView。 */
     private TextView stat(LinearLayout row, String label, String value, int valueRole) {
         LinearLayout box = ui.column();
-        TextView l = ui.text(label, 9.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         box.addView(l);
-        TextView v = ui.mono(value, 11.5f, valueRole);
+        TextView v = ui.mono(value, Ui.SP_CAPTION, valueRole);
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         v.setLayoutParams(ui.matchWrap(3));

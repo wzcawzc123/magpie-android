@@ -74,11 +74,11 @@ final class Dlg {
         root.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18));
 
         if (title != null && !title.isEmpty()) {
-            TextView t = ui.text(title, 22, M3.ON_SURFACE, true);
+            TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
             root.addView(t);
         }
         if (sub != null && !sub.isEmpty()) {
-            TextView s = ui.text(sub, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLineSpacing(ui.dp(2), 1f);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -101,7 +101,7 @@ final class Dlg {
         }
 
         if (primaryLabel != null && !primaryLabel.isEmpty()) {
-            TextView primary = ui.textColor(primaryLabel, 15,
+            TextView primary = ui.textColor(primaryLabel, Ui.SP_TITLE,
                     ui.col(M3.ON_PRIMARY), true);
             primary.setBackground(primaryGradient(ui, 14));
             primary.setGravity(Gravity.CENTER);
@@ -131,7 +131,7 @@ final class Dlg {
             row.setLayoutParams(rlp);
             for (int i = 0; i < secondaryLabels.length; i++) {
                 final int idx = i;
-                TextView b = ui.text(secondaryLabels[i], 14, M3.ON_SURFACE, true);
+                TextView b = ui.text(secondaryLabels[i], Ui.SP_BODY_LG, M3.ON_SURFACE, true);
                 b.setBackground(ui.card(14));
                 b.setGravity(Gravity.CENTER);
                 b.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(12));
@@ -212,11 +212,11 @@ final class Dlg {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(11);
         row.addView(texts, tlp);
-        TextView t = ui.text(title, 14.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         texts.addView(t);
         if (sub != null && !sub.isEmpty()) {
-            TextView s = ui.text(sub, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setSingleLine(true);
             s.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(s);
@@ -230,7 +230,7 @@ final class Dlg {
         LinearLayout row = ui.row();
         row.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 12));
         row.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
-        TextView t = ui.text(text, 13.5f, M3.ON_SURFACE, false);
+        TextView t = ui.text(text, Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         t.setTypeface(Typeface.MONOSPACE);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -238,7 +238,7 @@ final class Dlg {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(t, tlp);
         if (copyLabel != null && !copyLabel.isEmpty()) {
-            TextView copy = ui.textColor(copyLabel, 12,
+            TextView copy = ui.textColor(copyLabel, Ui.SP_BODY,
                     ui.col(M3.ON_PRIMARY_CONTAINER), true);
             copy.setBackground(ui.round(ui.col(M3.PRIMARY_CONTAINER), 999));
             copy.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));

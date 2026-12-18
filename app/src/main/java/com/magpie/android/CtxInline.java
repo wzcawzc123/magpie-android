@@ -40,11 +40,11 @@ final class CtxInline {
                 ui.col(M3.OUTLINE_VARIANT), 1f);
         ui.clickable(header, hbg);
 
-        final TextView arrow = ui.text(exp ? "\u25BE" : "\u25B8", 12, M3.ON_SURFACE_VARIANT, false);
+        final TextView arrow = ui.text(exp ? "\u25BE" : "\u25B8", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         arrow.setPadding(0, 0, ui.dp(6), 0);
         header.addView(arrow);
 
-        TextView title = ui.text("上下文窗口", 12.5f, M3.ON_SURFACE, true);
+        TextView title = ui.text("上下文窗口", Ui.SP_BODY, M3.ON_SURFACE, true);
         header.addView(title);
 
         String summary;
@@ -54,7 +54,7 @@ final class CtxInline {
             int pct = Math.round(tokens * 100f / window);
             summary = NativeData.tokens(tokens) + " / " + NativeData.tokens(window) + " · " + pct + "%";
         }
-        TextView sum = ui.text(summary, 11, M3.ON_SURFACE_VARIANT, false);
+        TextView sum = ui.text(summary, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         sum.setSingleLine(true);
         sum.setGravity(Gravity.END);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(

@@ -228,7 +228,7 @@ final class PluginMarkdown {
     }
 
     private void addCodeBlock(String code) {
-        TextView tv = ui.textColor(code, 11.5f, codeFg, false);
+        TextView tv = ui.textColor(code, Ui.SP_CAPTION, codeFg, false);
         tv.setTypeface(Typeface.MONOSPACE);
         tv.setLineSpacing(0, 1.35f);
         tv.setHorizontallyScrolling(true);
@@ -398,7 +398,7 @@ final class PluginMarkdown {
             String cell = c < cells.length ? cells[c] : "";
             SpannableStringBuilder sb = new SpannableStringBuilder();
             boolean hasLink = inline(cell, sb, 0);
-            TextView tv = ui.textColor("", 12f, header ? headColor : bodyColor, header);
+            TextView tv = ui.textColor("", Ui.SP_BODY, header ? headColor : bodyColor, header);
             tv.setText(sb);
             tv.setLineSpacing(0, 1.35f);
             tv.setPadding(ui.dp(9), ui.dp(6), ui.dp(9), ui.dp(6));

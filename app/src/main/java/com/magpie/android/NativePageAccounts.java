@@ -232,7 +232,7 @@ final class NativePageAccounts extends NativePage {
                         checkinState = cCheck;
                     }
                     render(cqArr);
-                    cacheHint = ui.text("缓存 · 更新中…", 10.5f, M3.ON_SURFACE_VARIANT, false);
+                    cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                     cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), 0);
                     content.addView(cacheHint, 0);
                 });
@@ -481,7 +481,7 @@ final class NativePageAccounts extends NativePage {
 
             TextView foot = ui.text("额度由各家供应商接口读取，可能滞后几分钟；"
                             + "点账号那一行展开明细，右边「刷新」重读单个账号。",
-                    11, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             foot.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
             foot.setLineSpacing(ui.dp(2), 1f);
             content.addView(foot, new LinearLayout.LayoutParams(
@@ -542,7 +542,7 @@ final class NativePageAccounts extends NativePage {
         // 为什么不塞进 stat 的小标签：那行只有 11sp 一截宽度，写不下「剩余 1710 / 10903 积分」，
         // 单独一行反而能写全，也不会把 15/8 那两个数字的基线拉歪。
         if (!tot.note.isEmpty()) {
-            TextView note = ui.text(tot.note, 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView note = ui.text(tot.note, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             note.setSingleLine(true);
             note.setEllipsize(android.text.TextUtils.TruncateAt.END);
             note.setLayoutParams(ui.matchWrap(6));
@@ -559,7 +559,7 @@ final class NativePageAccounts extends NativePage {
         bar.setOnClickListener(v -> showCheckinSheet());
 
         bar.addView(ui.dot(anyOn ? M3.TERTIARY : M3.OUTLINE_VARIANT, 6));
-        TextView sub = ui.text(anyOn ? "自动签到已开启" : "自动签到未开启", 12,
+        TextView sub = ui.text(anyOn ? "自动签到已开启" : "自动签到未开启", Ui.SP_BODY,
                 anyOn ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams slp = ui.wrap();
         slp.leftMargin = ui.dp(6);
@@ -567,12 +567,12 @@ final class NativePageAccounts extends NativePage {
         bar.addView(new View(host), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
         // 「签到站」入口：塞在这一行原有的空白里，不新增行、不改变卡片高度。
-        TextView wbEntry = ui.text("签到站 ›", 12, M3.PRIMARY, true);
+        TextView wbEntry = ui.text("签到站 ›", Ui.SP_BODY, M3.PRIMARY, true);
         wbEntry.setPadding(ui.dp(6), ui.dp(2), ui.dp(12), ui.dp(2));
         wbEntry.setOnClickListener(v -> WbCenter.show(host, ui));
         bar.addView(wbEntry);
 
-        bar.addView(ui.text("设置 ›", 12, M3.PRIMARY, false));
+        bar.addView(ui.text("设置 ›", Ui.SP_BODY, M3.PRIMARY, false));
 
         card.addView(bar);
         return wrap;
@@ -596,7 +596,7 @@ final class NativePageAccounts extends NativePage {
 
         TextView tip = ui.text("打开后 magpie 每天自动帮这家账号签到领积分；"
                         + "也可以在下面的供应商卡片上手动点「签到」。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         tip.setLayoutParams(ui.matchWrap(10));
         box.addView(tip);
@@ -679,7 +679,7 @@ final class NativePageAccounts extends NativePage {
             if (offN > 0) {
                 // 账号级单独关掉的提示：Switch 多行不可靠，另起一行小字
                 TextView offTip = ui.text(offN + " 个账号已单独关闭（在网页供应商详情里改）",
-                        11, M3.TERTIARY, false);
+                        Ui.SP_CAPTION, M3.TERTIARY, false);
                 offTip.setPadding(ui.dp(4), 0, 0, ui.dp(8));
                 list.addView(offTip);
             }
@@ -887,7 +887,7 @@ final class NativePageAccounts extends NativePage {
         clp.rightMargin = ui.dp(5);
         btn.addView(chip, clp);
 
-        TextView t = ui.text(text, 12f, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(text, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         t.setSingleLine(true);
@@ -957,12 +957,12 @@ final class NativePageAccounts extends NativePage {
         root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
-        TextView title = ui.text("全部模型", 21, M3.ON_SURFACE, true);
+        TextView title = ui.text("全部模型", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setPadding(ui.dp(4), 0, 0, ui.dp(4));
         root.addView(title);
 
         TextView sub = ui.text("显示名 / provider id / 模型 id · 全收写法",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
         root.addView(sub);
 
@@ -1011,12 +1011,12 @@ final class NativePageAccounts extends NativePage {
         card.setLayoutParams(lp);
 
         LinearLayout head = ui.row();
-        TextView t = ui.text(pname, 14.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(pname, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView wild = ui.mono(pid + "/*", 10.5f, M3.PRIMARY);
+        TextView wild = ui.mono(pid + "/*", Ui.SP_TINY, M3.PRIMARY);
         wild.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager)
                     host.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
@@ -1028,12 +1028,12 @@ final class NativePageAccounts extends NativePage {
         head.addView(wild);
         card.addView(head);
 
-        TextView pidLine = ui.mono("provider id: " + pid, 10.5f, M3.ON_SURFACE_VARIANT);
+        TextView pidLine = ui.mono("provider id: " + pid, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
         pidLine.setLayoutParams(ui.matchWrap(3));
         card.addView(pidLine);
 
         if (models.length() == 0) {
-            TextView none = ui.text("（没有模型）", 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView none = ui.text("（没有模型）", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             none.setLayoutParams(ui.matchWrap(6));
             card.addView(none);
             return card;
@@ -1067,7 +1067,7 @@ final class NativePageAccounts extends NativePage {
 
         LinearLayout top = ui.row();
 
-        TextView mn = ui.text(mname, 12.5f, M3.ON_SURFACE, true);
+        TextView mn = ui.text(mname, Ui.SP_BODY, M3.ON_SURFACE, true);
         mn.setSingleLine(true);
         mn.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(mn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1101,7 +1101,7 @@ final class NativePageAccounts extends NativePage {
 
         row.addView(top);
 
-        TextView mi = ui.mono(mid, 10.5f, M3.ON_SURFACE_VARIANT);
+        TextView mi = ui.mono(mid, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
         mi.setSingleLine(true);
         mi.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mi.setLayoutParams(ui.matchWrap(2));
@@ -1120,7 +1120,7 @@ final class NativePageAccounts extends NativePage {
     }
 
     private View capPill(String s, int bg, int fg) {
-        TextView t = ui.text(s, 9.5f, fg, true);
+        TextView t = ui.text(s, Ui.SP_TINY, fg, true);
         t.setBackground(ui.round(ui.col(bg), 999));
         int px = ui.dp(6), py = ui.dp(2);
         t.setPadding(px, py, px, py);
@@ -1380,7 +1380,7 @@ final class NativePageAccounts extends NativePage {
         hlp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
         header.setLayoutParams(hlp);
 
-        TextView arrow = ui.text("", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         headerRow.addView(arrow, new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
 
@@ -1393,7 +1393,7 @@ final class NativePageAccounts extends NativePage {
         tlp.leftMargin = ui.dp(10);
         headerRow.addView(titleBox, tlp);
 
-        TextView title = ui.text(name, 15, M3.ON_SURFACE, true);
+        TextView title = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(title);
@@ -1726,7 +1726,7 @@ final class NativePageAccounts extends NativePage {
         // ---- 标题行：箭头 + 名字 + 摘要 + 刷新 ----
         LinearLayout head = ui.row();
 
-        TextView arrow = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         head.addView(arrow, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
 
@@ -1736,7 +1736,7 @@ final class NativePageAccounts extends NativePage {
         tlp.leftMargin = ui.dp(2);
         head.addView(titleBox, tlp);
 
-        TextView name = ui.text(title, 14f,
+        TextView name = ui.text(title, Ui.SP_BODY_LG,
                 providerOff ? M3.ON_SURFACE_VARIANT : M3.ON_SURFACE, true);
         name.setSingleLine(true);
         // END 比 MIDDLE 好读：中间省略后只剩首尾几个字，认不出是谁
@@ -1937,13 +1937,13 @@ final class NativePageAccounts extends NativePage {
 
         String err = NativeData.str(q, "error", "");
         if (!err.isEmpty()) {
-            TextView e = ui.text(err, 11.5f, M3.ERROR, false);
+            TextView e = ui.text(err, Ui.SP_CAPTION, M3.ERROR, false);
             e.setLayoutParams(ui.matchWrap(8));
             e.setLineSpacing(ui.dp(2), 1f);
             body.addView(e);
             if (NativeData.flag(q, "readDeferred")) {
                 TextView d = ui.text("这次没有去请求供应商，用的是上次读到的值。",
-                        10.5f, M3.ON_SURFACE_VARIANT, false);
+                        Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 d.setLayoutParams(ui.matchWrap(4));
                 body.addView(d);
             }
@@ -2006,7 +2006,7 @@ final class NativePageAccounts extends NativePage {
 
         if (windows.length() == 0) {
             TextView t = ui.text("这个账号没有可读的额度窗口（可能只是登录态，也可能是"
-                    + "供应商暂时不给数据）。", 11, M3.ON_SURFACE_VARIANT, false);
+                    + "供应商暂时不给数据）。", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(8));
             t.setLineSpacing(ui.dp(2), 1f);
             body.addView(t);
@@ -2023,7 +2023,7 @@ final class NativePageAccounts extends NativePage {
                 if (!u2.isEmpty()) {
                     line += "（" + u2 + "过期）";
                 }
-                TextView t = ui.text(line, 10.5f, M3.ON_TERTIARY_CONTAINER, false);
+                TextView t = ui.text(line, Ui.SP_TINY, M3.ON_TERTIARY_CONTAINER, false);
                 t.setBackground(ui.round(ui.col(M3.TERTIARY_CONTAINER), 10));
                 int p = ui.dp(8);
                 t.setPadding(p, p / 2, p, p / 2);
@@ -2249,7 +2249,7 @@ final class NativePageAccounts extends NativePage {
         String unit = Zh.of(NativeData.str(win, "unit", ""));
 
         LinearLayout head = ui.row();
-        head.addView(ui.text(name, 12, M3.ON_SURFACE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(ui.text(name, Ui.SP_BODY, M3.ON_SURFACE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         String right;
         int color;
@@ -2270,7 +2270,7 @@ final class NativePageAccounts extends NativePage {
             right = NativeData.percent(remaining) + " 剩余";
             color = ui.quotaColor(remaining);
         }
-        TextView rightView = ui.textColor(right, 11.5f, color, true);
+        TextView rightView = ui.textColor(right, Ui.SP_CAPTION, color, true);
         rightView.setSingleLine(true);
         rightView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(rightView);
@@ -2381,11 +2381,11 @@ final class NativePageAccounts extends NativePage {
 
     private View emptyState() {
         LinearLayout card = ui.cardWithMargin();
-        card.addView(ui.text("还没有账号", 16, M3.ON_SURFACE, true));
+        card.addView(ui.text("还没有账号", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView t = ui.text("magpie 的账号是「登录态」：Codex、Claude Code 这些客户端登录过，"
                         + "magpie 会接手它们已经登好的那份，所以这里通常直接就有东西。"
                         + "如果真的是空的，先去网页界面里加一个供应商或登录一个客户端。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(10));
         t.setLineSpacing(ui.dp(3), 1f);
         card.addView(t);
@@ -2402,10 +2402,10 @@ final class NativePageAccounts extends NativePage {
 
     private View howToAdd() {
         LinearLayout card = ui.cardWithMargin();
-        card.addView(ui.text("原生界面的边界", 13, M3.ON_SURFACE, true));
+        card.addView(ui.text("原生界面的边界", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
         TextView t = ui.text("这一页只负责「看」和「重读额度」。加供应商、登录账号、改额度上限"
                         + "这些动作在网页界面里更完整，也更好操作。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(8));
         t.setLineSpacing(ui.dp(2), 1f);
         card.addView(t);

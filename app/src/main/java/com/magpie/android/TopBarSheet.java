@@ -88,7 +88,7 @@ final class TopBarSheet {
                                 new LinearLayout.LayoutParams(ui.dp(14), ui.dp(14)));
                         TextView tip = ui.text(
                                 "下次想改这里：长按左上角的喜鹊图标即可打开",
-                                11.5f, M3.ON_SURFACE_VARIANT, false);
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                         tlp.leftMargin = ui.dp(6);
@@ -124,8 +124,8 @@ final class TopBarSheet {
         LinearLayout texts = ui.column();
         texts.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        texts.addView(ui.text(name, 13.5f, M3.ON_SURFACE, true));
-        TextView d = ui.text(desc, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(name, Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView d = ui.text(desc, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         d.setLayoutParams(ui.matchWrap(2));
         texts.addView(d);
         row.addView(texts);

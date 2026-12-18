@@ -1002,7 +1002,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         header.addView(new View(this), new LinearLayout.LayoutParams(0,
                 ui.dp(1), 1f));
 
-        TextView title = ui.textFixed("Magpie", 18, M3.ON_SURFACE, true);
+        TextView title = ui.textFixed("Magpie", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         // 大字体/窄屏时宁可省略号，也不逐字换行
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1026,7 +1026,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         stateRow.addView(stateText, slp);
         titles.addView(stateRow);
 
-        gwPill = ui.textFixed("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        gwPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(gwPill, R.drawable.ic_gauge, Pastel.SKY);
         gwPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         gwPill.setGravity(Gravity.CENTER);
@@ -1060,7 +1060,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 中间的「插件」胶囊：和「局域网」同一套样式，点一下直接开网页的
         // 插件页（插件安装、登录、开关都在那里，原生做不完）。
         // 与「网关」胶囊同款：SURFACE 底 + OUTLINE_VARIANT 描边，三个按钮颜色一致
-        pluginPill = ui.textFixed("插件", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        pluginPill = ui.textFixed("插件", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(pluginPill, R.drawable.ic_plug, Pastel.VIOLET);
         pluginPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         pluginPill.setGravity(Gravity.CENTER);
@@ -1071,7 +1071,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             header.addView(pluginPill, plp);
         }
 
-        lanPill = ui.textFixed("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        lanPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(lanPill, R.drawable.ic_radio, Pastel.MINT);
         lanPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         lanPill.setGravity(Gravity.CENTER);
@@ -1086,7 +1086,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 文案只用两个字：顶栏四个胶囊并排，四个字会把「局域网」挤出去。
         // 配色和另外三个一致（pastelPill + 色相），不用旧的灰底灰字。
         if (Prefs.topbarOn(this, Prefs.TOP_CONSOLE)) {
-            TextView consolePill = ui.textFixed("后台", 11.5f,
+            TextView consolePill = ui.textFixed("后台", Ui.SP_CAPTION,
                     M3.ON_SURFACE_VARIANT, false);
             ui.pastelPill(consolePill, R.drawable.ic_monitor_cog, Pastel.SAND);
             consolePill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
@@ -1097,7 +1097,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             header.addView(consolePill, clp);
         }
 
-        TextView menu = ui.textFixed("\u22EE", 20, M3.ON_SURFACE_VARIANT, true);
+        TextView menu = ui.textFixed("\u22EE", Ui.SP_SUBTITLE, M3.ON_SURFACE_VARIANT, true);
         menuBtn = menu;
         menu.setGravity(Gravity.CENTER);
         menu.setBackgroundResource(selectableItemBackground());
@@ -1199,7 +1199,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             android.widget.ImageView glyph = ui.icon(glyphs[i], M3.ON_SURFACE_VARIANT, 22);
             item.addView(glyph);
 
-            TextView t = ui.textFixed(names[i], 11.5f, M3.ON_SURFACE_VARIANT, true);
+            TextView t = ui.textFixed(names[i], Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, true);
             t.setGravity(Gravity.CENTER);
             t.setIncludeFontPadding(false);
             LinearLayout.LayoutParams tlp = ui.wrap();
@@ -1466,9 +1466,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             titleText = "⚠ 端口 " + port + " 被「" + owner + "」占用";
             bodyText = "请先关闭「" + owner + "」，或在设置里换一个端口。";
         }
-        TextView title = ui.text(titleText, 13, M3.ON_ERROR_CONTAINER, true);
+        TextView title = ui.text(titleText, Ui.SP_BODY_LG, M3.ON_ERROR_CONTAINER, true);
         card.addView(title);
-        TextView body = ui.text(bodyText, 11.5f, M3.ON_ERROR_CONTAINER, false);
+        TextView body = ui.text(bodyText, Ui.SP_CAPTION, M3.ON_ERROR_CONTAINER, false);
         body.setLineSpacing(ui.dp(2), 1f);
         body.setLayoutParams(ui.matchWrap(4));
         card.addView(body);
@@ -2116,7 +2116,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         LinearLayout box = ui.column();
         LinearLayout head = ui.row();
         head.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(6));
-        head.addView(ui.text("magpie 日志（最后 200 行）", 18, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(ui.text("magpie 日志（最后 200 行）", Ui.SP_SUBTITLE, M3.ON_SURFACE, true), ui.weight(1));
         box.addView(head);
         LinearLayout scWrap = ui.column();
         scWrap.addView(sc, new LinearLayout.LayoutParams(
@@ -2125,7 +2125,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
         LinearLayout actions = ui.row();
         actions.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(10));
-        TextView copy = ui.text("复制全部", 13.5f, M3.PRIMARY, true);
+        TextView copy = ui.text("复制全部", Ui.SP_BODY_LG, M3.PRIMARY, true);
         copy.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -2136,17 +2136,17 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         });
         actions.addView(copy, ui.weight(1));
 
-        TextView diag = ui.text("导出诊断包", 13.5f, M3.PRIMARY, true);
+        TextView diag = ui.text("导出诊断包", Ui.SP_BODY_LG, M3.PRIMARY, true);
         diag.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         diag.setOnClickListener(v -> confirmAndDiagnose());
         actions.addView(diag, ui.weight(1));
 
-        TextView report = ui.text("上报问题", 13.5f, M3.PRIMARY, true);
+        TextView report = ui.text("上报问题", Ui.SP_BODY_LG, M3.PRIMARY, true);
         report.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         report.setOnClickListener(v -> ReportIssue.show(this, ui));
         actions.addView(report, ui.weight(1));
 
-        TextView close = ui.text("关闭", 13.5f, M3.PRIMARY, true);
+        TextView close = ui.text("关闭", Ui.SP_BODY_LG, M3.PRIMARY, true);
         close.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         close.setOnClickListener(v -> {
             if (v.getTag() instanceof android.app.Dialog) {
@@ -2219,12 +2219,12 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         TextView t1 = ui.text("这是给 AI 软件看的现场端口：手机上的 AI 助手"
                         + "（或电脑上的 AI）连上来，就能自己读 magpie 的日志、"
                         + "崩溃记录、插件状态，不用你截图描述。",
-                13, M3.ON_SURFACE, false);
+                Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         t1.setLineSpacing(ui.dp(2), 1f);
         t1.setLayoutParams(ui.matchWrap(8));
         box.addView(t1);
 
-        TextView t2 = ui.text("会用的（AI 软件支持自定义地址）：", 13,
+        TextView t2 = ui.text("会用的（AI 软件支持自定义地址）：", Ui.SP_BODY_LG,
                 M3.ON_SURFACE, true);
         t2.setPadding(0, ui.dp(10), 0, ui.dp(2));
         box.addView(t2);
@@ -2232,18 +2232,18 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         TextView steps = ui.text("1. 在 AI 软件里让它「访问下面这个地址」\n"
                         + "2. 把地址发给它，AI 自己 curl 读取\n"
                         + "3. 然后 AI 会直接告诉你 magpie 哪里出了问题",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         steps.setLineSpacing(ui.dp(2), 1f);
         steps.setLayoutParams(ui.matchWrap(8));
         box.addView(steps);
 
-        TextView t3 = ui.text("不会用的（最简单）：", 13, M3.ON_SURFACE, true);
+        TextView t3 = ui.text("不会用的（最简单）：", Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         t3.setPadding(0, ui.dp(10), 0, ui.dp(2));
         box.addView(t3);
 
         TextView t4 = ui.text("点下面的「复制地址」，把整条粘给 AI 软件对话里，"
                         + "加一句「帮我排查 magpie 的问题」就行。剩下的 AI 自己来。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t4.setLineSpacing(ui.dp(2), 1f);
         t4.setLayoutParams(ui.matchWrap(10));
         box.addView(t4);
@@ -2267,7 +2267,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         if (Prefs.lan(this)) {
             TextView lan = ui.text("已开放局域网：同一 Wi-Fi 下的设备都能连这个端口"
                             + "（地址里的 key 就是密码，别发到公开群）。",
-                    11.5f, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             lan.setPadding(0, ui.dp(8), 0, 0);
             box.addView(lan);
         }
@@ -2351,7 +2351,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             if (res != 0) {
                 row.addView(ui.icon(res, M3.ON_SURFACE_VARIANT, 16));
             }
-            TextView t = ui.text(items[i][1], 12.5f, M3.ON_SURFACE, false);
+            TextView t = ui.text(items[i][1], Ui.SP_BODY, M3.ON_SURFACE, false);
             t.setLineSpacing(ui.dp(1), 1f);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -2366,7 +2366,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
         TextView note = ui.text("诊断可能耗时较久（几十秒）。包里的密钥、Token、"
                         + "密码、账号都会自动脱敏或打码，但其余信息仍是你的真实环境数据。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         note.setLineSpacing(ui.dp(2), 1f);
         note.setLayoutParams(ui.matchWrap(4));
         box.addView(note);
@@ -2395,7 +2395,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         int pad = ui.dp(20);
         box.setPadding(pad, ui.dp(8), pad, ui.dp(4));
 
-        final TextView pct = ui.text("0%", 30, M3.PRIMARY, true);
+        final TextView pct = ui.text("0%", Ui.SP_HERO, M3.PRIMARY, true);
         box.addView(pct);
 
         final ProgressBar pb = new ProgressBar(this, null,
@@ -2411,7 +2411,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         plp.topMargin = ui.dp(8);
         box.addView(pb, plp);
 
-        final TextView step = ui.text("准备中…", 12, M3.ON_SURFACE_VARIANT, false);
+        final TextView step = ui.text("准备中…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         step.setLayoutParams(ui.matchWrap(10));
         box.addView(step);
 
@@ -2584,7 +2584,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 DiagnosticsPack.QQ_GROUP_URL));
 
         TextView lic = ui.text("magpie 核心：Copyright © 2026 yetone · MIT License",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         lic.setLayoutParams(ui.matchWrap(14));
         box.addView(lic);
 
@@ -2592,7 +2592,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                         + "四页界面由外壳直接调本机 magpie 的 HTTP 接口绘制；"
                         + "插件安装、隐私脱敏、同步备份等深度功能在「⋮ → 打开控制后台」的网页里。\n"
                         + "所有数据都来自本机 127.0.0.1，不出手机。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         note.setLayoutParams(ui.matchWrap(8));
         note.setLineSpacing(ui.dp(2), 1f);
         box.addView(note);
@@ -2614,10 +2614,10 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         LinearLayout row = ui.column();
         row.setLayoutParams(ui.matchWrap(10));
 
-        TextView l = ui.text(label, 12, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         row.addView(l);
 
-        TextView a = ui.text(shown, 13.5f, M3.PRIMARY, true);
+        TextView a = ui.text(shown, Ui.SP_BODY_LG, M3.PRIMARY, true);
         a.setPadding(0, ui.dp(2), 0, 0);
         a.setBackgroundResource(selectableItemBackground());
         a.setOnClickListener(v -> {
