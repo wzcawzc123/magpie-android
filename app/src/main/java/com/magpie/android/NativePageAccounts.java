@@ -1416,11 +1416,14 @@ final class NativePageAccounts extends NativePage {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // 上下不再留 4dp：外层 wrap 已经有 8dp，叠起来会松一倍。
         // 左右保留缩进。
-        hlp.setMargins(ui.dp(INDENT_L1), 0, ui.dp(INDENT_L1), 0);
+        // cardBg 的主体比 View 左右各内缩 2.5dp（留白画阴影），所以这里要把
+        // 边距等量减回来，否则一级卡肉眼看到的白卡比子卡窄一圈 —— 用户反馈
+        // 「子卡片变短了」就是这个：子卡用普通 drawable 不缩，一级卡缩了。
+        int ins = Math.round(ui.dp(Ui.SHADOW_INSET_DP));
+        hlp.setMargins(Math.max(0, ui.dp(INDENT_L1) - ins), 0,
+                Math.max(0, ui.dp(INDENT_L1) - ins), 0);
         header.setLayoutParams(hlp);
-        // cardBg 的主体比 View 内缩 2.5dp 左右（留白画阴影），内容要跟着
-        // 往里让一点，否则贴着「看不见的边界」显得偏外。
-        int ins = Math.round(ui.dp(2.5f));
+        // 内容跟着内缩往里让，文字不会贴到「看不见的边界」
         header.setPadding(ins, 0, ins, ins * 2);
 
         TextView arrow = ui.text("", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
