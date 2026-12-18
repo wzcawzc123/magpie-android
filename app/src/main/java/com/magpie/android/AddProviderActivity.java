@@ -368,17 +368,23 @@ public class AddProviderActivity extends Activity {
                 final MagpieApi.Result r = MagpieApi.post(this, "/api/plugins/mirror",
                         "{\"on\":" + checked + "}", 20000);
                 runOnUiThread(() -> {
-                    mirrorBusy = false;
-                    mirrorSw.setEnabled(true);
                     android.util.Log.i("MirrorTgl", "POST mirror → "
                             + (r == null ? "null" : ("code=" + r.code)));
                     if (r == null || !r.ok()) {
+                        // 回滚时 mirrorBusy 必须还是 true —— ToggleSwitch 是
+                        // CompoundButton，setChecked 会同步回调监听器。
+                        // 先把 busy 清掉再回滚，回滚就会被当成用户点击，
+                        // 再发一次相反的 POST；接口持续失败时无限乒乓。
                         mirrorSw.setChecked(!checked);
+                        mirrorBusy = false;
+                        mirrorSw.setEnabled(true);
                         toast(r == null || r.error == null
                                 ? "设不上：核心未响应" : "设不上：" + r.error);
                         return;
                     }
                     chinaMirror = checked;
+                    mirrorBusy = false;
+                    mirrorSw.setEnabled(true);
                     toast(checked ? "国内镜像已开：插件走国内源" : "国内镜像已关：插件走国际源");
                 });
             }, "mirror-write").start();
@@ -3032,14 +3038,26 @@ public class AddProviderActivity extends Activity {
     // 供应商页
     // ------------------------------------------------------------------
 
+    /** loadCatalog 被挡下时置位，本轮结束后补跑一次（写操作后的刷新不能丢）。 */
+    private boolean catalogPending = false;
+
     private void loadCatalog() {
-        if (catalogLoading) return;
+        if (catalogLoading) {
+            // 删除 / 保存供应商后立刻刷新，撞上正在跑的加载就会丢，
+            // 旧结果回填让刚删掉的供应商「复活」。
+            catalogPending = true;
+            return;
+        }
         catalogLoading = true;
         renderProviders();
         bg(() -> {
             MagpieApi.Result r = MagpieApi.providersFull(this);
             onUi(() -> {
                 catalogLoading = false;
+                if (catalogPending) {
+                    catalogPending = false;
+                    loadCatalog();   // 补跑被挡下的那次
+                }
                 if (r.ok() && r.json() != null
                         && arr(r.json(), "presets").length() > 0) {
                     catalog = r.json();
@@ -3707,11 +3725,14 @@ public class AddProviderActivity extends Activity {
             return;
         }
 
-        int from = presetPage * PAGE_SIZE;
-        if (from >= items.size()) {
+        // 渲染「累计区间」而不是「当前页」：每次重画都从第 0 个画到
+        // (presetPage+1)*PAGE_SIZE。原来只画当前页 + 无条件 presetPage++，
+        // 展开卡片 / 开关回读 / 额度重画都会推进游标，约 7 次重画后
+        // from>=items.size() 直接 return，预设区整段消失。
+        int to = Math.min(items.size(), (presetPage + 1) * PAGE_SIZE);
+        if (to <= 0) {
             return;
         }
-        int to = Math.min(items.size(), from + PAGE_SIZE);
 
         // 段的标题：只在这一批的第一条属于该组时插入
         java.util.Set<String> titled = new java.util.HashSet<>();
@@ -3743,7 +3764,7 @@ public class AddProviderActivity extends Activity {
                 }
             }
         }
-        for (int i = from; i < to; i++) {
+        for (int i = 0; i < to; i++) {
             String tag = i < tags.size() ? tags.get(i)[0] : "";
             if (!tag.isEmpty() && titled.add(tag)) {
                 int cnt = 0;
@@ -3754,7 +3775,8 @@ public class AddProviderActivity extends Activity {
             }
             list.addView(presetRow(items.get(i)));
         }
-        presetPage++;
+        // 游标不再在这里推进 —— 普通重画（展开卡片、开关回读、额度刷新）
+        // 也会走这个函数，推进就会一跳跳好几页。只有 watchMore 续画时才 +1。
 
         if (to < items.size()) {
             int rest = items.size() - to;
@@ -3780,8 +3802,9 @@ public class AddProviderActivity extends Activity {
             int[] sl = new int[2];
             sv.getLocationInWindow(sl);
             int markerTop = ml[1] - sl[1] + sv.getScrollY();
-            // 距离底部还有 1.5 屏以内就续画
+            // 距离底部还有 1.5 屏以内就续画下一批
             if (sv.getScrollY() + sv.getHeight() * 1.5f >= markerTop) {
+                presetPage++;      // 只有这里推进分页游标
                 renderProviders();
             }
         });
@@ -7417,9 +7440,16 @@ public class AddProviderActivity extends Activity {
             cell.addView(ui.text("—", Ui.SP_BODY, M3.ON_SURFACE, false));
             return cell;
         }
+        final boolean[] busy = {false};
         ToggleSwitch t = new ToggleSwitch(this, ui, entry.optBoolean("auto"));
         t.setLayoutParams(ui.matchWrap(4));
         t.setOnCheckedChangeListener((btn, on) -> {
+            // 请求进行中就别再发：快速连拨会乱序，回滚也会打乱状态
+            if (busy[0]) {
+                return;
+            }
+            busy[0] = true;
+            btn.setEnabled(false);
             JSONObject body = new JSONObject();
             try { body.put("spec", str(entry, "spec")); body.put("value", on ? "on" : "off"); }
             catch (Exception ignored) { }
@@ -7434,9 +7464,12 @@ public class AddProviderActivity extends Activity {
                         loadPlugins();
                         loadCatalog();
                     } else {
-                        // 失败：把开关拨回去
+                        // 失败：先把开关拨回去，再解除 busy。
+                        // 顺序反了的话 setChecked 会回调监听器再发一次请求。
                         btn.setChecked(!on);
                     }
+                    busy[0] = false;
+                    btn.setEnabled(true);
                 });
             });
         });
@@ -7683,13 +7716,18 @@ public class AddProviderActivity extends Activity {
                     status.setText(str(o, "error"));
                     return;
                 }
+                // 先把这一题的答案记下来，再决定下一步 ——
+                // 原来 put 写在 prompt==null 的 return 之后，最后一题
+                // （如选地区/套餐）的答案会被丢掉，核心按缺省走或干脆失败。
+                if (key != null) {
+                    inputs.put(key, value);
+                }
                 JSONObject prompt = o.optJSONObject("prompt");
                 if (prompt == null) {
                     showPluginSignInStart(sub, method, methodIndex, inputs,
                             status, formBox);
                     return;
                 }
-                if (key != null) inputs.put(key, value);
                 renderPromptQuestion(sub, method, methodIndex, inputs, prompt,
                         status, formBox);
             });

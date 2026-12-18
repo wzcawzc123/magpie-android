@@ -565,6 +565,14 @@ final class PluginTools {
                 }
             }
         }
+        // 核心刚启动 / 升级中 / 插件还没加载完时会返回 {"plugins":[]}。
+        // 这时如果照常清理，所有本地导入的插件副本都会被删光 ——
+        // 而且是从磁盘删，不可恢复。所以空列表一律跳过。
+        if (specs.isEmpty() && !imported.isEmpty()) {
+            GatewayService.appendLog(
+                    "跳过本地插件清理：核心返回空列表（" + imported.size() + " 个副本保留）");
+            return;
+        }
         for (String name : new HashSet<>(imported)) {
             String needle = "/plugins-local/" + name;
             boolean present = false;
@@ -708,9 +716,13 @@ final class PluginTools {
                 String childId = c.getString(0);
                 String name = c.getString(1);
                 String mime = c.getString(2);
-                // 内部文件名一律原样保留（不 sanitize，否则会改坏插件内部资源）；只拒绝含 / 或 NUL 的非法名
+                // 内部文件名一律原样保留（不 sanitize，否则会改坏插件内部资源）；
+                // 但 "." 和 ".." 必须拒绝 —— SAF provider 若返回名为 ".." 的目录，
+                // new File(dstDir, "..") 会指到 plugins-local/ 本身，
+                // 递归拷贝就会往兄弟插件目录里写文件。
                 if (name == null || name.isEmpty() || name.indexOf('/') >= 0
-                        || name.indexOf('\0') >= 0) {
+                        || name.indexOf('\0') >= 0
+                        || ".".equals(name) || "..".equals(name)) {
                     throw new IOException("非法文件名: " + name);
                 }
                 Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);

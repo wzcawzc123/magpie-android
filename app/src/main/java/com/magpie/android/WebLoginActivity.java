@@ -287,6 +287,25 @@ public final class WebLoginActivity extends Activity {
     }
 
     /** 递归找 JSON 里 key 名含 auth/token/ticket 的非空字符串值。 */
+    /** 允许被当作 token 的字段名（精确匹配，不做子串）。 */
+    private static boolean isTokenKey(String lowerKey) {
+        switch (lowerKey) {
+            case "authorization":
+            case "access_token":
+            case "accesstoken":
+            case "refresh_token":
+            case "refreshtoken":
+            case "id_token":
+            case "token":
+            case "ticket":
+            case "auth":
+            case "auth_token":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private static String findToken(Object o) {
         try {
             if (o instanceof JSONObject) {

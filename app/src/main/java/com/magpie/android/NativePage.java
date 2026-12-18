@@ -168,6 +168,14 @@ abstract class NativePage {
 
     void refresh(boolean force) {
         if (loading || inFlight) {
+            // 正在加载时来的 force 刷新不要直接丢掉 —— 写操作（启停账号、
+            // 签到、刷额度、改模型）之后立刻 refresh(true)，如果正好撞上
+            // 一轮加载，这次刷新就没了，用户看到的是操作前的旧快照，
+            // 表现为「点了停用又变回启用」「签到完按钮还是『签到』」。
+            // 记下标记，本轮 done() 里补跑一次。
+            if (force) {
+                pendingForceRefresh = true;
+            }
             return;
         }
         if (!force && System.currentTimeMillis() - lastLoadAt < 30000) {
