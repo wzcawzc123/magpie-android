@@ -762,16 +762,34 @@ final class Ui {
         // 设计稿 panel-padding 是 18pt；其它主题维持 16。
         int p = dp(style.console ? 18 : 16);
         box.setPadding(p, p, p, p);
-        if (style.elevationDp > 0) {
-            // 悬浮感：经典主题的卡片要有柔和阴影，从背景里浮起来
-            box.setElevation(dp(style.elevationDp));
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                box.setOutlineAmbientShadowColor(0x22000000);
-                box.setOutlineSpotShadowColor(0x33000000);
-            }
-        } else {
-            box.setElevation(0);
+        // 卡片投影一律交给 elevation 生成：系统画的阴影天然带「底部两侧最浓、
+        // 四周渐隐」的形状，正是卡片浮起来该有的样子。
+        //
+        // 之前我试过自己在 Drawable 里画，两条路都不对：
+        //   · 往下偏移画到卡片外 → 超出 View 被裁成一条直线（底部是直的）
+        //   · 收进卡片内部画 → 变成贯穿整条底边的暗带，和真实投影完全不像
+        // elevation 是唯一能直接得到「两个下角有影」的手段。
+        //
+        // 主题里 elevationDp=0 的（天光/仪器/墨）原本是完全平贴的，现在给一个
+        // 最小值，让卡片有轻微悬浮感；setOutline*ShadowColor 只在 API 28+ 生效，
+        // 低版本用默认黑色投影也够。
+        float el = Math.max(1f, style.elevationDp);
+        box.setElevation(dp(el));
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            // 浅色主题投影偏灰蓝（比纯黑自然），深色主题用更深的黑
+            box.setOutlineAmbientShadowColor(M3.dark(ctx) ? 0x40000000 : 0x1A1B2A40);
+            box.setOutlineSpotShadowColor(M3.dark(ctx) ? 0x55000000 : 0x2E1B2A40);
         }
+        // 投影要画在卡片轮廓内，得给 View 一个和 Drawable 一致的 outline，
+        // 否则 elevation 会用矩形轮廓画出直角阴影。
+        box.setClipToOutline(false);
+        box.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(android.view.View v, android.graphics.Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(style.cardRadius));
+                o.setAlpha(Math.min(1f, Math.max(0.05f, el / 6f)));
+            }
+        });
         return box;
     }
 

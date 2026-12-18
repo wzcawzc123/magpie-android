@@ -71,35 +71,6 @@ final class GlassCardDrawable extends Drawable {
         paint.setColor(fill);
         canvas.drawRoundRect(b, r, r, paint);
 
-        // ② 内阴影（底部）：画在卡片**内部**下缘，不越出 View 边界。
-        //
-        //    之前把阴影往下偏移画到外面，超出卡片 View 的绘制区域后被裁掉，
-        //    底部就出现一条齐刷刷的直线 —— 用户看到的「页脚阴影直的」就是它。
-        //    改成内收之后，阴影永远在边界内，任何父容器都不会裁出直角；
-        //    同时底部暗、顶部亮，读起来仍是「光从上面来」。
-        //
-        //    三层不同高度叠出渐变：最外一层贴底边最浓，往上迅速变淡。
-        if (Color.alpha(caustic) > 0 && shadowOffset > 0) {
-            paint.setStyle(Paint.Style.FILL);
-            final int baseA = Color.alpha(caustic);
-            final int rgb = caustic & 0x00FFFFFF;
-            final float[] h = {1.2f, 3.0f, 6.5f};     // 由底边往上多高
-            final float[] a = {1.0f, 0.55f, 0.26f};    // 对应浓度
-            for (int i = 0; i < h.length; i++) {
-                paint.setColor(rgb | ((int) (baseA * a[i]) << 24));
-                float hh = shadowOffset * h[i];
-                // 从底边往上 hh 的一条带，圆角跟着卡片走，所以底部是弧的
-                RectF band = new RectF(b.left, b.bottom - hh, b.right, b.bottom);
-                canvas.save();
-                clipPath.reset();
-                clipPath.addRoundRect(b, r, r, Path.Direction.CW);
-                canvas.clipPath(clipPath);
-                canvas.drawRoundRect(band, r, r, paint);
-                canvas.restore();
-            }
-        }
-
-
         // ③ 顶左高光棱：只描上面和左面那一段圆弧 + 平边。
         //    用 clip 掉下半部分最省事，但 Path 更可控，也不会影响后续绘制。
         if (Color.alpha(highlight) > 0) {
