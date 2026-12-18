@@ -46,6 +46,8 @@ final class GlassCardDrawable extends Drawable {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final Path highlightPath = new Path();
+    /** 内阴影裁剪用的圆角路径，复用避免每帧 new（一屏十几张卡 × 3 层）。 */
+    private final Path clipPath = new Path();
 
     GlassCardDrawable(float radius, int fill, int highlight, int caustic,
                       int strokeColor, float strokePx, float shadowOffset) {
@@ -64,7 +66,12 @@ final class GlassCardDrawable extends Drawable {
         b.set(getBounds());
         final float r = Math.min(radius, Math.min(b.width(), b.height()) / 2f);
 
-        // ① 内阴影（底部）：画在卡片**内部**下缘，不越出 View 边界。
+        // ② 主体填充
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fill);
+        canvas.drawRoundRect(b, r, r, paint);
+
+        // ② 内阴影（底部）：画在卡片**内部**下缘，不越出 View 边界。
         //
         //    之前把阴影往下偏移画到外面，超出卡片 View 的绘制区域后被裁掉，
         //    底部就出现一条齐刷刷的直线 —— 用户看到的「页脚阴影直的」就是它。
@@ -84,18 +91,14 @@ final class GlassCardDrawable extends Drawable {
                 // 从底边往上 hh 的一条带，圆角跟着卡片走，所以底部是弧的
                 RectF band = new RectF(b.left, b.bottom - hh, b.right, b.bottom);
                 canvas.save();
-                Path clip = new Path();
-                clip.addRoundRect(b, r, r, Path.Direction.CW);
-                canvas.clipPath(clip);
+                clipPath.reset();
+                clipPath.addRoundRect(b, r, r, Path.Direction.CW);
+                canvas.clipPath(clipPath);
                 canvas.drawRoundRect(band, r, r, paint);
                 canvas.restore();
             }
         }
 
-        // ② 主体填充
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(fill);
-        canvas.drawRoundRect(b, r, r, paint);
 
         // ③ 顶左高光棱：只描上面和左面那一段圆弧 + 平边。
         //    用 clip 掉下半部分最省事，但 Path 更可控，也不会影响后续绘制。
