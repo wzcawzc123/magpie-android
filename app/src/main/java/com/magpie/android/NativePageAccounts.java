@@ -2336,8 +2336,22 @@ final class NativePageAccounts extends NativePage {
         });
     }
 
+    /**
+     * 拼进 JSON 的字符串转义。
+     *
+     * <p>原来只转义反斜杠和引号：账号名/邮箱里只要有换行或控制字符就能拼出
+     * 非法 JSON，服务端直接 400，用户只看到一句含糊的失败（P2-5）。这里交给
+     * JSONObject 序列化，所有该转的都转。
+     */
     private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
+        if (s == null) {
+            return "";
+        }
+        try {
+            return new org.json.JSONObject().put("v", s).getString("v");
+        } catch (Throwable t) {
+            return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        }
     }
 
     /**
@@ -2384,8 +2398,14 @@ final class NativePageAccounts extends NativePage {
                 }
             }
             // 3) 兜底：比末尾四位（掩码是「前4…后4」，名字可能被别名/seat 覆盖）
+            //
+            // 必须唯一命中才算：两个 key 尾号相同时随便取第一把，会停掉另一个
+            // 账号而界面还提示「已停用」—— 用户下次发现某个账号莫名其妙被关了，
+            // 却找不到原因（P2-5）。认不出就不认，交给上层报「没找到」。
             if (user.length() >= 4) {
                 String tail = user.substring(user.length() - 4);
+                String unique = null;
+                int matched = 0;
                 for (int j = 0; j < keys.length(); j++) {
                     JSONObject k = NativeData.at(keys, j);
                     if (k == null) {
@@ -2393,8 +2413,15 @@ final class NativePageAccounts extends NativePage {
                     }
                     String masked = NativeData.str(k, "masked", "");
                     if (masked.length() >= 4 && masked.endsWith(tail)) {
-                        return new String[]{"key", NativeData.str(k, "id", "")};
+                        matched++;
+                        unique = NativeData.str(k, "id", "");
                     }
+                }
+                if (matched == 1 && unique != null && !unique.isEmpty()) {
+                    return new String[]{"key", unique};
+                }
+                if (matched > 1) {
+                    AppTrace.add("accounts", "尾四位匹配到 " + matched + " 把 key，拒绝猜");
                 }
             }
             // 4) 只有一个 key 的供应商：卡片没名字时直接认它

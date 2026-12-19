@@ -2768,7 +2768,12 @@ public class AddProviderActivity extends Activity {
                 }
                 body.put("accountOrder", order);
             }
-        } catch (Exception ignored) { return; }
+        } catch (Exception e) {
+            // 原来是静默 return：用户点了「设为首选」然后什么也没发生（P2-5）
+            toast("设置失败：账号信息不完整，没法拼出请求");
+            AppTrace.add("accounts", "makeAccountFirst 组装失败: " + e);
+            return;
+        }
         final String fpath = path;
         bg(() -> {
             MagpieApi.Result r = MagpieApi.post(this, fpath,
@@ -2800,7 +2805,16 @@ public class AddProviderActivity extends Activity {
                 body.put("user", str(l, "user"));
             }
             if (off) body.put("hours", hours);
-        } catch (Exception ignored) { path = "/api/login/off"; }
+        } catch (Exception e) {
+            // 原来这里 catch 之后直接猜 path = "/api/login/off" —— key 型账号
+            // 会被打到登录接口上，停用的其实是别的账号或者直接失败（P2-5）。
+            // 组装不出来就如实报错、并把本地乐观状态还原。
+            try { l.put("on", off); } catch (Exception ignored) { }
+            if (onRevert != null) onRevert.run();
+            toast("操作失败：账号信息不完整，没法拼出请求");
+            AppTrace.add("accounts", "setAccountOff 组装失败: " + e);
+            return;
+        }
         final String fpath = path;
         bg(() -> {
             MagpieApi.Result r = MagpieApi.post(this, fpath,

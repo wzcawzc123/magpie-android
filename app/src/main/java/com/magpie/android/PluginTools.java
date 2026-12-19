@@ -86,11 +86,21 @@ final class PluginTools {
         final List<String> names = new ArrayList<>();
         final List<String> ids = new ArrayList<>();
         final List<Boolean> dirs = new ArrayList<>();
-        Cursor c = act.getContentResolver().query(childrenUri,
-                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_MIME_TYPE},
-                null, null, null);
+        // ContentResolver.query 是同步 IPC：主线程上做，遇到权限被收回
+        // （SecurityException）或 provider 卡住，直接崩或 ANR（P2-8）。
+        Cursor c = null;
+        try {
+            c = act.getContentResolver().query(childrenUri,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE},
+                    null, null, null);
+        } catch (Throwable t) {
+            AppTrace.add("plugins", "选目录查询失败: " + t);
+            Toast.makeText(act, "读不了这个文件夹（权限可能被收回了），换一个试试",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (c != null) {
             try {
                 while (c.moveToNext()) {
@@ -206,7 +216,9 @@ final class PluginTools {
                     try {
                         importOne(act, tree, ids.get(i), names.get(i), dirs.get(i), pluginsDir);
                         ok++;
-                    } catch (Exception e) {
+                    } catch (Throwable e) {
+                        // 深目录递归会抛 StackOverflowError（Error 不是 Exception），
+                        // 原来的 catch(Exception) 兜不住：线程死了、进度框永远不关（P2-8）
                         errs.append(names.get(i)).append(": ")
                                 .append(e.getMessage() == null ? e.toString() : e.getMessage())
                                 .append('\n');
@@ -225,7 +237,7 @@ final class PluginTools {
                                 Toast.LENGTH_LONG).show();
                     }
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 Log.w(TAG, "导入插件失败: " + e);
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 act.runOnUiThread(() -> {
@@ -796,6 +808,10 @@ final class PluginTools {
              java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(fin)) {
             byte[] buf = new byte[8192];
             java.util.zip.ZipEntry e;
+            // 解压总量上限：一个 50KB 的 zip 可以解出几个 GB（zip bomb），
+            // 把手机写满。超过就直接失败并让上层回滚（P2-8）。
+            final long MAX_UNPACKED = 512L * 1024 * 1024;
+            long unpacked = 0;
             while ((e = zin.getNextEntry()) != null) {
                 String name = e.getName().replace('\\', '/');
                 while (name.startsWith("./")) {
@@ -836,6 +852,10 @@ final class PluginTools {
                     int n;
                     while ((n = zin.read(buf)) != -1) {
                         fo.write(buf, 0, n);
+                        unpacked += n;
+                        if (unpacked > MAX_UNPACKED) {
+                            throw new IOException("解压内容超过 512MB，已中止（疑似压缩炸弹）");
+                        }
                     }
                 }
                 zin.closeEntry();
