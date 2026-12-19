@@ -184,7 +184,9 @@ final class MenuAllSheet {
             case "backup":
                 return "把配置打包导出到手机，或从 zip 恢复；不含插件本体与缓存";
             case "update":
-                return "内核和 App 一起查，有新版直接下载";
+                return "查这个 App 的新版本（APK），有新的直接下";
+            case "kernelupdate":
+                return "查 magpie 内核的新版本，更新后不用重装 App";
             case "updatesettings":
                 return "内核与 App 各自的稳定/测试渠道和更新源";
             case "appsettings":
@@ -251,9 +253,11 @@ final class MenuAllSheet {
                         Item.nav("backup", R.drawable.ic_folder_open, 7, 0, "备份与恢复")),
 
                 new Section("更新与系统",
-                        // 原来「检查 magpie 更新」和「检查 App 更新」是两行，点两次很烦；
-                        // 现在一行同时查内核和 App。
-                        Item.nav("update", R.drawable.ic_download, 5, 0, "检查更新"),
+                        // 又拆回两行了：合并那次点一次会同时弹两个窗口（一个 App、
+                        // 一个内核），用户分不清在看哪个；而且两者更新渠道、
+                        // 失败原因完全不同，混在一起没法判断该换哪个源。
+                        Item.nav("update", R.drawable.ic_download, 5, 0, "检查 App 更新"),
+                        Item.nav("kernelupdate", R.drawable.ic_download, 5, 1, "检查内核更新"),
                         Item.nav("updatesettings", R.drawable.ic_settings_2, 3, 2, "更新设置"),
                         Item.nav("appsettings", R.drawable.ic_settings, 4, 2, "App 设置"),
                         Item.act("about", R.drawable.ic_info, 4, 3, "关于"),

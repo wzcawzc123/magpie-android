@@ -1871,15 +1871,16 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             case 6: // 自定义菜单（只在设置页出现）
                 MenuCustomSheet.show(this, ui, this::runMenuAction);
                 break;
-            case 5: // 合并入口：检查更新（原来内核和 App 是两个菜单项）
+            case 5: // 更新：0 = 查 App，1 = 查内核（拆开了，见 MenuAllSheet 注释）
                 switch (index) {
                     case 0:
-                        // 两个都查：内核走 UpdateActivity，App 走 ShellUpdateFlow。
-                        // 用户点一次「检查更新」的预期就是「有没有新东西」，
-                        // 让他点两次、还要记住哪个是哪个，没道理。
+                        // 只查 App：走 ShellUpdateFlow（CDN 清单 → latest 重定向
+                        // → 镜像 → API），失败会弹「上次成功检查」的提示
+                        ShellUpdateFlow.checkNow(this, this::styleDialog);
+                        break;
+                    case 1:
+                        // 只查内核：走 UpdateActivity（内核有自己的渠道和镜像设置）
                         startActivity(new Intent(this, UpdateActivity.class));
-                        uiHandler.postDelayed(
-                                () -> ShellUpdateFlow.checkNow(this, this::styleDialog), 600);
                         break;
                     default:
                         break;
