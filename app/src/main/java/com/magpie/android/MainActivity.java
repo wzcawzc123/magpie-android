@@ -800,7 +800,15 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
         // @media(max-width:760px) 的手机适配不命中，就会出现「App 内是桌面版、底部 tab
         // 挤成一行，浏览器打开却正常」——正是这里必须设的原因。（旧注释把因果写反了。）
         s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
+        // 初始关掉 overview：WebView 一开加载的就是 magpie 自己的后台页，
+        // 而它有正确的 viewport meta（width=device-width, initial-scale=1）。
+        // overview 的「按宽视口布局再缩小铺满」只在页面**没有** viewport meta 时
+        // 才帮得上忙；内页被它套上，旧 WebView（安卓 12 以下，组件常年不更新）
+        // 会按约 980 CSS px 布局，@media(max-width:760px) 不命中 →
+        // 桌面版布局被缩进手机屏，底部 tab 挤成一行。浏览器（新版 Chrome）
+        // 自己会补上缺失的 initial-scale，所以只在 App 内复现。
+        // 外部页面（插件文档等）在 onPageStarted 里再打开它（见那里）。
+        s.setLoadWithOverviewMode(false);
         s.setTextZoom(100);
 
         CookieManager cm = CookieManager.getInstance();
@@ -813,7 +821,13 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 lastInternal = isInternal(url);
-                if (isInternal(url)) {
+                try {
+                    // 内页：它自己有正确的 viewport meta，不需要 overview。
+                    // 外部/插件页：保留 overview，宽桌面页缩小铺满比横向滚动好。
+                    view.getSettings().setLoadWithOverviewMode(!lastInternal);
+                } catch (Throwable ignored) {
+                }
+                if (lastInternal) {
                     hideOverlay();
                 }
             }
@@ -876,6 +890,8 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
                     lastInternal = true;
                     injectNativeMenuButton();
                     injectAndroidCss();
+                    injectViewportFix(view);
+                    probeViewportOnce(view);
                     // 记住控制后台最后停留的完整地址（含 ?k=），供菜单「复制上次网页地址」用
                     try {
                         Prefs.setLastWebUrl(MainActivity.this,
@@ -1149,6 +1165,94 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
      * 判断（这些地址的 host 是空的就落到 else 分支），一次复制就可能把整页顶成
      * 网关错误页。这里把协议和端口都算进来。
      */
+    /**
+     * 量一次内页的视口参数，写进 AppTrace / 诊断。
+     *
+     * <p>为什么：安卓 12 以下的旧 WebView（组件常年不更新）会在 overview
+     * 模式下按约 980 CSS px 布局，使 {@code @media(max-width:760px)} 不命中，
+     * 后台页就变成「桌面版布局缩进手机屏」。这里把 innerWidth /
+     * devicePixelRatio / viewport meta / WebView 组件版本记下来：
+     * 正常应 innerWidth ≈ 屏幕 CSS 宽（常见 360~430）。
+     * 只记一次，避免每次加载都刷日志。
+     */
+    /**
+     * 给内页补全 viewport：只补「缺 initial-scale」或「整个 meta 缺失」的情况。
+     *
+     * <p>为什么只补不改：magpie 不同版本的页面字符串里两种写法都存在
+     * （{@code width=device-width} 和带 {@code initial-scale=1} 的）。
+     * 旧版 WebView（安卓 12 以下）碰到缺 initial-scale 的写法会退回
+     * 约 980 CSS px 的宽视口，媒体查询不命中 → 桌面版布局挤进手机屏。
+     * 已经有 initial-scale 的页面一个字都不动，避免把正常机型改坏。
+     */
+    private void injectViewportFix(WebView view) {
+        if (view == null) {
+            return;
+        }
+        final String js =
+                "(function(){try{"
+                        + "if(!/Android/i.test(navigator.userAgent))return 'skip';"
+                        + "var m=document.querySelector('meta[name=viewport]');"
+                        + "if(!m){"
+                        + "  m=document.createElement('meta');"
+                        + "  m.setAttribute('name','viewport');"
+                        + "  m.setAttribute('content','width=device-width, initial-scale=1');"
+                        + "  document.head.appendChild(m);"
+                        + "  window.dispatchEvent(new Event('resize'));"
+                        + "  return 'created';"
+                        + "}"
+                        + "var c=m.getAttribute('content')||'';"
+                        + "if(/initial-scale/i.test(c))return 'ok';"
+                        + "m.setAttribute('content', c"
+                        + "  + (c.trim()?', ':'') + 'initial-scale=1');"
+                        + "window.dispatchEvent(new Event('resize'));"
+                        + "return 'patched';"
+                        + "}catch(e){return 'fail:'+e;}})()";
+        try {
+            view.evaluateJavascript(js, value -> {
+                if (value != null && !"\"ok\"".equals(value) && !"\"skip\"".equals(value)) {
+                    AppTrace.add("webview", "viewport fix: " + value);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean viewportProbed;
+
+    private void probeViewportOnce(WebView view) {
+        if (viewportProbed || view == null) {
+            return;
+        }
+        viewportProbed = true;
+        final String js =
+                "(function(){try{"
+                        + "var m=document.querySelector('meta[name=viewport]');"
+                        + "return 'iw='+window.innerWidth"
+                        + "+',dpr='+window.devicePixelRatio"
+                        + "+',vp='+(m?m.getAttribute('content'):'(none)')"
+                        + "+',sw='+screen.width;"
+                        + "}catch(e){return 'probe failed: '+e;}})()";
+        try {
+            view.evaluateJavascript(js, value -> {
+                String pkg = "";
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        android.content.pm.PackageInfo pi =
+                                android.webkit.WebView.getCurrentWebViewPackage();
+                        if (pi != null) {
+                            pkg = pi.packageName + "/" + pi.versionName;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                String line = "webview viewport: " + value + " pkg=" + pkg;
+                AppTrace.add("webview", line);
+                Log.i(TAG, line);
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
     private boolean isInternal(String url) {
         String scheme = schemeOf(url);
         if (!"http".equals(scheme) && !"https".equals(scheme)) {

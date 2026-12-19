@@ -301,6 +301,10 @@ final class WhatsNew {
         });
 
         // 18283 / 1.8.283
+        NOTES.put(18366, new String[]{
+                "修复",
+                "• 安卓 12 以下的机型：App 内的控制后台不再是「桌面版布局缩进手机屏」（底部标签挤成一行、标签被截断）。原因是旧版系统 WebView 遇到缺 initial-scale 的 viewport 会按约 980px 宽布局，媒体查询不命中；现在内页关掉了不需要的 overview 缩放，并把缺失的 initial-scale 补上，外部页面保持原样",
+        });
         NOTES.put(18365, new String[]{
                 "检查更新有反馈了",
                 "• 点「检查 App 更新」立刻弹出转圈提示，不再点完等一两秒没反应（检查要连 CDN、GitHub 页面、镜像好几个地方，慢的时候确实要等一下）",
