@@ -50,13 +50,13 @@ final class DeviceCompatSheet {
                             kernelVer = Updater.localVersion(act);
                         } catch (Throwable ignored) {
                         }
-                        list.addView(envCard(ui, list, "内核",
+                        envCard(ui, list, "内核",
                                 kernelOk
                                         ? ("已安装" + (kernelVer.isEmpty() ? "" : " · v" + kernelVer))
                                         : "未安装（没有内核跑不起来）",
                                 kernelOk,
                                 kernelOk ? "检查并更新" : "下载安装",
-                                v -> downloadKernel(act, ui, (TextView) v)));
+                                v -> downloadKernel(act, ui, (TextView) v));
 
                         // ---------- bun 运行时 ----------
                         final boolean bundled = GatewayService.isBundledBun(act);
@@ -64,7 +64,7 @@ final class DeviceCompatSheet {
                         final TextView bunStatus = envCard(ui, list, "bun 运行时",
                                 bundled ? "已内置（随安装包）" : "读取中…",
                                 true,
-                                "下载",
+                                bundled ? "不支持下载" : "下载",
                                 v -> downloadBun(act, ui, bundled, (TextView) v, list));
                         // 非内置版：读一次 /api/plugins 拿真实 bun / bunVersion
                         if (!bundled) {
@@ -73,9 +73,20 @@ final class DeviceCompatSheet {
 
                         // ---------- App ----------
                         final String appVer = ShellUpdater.localVersion(act);
+                        // bun 版不支持在这里更新：它的安装包是单独的产物
+                        // （targetSdk 34、带内置运行时），和轻量包/完整版不是一条线，
+                        // 在这里直接下轻量包会把内置运行时顶掉，所以只提示去手动下。
                         envCard(ui, list, "App",
-                                "v" + appVer, true, "下载",
-                                v -> checkAppUpdate(act, ui, (TextView) v));
+                                "v" + appVer + (bundled ? " · bun 版" : ""),
+                                true,
+                                bundled ? "手动下载" : "下载",
+                                v -> {
+                                    if (bundled) {
+                                        sayBunNoDirectUpdate(act);
+                                    } else {
+                                        checkAppUpdate(act, ui, (TextView) v);
+                                    }
+                                });
 
                         // ---------- 说明 ----------
                         if (!runtimeOk) {
@@ -124,12 +135,39 @@ final class DeviceCompatSheet {
         LinearLayout btn = ui.actionButton(0, btnLabel, 0, true);
         LinearLayout.LayoutParams blp = ui.wrap();
         blp.topMargin = ui.dp(10);
-        btn.setOnClickListener(onBtn);
+        // 回调里拿到的应该是状态那一行（调用方要改它），不是按钮本身
+        btn.setOnClickListener(v -> onBtn.onClick(statusTv));
         card.addView(btn, blp);
 
         LinearLayout.LayoutParams clp = ui.matchWrap(8);
         list.addView(card, clp);
         return statusTv;
+    }
+
+    /**
+     * bun 版不支持在这类面板里直接下载/更新。
+     *
+     * <p>为什么：bun 版的 APK 是单独产物（targetSdk 34、内置 libmagpiebun.so，
+     * 体积 200MB 级），和轻量包/完整版不是同一条发布线。在这里下到的是普通包，
+     * 装上去会把内置运行时顶掉，反而更难用。所以只引导到 Release 页手动选包。
+     */
+    private static void sayBunNoDirectUpdate(final Activity act) {
+        new android.app.AlertDialog.Builder(act)
+                .setTitle("bun 版不支持在这里下载")
+                .setMessage("你装的是内置 bun 版：它的安装包是单独的产物"
+                        + "（自带运行时、体积也大），和这里的通用包不是一条线。"
+                        + "在这里下到的包会把内置运行时顶掉，所以不提供直接下载。\n\n"
+                        + "要升级请到 Release 页手动下载名字里带 bun 的那个包。")
+                .setPositiveButton("打开 Release 页", (d, w) -> {
+                    try {
+                        act.startActivity(new android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(Updater.RELEASES_PAGE)));
+                    } catch (Throwable ignored) {
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /** 内核下载/更新：直接复用 Updater 的完整流程，装完不用重装 App。 */
