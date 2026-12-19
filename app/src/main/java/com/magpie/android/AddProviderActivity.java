@@ -1069,6 +1069,29 @@ public class AddProviderActivity extends Activity {
     // 通用小件
     // ------------------------------------------------------------------
 
+    /**
+     * 正在进行的「一次性操作」钥匙（保存 / 登录 / 测试 / 检测 …）。
+     *
+     * <p>这些按钮原来都不禁用也不防重入：保存超时上限 120s，期间连点会并发
+     * 多份 {@code new:true}；登录连点会建多个会话，signInId 被覆盖，
+     * 旧会话成孤儿只能取消最新那个。
+     */
+    /** 拉模型表的请求代次：只有最后一次的结果能落地。 */
+    private int modelListGen;
+
+    private final java.util.Set<String> busyKeys =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /** 抢占一个操作；已有同名操作在跑就返回 false。 */
+    private boolean enterBusy(String key) {
+        return busyKeys.add(key);
+    }
+
+    /** 释放（必须在所有终态路径上调用）。 */
+    private void leaveBusy(String key) {
+        busyKeys.remove(key);
+    }
+
     private void bg(Runnable r) {
         Thread t = new Thread(() -> {
             try {
@@ -4255,6 +4278,9 @@ public class AddProviderActivity extends Activity {
         refresh[0].run();
 
         saveBtn.setOnClickListener(v -> {
+            if (!enterBusy("model-save")) {
+                return;   // 连点：只跑一份
+            }
             // 收割输入框进 prefs 草稿
             harvestModelPrefs(models, prefs, nameIn, sameIn, localIdIn,
                     systemIn, priceIn, priceOut, imageToggles, tierPick,
@@ -4297,17 +4323,20 @@ public class AddProviderActivity extends Activity {
                 if (contextsChanged) bodyJson.put("contexts", contexts);
             } catch (Exception ignored) { }
             saveBtn.setText("保存中…");
+            saveBtn.setEnabled(false);
             bg(() -> {
-                MagpieApi.Result r = MagpieApi.post(this, "/api/provider/save",
+                final MagpieApi.Result r = MagpieApi.post(this, "/api/provider/save",
                         bodyJson.toString(), MagpieApi.WRITE_MS);
                 onUi(() -> {
-                    if (r.ok()) {
+                    leaveBusy("model-save");
+                    if (r != null && r.ok()) {
                         toast("模型设置已保存");
                         dialog.dismiss();
                         loadCatalog();
                     } else {
                         saveBtn.setText("保存");
-                        toast("保存失败：" + human(r));
+                        saveBtn.setEnabled(true);
+                        toast("保存失败：" + (r == null ? "无响应" : human(r)));
                     }
                 });
             });
@@ -4954,9 +4983,13 @@ public class AddProviderActivity extends Activity {
             String err = validate.apply(false);
             if (err != null) { status.setText(err); return; }
             status.setText("正在测试…");
+            // 表单快照必须在主线程取：原来在 bg 里调 bodyOf.get()，
+            // 后台线程读 EditText 是非法的，而且取到的是「请求发出时」
+            // 而不是「点击时」的内容
+            final String snap = bodyOf.get().toString();
             bg(() -> {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/provider/test",
-                        bodyOf.get().toString(), MagpieApi.WRITE_MS);
+                        snap, MagpieApi.WRITE_MS);
                 onUi(() -> status.setText(r.ok()
                         ? testResultsText(r.json()) : "测试没跑成：" + human(r)));
             });
@@ -4965,9 +4998,10 @@ public class AddProviderActivity extends Activity {
             String err = validate.apply(false);
             if (err != null) { status.setText(err); return; }
             status.setText("正在逐个 API 类型检测…");
+            final String snap2 = bodyOf.get().toString();
             bg(() -> {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/provider/detect",
-                        bodyOf.get().toString(), MagpieApi.WRITE_MS);
+                        snap2, MagpieApi.WRITE_MS);
                 onUi(() -> status.setText(r.ok()
                         ? testResultsText(r.json()) : "检测没跑成：" + human(r)));
             });
@@ -4976,10 +5010,17 @@ public class AddProviderActivity extends Activity {
             String err = validate.apply(false);
             if (err != null) { status.setText(err); return; }
             status.setText("正在拉模型表…");
+            final String snap3 = bodyOf.get().toString();
+            final int myGen3 = ++modelListGen;
             bg(() -> {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/provider/list",
-                        bodyOf.get().toString(), MagpieApi.WRITE_MS);
+                        snap3, MagpieApi.WRITE_MS);
                 onUi(() -> {
+                    // 慢的旧请求回来时不要覆盖新表单的结果：
+                    // 否则保存会带着上一个供应商的模型集合走
+                    if (myGen3 != modelListGen) {
+                        return;
+                    }
                     if (!r.ok() || r.json() == null) {
                         status.setText("拉模型失败：" + human(r) + " 也可以手工填模型 id。");
                         return;
@@ -5022,8 +5063,15 @@ public class AddProviderActivity extends Activity {
         content.addView(guardedHScroll(actions));
 
         TextView save = primaryButton(copyOf != null ? "保存副本" : "保存并添加", () -> {
+            if (!enterBusy("form-save")) {
+                return;   // 连点：保存上限 120s，期间并发会加出多份 new:true
+            }
             String err = validate.apply(true);
-            if (err != null) { status.setText(err); return; }
+            if (err != null) {
+                leaveBusy("form-save");
+                status.setText(err);
+                return;
+            }
             status.setText("正在保存并拉模型表…");
             JSONObject body = bodyOf.get();
             try {
@@ -5038,13 +5086,14 @@ public class AddProviderActivity extends Activity {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/provider/save",
                         body.toString(), MagpieApi.WRITE_MS);
                 onUi(() -> {
-                    if (r.ok()) {
+                    leaveBusy("form-save");
+                    if (r != null && r.ok()) {
                         toast("已添加，正在刷新…");
                         QuotaCache.reset();
                         closeOverlays();
                         loadCatalog();
                     } else {
-                        status.setText("保存失败：" + human(r)
+                        status.setText("保存失败：" + (r == null ? "无响应" : human(r))
                                 + " 改好后可直接重试，不会重复添加。");
                     }
                 });

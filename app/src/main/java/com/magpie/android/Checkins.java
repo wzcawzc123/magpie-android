@@ -207,12 +207,105 @@ final class Checkins {
         if (!r.ok()) {
             return r.why();
         }
+        // 200 不等于签到成功：插件型签到在响应体里逐账号回报，
+        // outcome / ok 可能写着 failed。原来完全不看 body，
+        // UI 照样 toast「签到完成」并计入成功数。
+        String fail = checkinFailure(r.json());
+        if (!fail.isEmpty()) {
+            return fail;
+        }
         // 签完重读 state（今天状态变了）
         MagpieApi.Result s = MagpieApi.stateLast(ctx);
         if (s.ok() && s.json() != null) {
             stateOut[0] = s.json();
         }
         return null;
+    }
+
+    /**
+     * 从签到响应里找出第一个失败原因；都成功返回空串。
+     *
+     * <p>兼容几种形状：直接是数组、{@code {"results":[...]}}、
+     * 或单个对象里的 {@code ok:false} / {@code outcome:"failed"}。
+     */
+    static String checkinFailure(org.json.JSONObject o) {
+        if (o == null) {
+            return "";
+        }
+        if (o.has("ok") && !o.optBoolean("ok", true)) {
+            String m = firstNonEmpty(o, "error", "msg", "message");
+            return m.isEmpty() ? "签到失败（核心未说明原因）" : m;
+        }
+        org.json.JSONArray arr = o.optJSONArray("results");
+        if (arr == null) {
+            arr = o.optJSONArray("checkins");
+        }
+        if (arr == null) {
+            arr = o.optJSONArray("items");
+        }
+        String bad = scanFailed(arr);
+        if (!bad.isEmpty()) {
+            return bad;
+        }
+        // 有些插件把单个结果直接放在顶层
+        String single = failedReason(o);
+        return single;
+    }
+
+    private static String scanFailed(org.json.JSONArray arr) {
+        if (arr == null) {
+            return "";
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject it = arr.optJSONObject(i);
+            if (it == null) {
+                continue;
+            }
+            String why = failedReason(it);
+            if (!why.isEmpty()) {
+                String who = firstNonEmpty(it, "provider", "name", "id", "user");
+                return who.isEmpty() ? why : (who + "：" + why);
+            }
+        }
+        return "";
+    }
+
+    /** 单条结果是否失败（outcome/status/ok 三种口径都认）。 */
+    private static String failedReason(org.json.JSONObject it) {
+        if (it == null) {
+            return "";
+        }
+        boolean failed = false;
+        String outcome = it.optString("outcome", "");
+        if (outcome.equalsIgnoreCase("failed") || outcome.equalsIgnoreCase("error")
+                || outcome.equalsIgnoreCase("fail")) {
+            failed = true;
+        }
+        String status = it.optString("status", "");
+        if (status.equalsIgnoreCase("failed") || status.equalsIgnoreCase("error")) {
+            failed = true;
+        }
+        if (it.has("failed") && it.optBoolean("failed", false)) {
+            failed = true;
+        }
+        if (it.has("ok") && !it.optBoolean("ok", true)) {
+            failed = true;
+        }
+        if (!failed) {
+            return "";
+        }
+        String m = firstNonEmpty(it, "error", "msg", "message", "reason", "detail");
+        return m.isEmpty() ? "签到失败" : m;
+    }
+
+    private static String firstNonEmpty(org.json.JSONObject o, String... keys) {
+        for (String k : keys) {
+            String v = o.optString(k, "");
+            if (!v.isEmpty() && !"null".equals(v)) {
+                return v;
+            }
+        }
+        return "";
     }
 
     /**

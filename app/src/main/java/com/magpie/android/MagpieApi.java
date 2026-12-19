@@ -110,13 +110,46 @@ final class MagpieApi {
                 return "密钥不对（magpie 拒绝了这次请求）";
             }
             if (code != 200) {
-                return "magpie 返回 " + code;
+                // 非 200 的响应体里常有具体原因（captcha / own-app / 上游报错），
+                // 原来只报状态码，真正的原因到不了 UI
+                String detail = bodyError(body);
+                return detail.isEmpty() ? ("magpie 返回 " + code)
+                        : ("magpie 返回 " + code + "：" + detail);
             }
             if (truncated) {
                 return "返回内容超过 " + (MAX_BODY >> 20) + "MB 被截断";
             }
             return "返回内容读不出来";
         }
+    }
+
+    /**
+     * 从响应体里抠出人可读的错误信息。
+     *
+     * <p>magpie 的错误体有多种形状：{@code {"error":"..."}}、
+     * {@code {"msg":"..."}}、{@code {"message":"..."}}、
+     * 或者 {@code {"ok":false,"message":"..."}}。只在前 4KB 里找，
+     * 不解析整棵大树。
+     */
+    static String bodyError(String body) {
+        if (body == null || body.isEmpty()) {
+            return "";
+        }
+        String head = body.length() > 4096 ? body.substring(0, 4096) : body;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(head);
+            for (String k : new String[]{"error", "msg", "message", "detail"}) {
+                String v = o.optString(k, "");
+                if (!v.isEmpty() && !"null".equals(v)) {
+                    return v;
+                }
+            }
+            if (o.has("ok") && !o.optBoolean("ok", true)) {
+                return "操作未成功";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     static String base(Context ctx) {
