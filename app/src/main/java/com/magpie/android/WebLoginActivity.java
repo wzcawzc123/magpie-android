@@ -375,7 +375,8 @@ public final class WebLoginActivity extends Activity {
             }
             return false;
         }
-        AppTrace.add("weblogin", "拦截自定义 scheme: " + u);
+        // 深链里常带 ticket/token，写轨迹前必须脱敏 —— 诊断包会被导出/外发（S21）
+        AppTrace.add("weblogin", "拦截自定义 scheme: " + Redact.text(u));
         tryExtractTokenFromDeepLink(u);
         return true;
     }

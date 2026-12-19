@@ -620,9 +620,15 @@ public final class Updater {
             long last = 0;
             long lastAt = 0;
             int read;
+            // 上限 600MB：内核正常 100MB 上下。没有上限时，一个被劫持的源
+            // 可以一直写盘把手机塞满（S24）。
+            final long MAX = 600L * 1024 * 1024;
             while ((read = in.read(buf)) > 0) {
                 out.write(buf, 0, read);
                 n += read;
+                if (n > MAX) {
+                    throw new IOException("下载超过 600MB，已中止（更新源可能有问题）");
+                }
                 long now = System.currentTimeMillis();
                 if (n - last > (1 << 20) || now - lastAt > 400) {
                     step.progress(n, total);

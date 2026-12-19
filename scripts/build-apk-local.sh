@@ -35,6 +35,37 @@ set -eu
 # 内置 bun 版     BUNDLE_BUN=1    34          libmagpie.so + libmagpiebun.so
 #
 # 硬约束：
+# ---------------------------------------------------------------------------
+# 二进制固定哈希校验（S17）
+#
+# 内核和 bun 都会被以 App 身份 exec，靠「盘上文件」信任不够：被换掉时
+# 应该让构建直接失败。哈希表在 scripts/pinned-hashes.txt。
+# ---------------------------------------------------------------------------
+check_pinned() {
+    pinned_file="$(cd "$(dirname "$0")" && pwd)/pinned-hashes.txt"
+    [ -f "$pinned_file" ] || return 0
+    fail=0
+    while read -r want path; do
+        case "$want" in ""|\#*) continue ;; esac
+        if [ "$path" = "bun" ]; then
+            real_path="${BUN_BIN:-/tmp/bun-1.4.5}"
+        else
+            real_path="$ROOT/$path"
+        fi
+        [ -f "$real_path" ] || continue      # 没参与本次构建就跳过
+        got="$(sha256sum "$real_path" | cut -d' ' -f1)"
+        if [ "$got" != "$want" ]; then
+            echo "  ✗ 哈希不符：$path" >&2
+            echo "      期望 $want" >&2
+            echo "      实际 $got" >&2
+            fail=1
+        else
+            echo "  ✓ 哈希一致：$(basename "$path")"
+        fi
+    done < "$pinned_file"
+    return $fail
+}
+
 #  1) 只有 BUNDLE_BUN=1 可以是 targetSdk 34。targetSdk>=30 时系统禁止从 app
 #     私有目录 exec ELF，轻量包只能用已装内核（在私有目录），升到 34 就启动不了
 #     —— 表现为后台白屏（2026-12-13 犯过，1.8.302 紧急回滚）。
@@ -424,6 +455,12 @@ rm -f "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 #   完整版   必须有 assets/bin/magpie.bin，且【不能】有 libmagpie.so
 #   轻量包   两个都不能有（它靠手机上已装的内核）
 #   bun 版   必须有 libmagpie.so + libmagpiebun.so，且【不能】有 assets/bin/magpie.bin
+echo "→ 二进制哈希"
+if ! check_pinned; then
+    echo "✗ 二进制哈希和 scripts/pinned-hashes.txt 不一致，停止构建。" >&2
+    echo "  确认来源可信后更新哈希表并一起提交。" >&2
+    exit 1
+fi
 echo "→ 变体自检"
 python3 - "$APK" "${BUNDLE_BUN:-0}" "${SKIP_KERNEL:-0}" <<'PYCHK'
 import sys, zipfile

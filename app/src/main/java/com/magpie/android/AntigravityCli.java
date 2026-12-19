@@ -127,6 +127,15 @@ public final class AntigravityCli {
             if (url.isEmpty()) {
                 throw new Fail("清单里没有下载地址");
             }
+            // 这里是往设备上装一个会以 App 身份运行的可执行文件：
+            // 清单没给哈希就等于没有任何完整性保证，非 https 等于把安装权
+            // 交给链路上的任何人。两个都不接受（S13）。
+            if (!url.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+                throw new Fail("清单里的下载地址不是 https，已拒绝");
+            }
+            if (sha512 == null || sha512.trim().length() < 64) {
+                throw new Fail("清单里没有 SHA-512 校验值，已拒绝安装");
+            }
 
             // c) 下载到 cacheDir
             File cache = ctx.getCacheDir();
@@ -245,6 +254,11 @@ public final class AntigravityCli {
                 len = c.getContentLengthLong();
             } catch (Throwable ignored) {
             }
+            // 上限 200MB：正常包约 65MB，超过就是异常（防被填满磁盘）
+            final long MAX_BYTES = 200L * 1024 * 1024;
+            if (len > MAX_BYTES) {
+                throw new Fail("安装包异常大（" + len + " 字节），已中止");
+            }
             try (InputStream in = c.getInputStream();
                  OutputStream out = new FileOutputStream(dest)) {
                 byte[] buf = new byte[1 << 16];
@@ -255,6 +269,9 @@ public final class AntigravityCli {
                     out.write(buf, 0, n);
                     md.update(buf, 0, n);
                     total += n;
+                    if (total > MAX_BYTES) {
+                        throw new Fail("安装包超过 200MB，已中止");
+                    }
                     if (len > 0) {
                         int pct = (int) (total * 100 / len);
                         if (pct != last) {

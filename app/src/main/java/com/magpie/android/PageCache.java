@@ -83,6 +83,16 @@ final class PageCache {
         if (json == null) {
             return;
         }
+        // 含密钥/令牌的响应不落盘：cacheDir 虽然是私有的，但 root 设备、
+        // 备份、以及任何读到这个目录的东西都能拿到明文（S22）。
+        // 判断方式很便宜：脱敏后内容和原文不一样，就说明里面确实有凭据。
+        try {
+            if (!Redact.text(json).equals(json)) {
+                AppTrace.add("cache", "跳过落盘（含凭据）: " + key);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
         try {
             File f = new File(dir(ctx), fileName(key));
             // tmp 名带唯一后缀：并发写同一个 key 时不会互相截断

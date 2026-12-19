@@ -7289,10 +7289,13 @@ public class AddProviderActivity extends Activity {
                             .setView(input)
                             .setPositiveButton("保存", (d, w) -> {
                                 String url = input.getText().toString().trim();
-                                // 校验：允许留空（恢复默认），非空必须是 http(s) 地址
-                                if (!url.isEmpty() && !(url.startsWith("http://")
-                                        || url.startsWith("https://"))) {
-                                    toast("注册表地址要以 http:// 或 https:// 开头");
+                                // 允许留空（恢复默认），非空必须是 https：注册表决定了
+                                // 插件从哪儿下载、下载到的是什么包，明文源等于让同网段
+                                // 任何人替换插件内容（S14）。
+                                if (!url.isEmpty()
+                                        && !url.toLowerCase(java.util.Locale.US)
+                                        .startsWith("https://")) {
+                                    toast("注册表必须是 https 地址（http 明文源会被替换内容）");
                                     return;
                                 }
                                 JSONObject body = new JSONObject();

@@ -2211,10 +2211,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 .setPositiveButton("复制网关", (d, w) -> copyGateway());
         if (secret != null && !secret.isEmpty()) {
             b.setNeutralButton("复制密钥", (d, w) -> {
-                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("magpie", secret));
-                }
+                // 密钥是凭据：打 sensitive 标记，Android 12+ 会把剪贴板
+                // 预览遮起来，也不让无障碍/输入法读取（S23）
+                Clip.sensitive(this, "magpie", secret);
                 toast("已复制完整密钥");
             });
         } else {
@@ -2288,10 +2287,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 密钥能拿到时给一个「复制密钥」按钮（明文进剪贴板）
         if (secret != null && !secret.isEmpty()) {
             b.setNeutralButton("复制密钥", (d, w) -> {
-                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("magpie", secret));
-                }
+                // 密钥是凭据：打 sensitive 标记，Android 12+ 会把剪贴板
+                // 预览遮起来，也不让无障碍/输入法读取（S23）
+                Clip.sensitive(this, "magpie", secret);
                 toast("已复制完整密钥");
             });
         }
@@ -2733,7 +2731,12 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         String msg = f.getName() + "\n大小 " + NativeData.bytes(f.length())
                 + "\n位置：" + r.location
                 + "\n完整路径：\n" + r.absolutePath
-                + "\n\n保存到本地，或发送给作者排查。";
+                + "\n\n保存到本地，或发送给作者排查。"
+                // 文件躺在公共下载目录里，任何人都能读；而且脱敏是按已知
+                // 格式认的，不保证百分之百干净。发出去之前请自己扫一眼（S15）。
+                + "\n\n提醒：这个包里是设备和运行信息，内含的密钥已自动脱敏，"
+                + "但脱敏按已知格式识别，不能保证一条不漏。发给别人或贴到公开"
+                + "地方之前，建议自己先打开扫一眼。";
         android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
                 .setTitle("诊断包已生成")
                 .setMessage(msg)

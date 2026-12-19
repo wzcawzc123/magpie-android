@@ -519,6 +519,12 @@ final class ShellUpdateFlow {
             }
             File tmp = new File(dest.getAbsolutePath() + ".tmp");
             final long total = c.getContentLength();   // -1 表示服务器没给
+            // 上限 400MB：正常包最大 209MB（bun 版），超过就是异常。
+            // 不设上限时，一个被劫持/伪造的源可以持续写盘把手机塞满（S24）。
+            final long MAX = 400L * 1024 * 1024;
+            if (total > MAX) {
+                throw new IOException("安装包异常大（" + total + " 字节），已中止");
+            }
             long have = 0;
             long lastPost = 0;
             if (progress != null) {
@@ -531,6 +537,9 @@ final class ShellUpdateFlow {
                 while ((n = in.read(buf)) != -1) {
                     out.write(buf, 0, n);
                     have += n;
+                    if (have > MAX) {
+                        throw new IOException("下载超过 400MB，已中止");
+                    }
                     // 每 1% 或每 300ms 报一次就够了 —— 每读一块就刷 UI 反而卡
                     if (progress != null
                             && (have - lastPost) * 100L >= Math.max(total, 1)

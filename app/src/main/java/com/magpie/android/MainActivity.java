@@ -733,6 +733,12 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
 
             @android.webkit.JavascriptInterface
             public void openE2SciLogin() {
+                // 桥方法必须自己校验来源：只看顶层 URL 不够，而且这个
+                // 方法原来一个校验都没有 —— 任何被当内部页加载的页面
+                // 都能借此拉起登录窗（S19）。
+                if (!bridgeAllowed()) {
+                    return;
+                }
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -1568,6 +1574,25 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
         return rest.toLowerCase();
     }
 
+    /**
+     * 网页桥的入口校验：只有「当前加载的页面确实是内部页」才受理。
+     *
+     * <p>只看 addJavascriptInterface 时的 URL 不行（之后可能跳走），必须
+     * 每次调用时现取 {@code web.getUrl()} 判断。
+     */
+    private boolean bridgeAllowed() {
+        try {
+            WebView w = web;
+            if (w == null) {
+                return false;
+            }
+            String u = w.getUrl();
+            return u != null && isInternal(u);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void openExternal(String url) {
         // 安全：外部链接只当普通 ACTION_VIEW「查看」处理。禁止 intent: 伪协议
         // 把任意 action/component/extras 透传给别的 App（intent-redirection）。
@@ -1577,13 +1602,15 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
                     Toast.LENGTH_LONG).show();
         }
         try {
-            Intent i = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
-            if (i != null && (i.getAction() == null
-                    || Intent.ACTION_VIEW.equals(i.getAction()))) {
-                i.setAction(Intent.ACTION_VIEW);
-                i.setComponent(null);
-                i.setSelector(null);
-                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent parsed = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+            // 只保留 data，其余一律丢掉重造：解析出来的 Intent 还可能带
+            // package / extras / categories，那就是「借本应用之手给别的
+            // App 塞参数」的路子（S20）。
+            if (parsed != null && (parsed.getAction() == null
+                    || Intent.ACTION_VIEW.equals(parsed.getAction()))
+                    && parsed.getData() != null) {
+                Intent i = new Intent(Intent.ACTION_VIEW, parsed.getData());
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
                 return;
             }
