@@ -5890,6 +5890,12 @@ public class AddProviderActivity extends Activity {
                         renderPlugins();
                     }));
         }
+        // 内置插件开关 + 更新与下载源设置：这两个渲染函数原来全仓无调用方，
+        // 于是「内置插件开关」「检查更新 / npm 注册表 / 国内镜像」整块
+        // 在界面上根本不可达（我修好的镜像开关也在这个死代码里）。
+        renderBuiltins(list, q);
+        renderPluginSettings(list);
+
         pageScroll[1].post(() -> pageScroll[1].scrollTo(0, scrollY));
     }
 
