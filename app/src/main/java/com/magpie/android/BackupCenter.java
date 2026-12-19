@@ -431,8 +431,24 @@ final class BackupCenter {
         actions.addView(divider(act, ui, 16));
         actions.addView(actionRow(act, ui, R.drawable.ic_external_link, "备份并导出到下载目录",
                 "打包后直接存到手机「下载」，方便拷到别的设备", () -> {
-                    dialog.dismiss();
-                    doBackup(act, ui, true);
+                    // 导出前必须明说风险：这个 zip 是**明文**的，里面有
+                    // 全部供应商 API Key、登录态、局域网密钥。放到公共
+                    // 「下载」目录后，任何有存储权限的 App、云同步、
+                    // 误发文件都能拿到。
+                    new android.app.AlertDialog.Builder(act)
+                            .setTitle("这个备份是明文的")
+                            .setMessage("zip 里包含全部供应商 API Key、插件登录态和"
+                                    + "局域网访问密钥，没有加密。\n\n"
+                                    + "导出到「下载」后，任何有存储权限的 App、"
+                                    + "云同步服务、或者误发文件的人都能直接读到。\n\n"
+                                    + "建议：导出后尽快转移到安全的地方，"
+                                    + "或者干脆用「导出为 magpie 格式」（带口令加密）。")
+                            .setPositiveButton("我知道，继续导出", (d2, w2) -> {
+                                dialog.dismiss();
+                                doBackup(act, ui, true);
+                            })
+                            .setNegativeButton("取消", null)
+                            .show();
                 }));
         actions.addView(divider(act, ui, 16));
         actions.addView(actionRow(act, ui, R.drawable.ic_folder_open, "从文件恢复",

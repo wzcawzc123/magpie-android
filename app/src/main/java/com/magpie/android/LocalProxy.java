@@ -198,6 +198,14 @@ public final class LocalProxy {
                 int colon = target.lastIndexOf(':');
                 host = colon > 0 ? target.substring(0, colon) : target;
                 port = colon > 0 ? port(target.substring(colon + 1), 443) : 443;
+                if (isLoopbackTarget(host)) {
+                    // 这个端口绑在 127.0.0.1 上且没有鉴权，本机任何 App 都能连。
+                    // 再允许它代理到回环，就等于给了别人一条跳过「只能从本机
+                    // 访问」的通道（能摸到网关、诊断端口、别的本机服务）。
+                    // 内核自己的请求都是去公网供应商，不需要代理到回环。
+                    writeError(out, "403 Forbidden", "loopback target refused");
+                    return;
+                }
             } else {
                 URI u;
                 try {
@@ -385,6 +393,30 @@ public final class LocalProxy {
             return null;
         }
         return new String(buf.toByteArray(), "UTF-8");
+    }
+
+    /** 目标是不是本机回环（含 IPv6 ::1 与 127.0.0.0/8）。 */
+    private static boolean isLoopbackTarget(String host) {
+        if (host == null) {
+            return true;
+        }
+        String h = host.trim().toLowerCase(java.util.Locale.US);
+        if (h.startsWith("[") && h.endsWith("]")) {
+            h = h.substring(1, h.length() - 1);
+        }
+        if (h.isEmpty() || "localhost".equals(h) || "::1".equals(h)
+                || "0.0.0.0".equals(h)) {
+            return true;
+        }
+        if (h.startsWith("127.")) {
+            return true;
+        }
+        try {
+            java.net.InetAddress a = java.net.InetAddress.getByName(h);
+            return a != null && a.isLoopbackAddress();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static int port(String s, int fallback) {
