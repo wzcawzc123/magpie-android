@@ -264,8 +264,12 @@ final class NativePageAccounts extends NativePage {
         psThread.start();
 
         MagpieApi.Result quota = MagpieApi.quotas(host, qTimeout);
+        // psThread 里是「串行两请求」，最坏要 2*psTimeout；
+        // 原来只等 psTimeout + 2500ms —— 超时后当成空结果，
+        // onState 被清空，accountIsOn 查不到一律 true，
+        // 已停用的账号全部显示成「停用」按钮
         try {
-            psThread.join(psTimeout + 2500);
+            psThread.join(2L * psTimeout + 3000L);
         } catch (InterruptedException ignored) {
         }
 
@@ -374,9 +378,13 @@ final class NativePageAccounts extends NativePage {
         netArrived = true;
         final boolean reading = quota.reading;
         host.post(() -> {
-            // 开关状态先落地，accountRow 建卡片时要用
-            onState.clear();
-            onState.putAll(state);
+            // 开关状态先落地，accountRow 建卡片时要用。
+            // 只有真读到 state 才覆盖：读失败时保留上一轮的 onState，
+            // 否则整页开关会一起翻成「全开」。
+            if (cs.ok() && cs.json() != null && !state.isEmpty()) {
+                onState.clear();
+                onState.putAll(state);
+            }
             offProviders.clear();
             offProviders.putAll(off);
             if (reading) {

@@ -282,10 +282,13 @@ final class MagpieApi {
 
     /** 原始 GET：不做 401 自愈（自愈/探活内部用它，避免递归）。 */
     private static Result getOnce(Context ctx, String path, int connectMs, int readMs) {
+        warnIfMainThread("GET", path);
         Result r = req(ctx, "GET", path, null, connectMs, readMs);
-        // 成功的 GET 自动写页面缓存（供「先缓存后刷新」）；失败/异常不影响返回
+        // 成功的 GET 自动写页面缓存（供「先缓存后刷新」）；失败/异常不影响返回。
+        // 但「额度还在读」的部分响应不能写：它带 X-Magpie-Reading:1，
+        // 内容只填了一部分账号，原来会覆盖掉上一次的完整缓存。
         try {
-            if (r != null && r.ok() && r.body != null) {
+            if (r != null && r.ok() && r.body != null && !r.reading) {
                 PageCache.put(ctx, path, r.body);
             }
         } catch (Throwable ignored) {
@@ -404,6 +407,16 @@ final class MagpieApi {
             }
         }
         return r;
+    }
+
+    /** 主线程调用记一次（不抛，避免把已有调用方直接打断）。 */
+    private static void warnIfMainThread(String method, String path) {
+        try {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                AppTrace.add("api", "主线程发起网络请求: " + method + " " + path);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static Result req(Context ctx, String method, String path, String body,

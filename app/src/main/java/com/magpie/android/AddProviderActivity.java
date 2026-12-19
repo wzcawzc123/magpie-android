@@ -5106,6 +5106,13 @@ public class AddProviderActivity extends Activity {
                 if (id.isEmpty()) {
                     id = PasteParse.hostOf(baseIn.getText().toString());
                 }
+                // 撞名处理：中文名 slug 之后是空的，会退回 host ——
+                // 同一个中转地址再加第二个供应商就会得到同一个 id，
+                // 究竟被拒还是覆盖取决于核心，客户端原来毫无提示。
+                // 这里给已有 id 加 -2 / -3 后缀，保证「再加一个」一定是新建。
+                if (!id.isEmpty() && copyOf == null && preset == null) {
+                    id = uniqueProviderId(id);
+                }
                 if (!id.isEmpty()) body.put("id", id);
             } catch (Exception ignored) { }
             bg(() -> {
@@ -6977,6 +6984,24 @@ public class AddProviderActivity extends Activity {
 
     /** 长操作（装/升级/全部更新）超时。 */
     private static final int PLUGIN_LONG_MS = 600_000;
+
+    /** 在已有供应商 id 基础上找一个不冲突的后缀（-2、-3…）。 */
+    private String uniqueProviderId(String base) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (JSONObject p : addedProviders()) {
+            used.add(str(p, "id"));
+        }
+        if (!used.contains(base)) {
+            return base;
+        }
+        for (int i = 2; i < 100; i++) {
+            String cand = base + "-" + i;
+            if (!used.contains(cand)) {
+                return cand;
+            }
+        }
+        return base + "-" + System.currentTimeMillis();
+    }
 
     private void pluginOp(String op, JSONObject body, String okText) {
         pluginOp(op, body, okText, opMs(op));
