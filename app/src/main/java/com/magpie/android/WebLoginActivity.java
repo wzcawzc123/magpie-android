@@ -146,6 +146,12 @@ public final class WebLoginActivity extends Activity {
             if (!f.isFile()) {
                 return null;
             }
+            // 大小上限：请求文件只该有几百字节，异常大文件不当请求读
+            if (f.length() <= 0 || f.length() > 64 * 1024) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+                return null;
+            }
             String s;
             try (InputStream in = new FileInputStream(f)) {
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -156,9 +162,18 @@ public final class WebLoginActivity extends Activity {
                 }
                 s = new String(bos.toByteArray(), "UTF-8");
             }
+            // 先解析成功再删：原来读完立刻 delete，解析失败时这条请求
+            // 就永久被吞掉（插件侧还在等，用户看不到任何反应）
+            JSONObject o;
+            try {
+                o = new JSONObject(s);
+            } catch (Throwable bad) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();   // 坏文件留着也没用，删掉等下一次
+                return null;
+            }
             //noinspection ResultOfMethodCallIgnored
             f.delete();
-            JSONObject o = new JSONObject(s);
             String u = o.optString("url", "");
             String pr = o.optString("provider", "mclaw");
             if (u.isEmpty()) {
@@ -451,20 +466,26 @@ public final class WebLoginActivity extends Activity {
         if (grabbed) {
             return;
         }
+        // 先写文件，写成功才算成功。原来不看返回值就关窗报成功 ——
+        // 插件那边会一直干等 10 分钟
+        if (!writeToken(tok, expiresMs)) {
+            Toast.makeText(this, "登录态已获取，但写入本地失败，请重试",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         grabbed = true;
         ui.removeCallbacks(poll);
-        writeToken(tok, expiresMs);
         Toast.makeText(this, "已获取登录态，浏览器已关闭", Toast.LENGTH_SHORT).show();
         destroyWeb();
         finish();
     }
 
     /** 写 token 文件：mclaw→-token.json（含 expires），其余→-token.txt。tmp+rename 原子写。 */
-    private void writeToken(String tok, long expiresMs) {
+    private boolean writeToken(String tok, long expiresMs) {
         try {
             File home = GatewayService.homeDir(this);
             if (!home.isDirectory() && !home.mkdirs()) {
-                return;
+                return false;
             }
             JSONObject o = new JSONObject();
             o.put("token", tok);
@@ -476,20 +497,28 @@ public final class WebLoginActivity extends Activity {
                 name = "magpie-browser-login-token.txt";
             }
             File f = new File(home, name);
-            File tmp = new File(home, name + ".tmp");
+            // tmp 名带随机后缀：多个实例/重入时不会互相覆盖同一个临时文件
+            File tmp = new File(home, name + "." + System.nanoTime() + ".tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
                 out.write(o.toString().getBytes("UTF-8"));
                 out.getFD().sync();
             }
-            if (f.exists()) {
+            // rename 是原子的：不先删目标（原来 delete 再 rename 有一个
+            // 窗口期，插件在这期间读到「文件不存在」）
+            boolean ok = tmp.renameTo(f);
+            if (!ok) {
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
+                ok = tmp.renameTo(f);
             }
-            if (!tmp.renameTo(f)) {
+            if (!ok) {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
+                return false;
             }
-        } catch (Exception ignored) {
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

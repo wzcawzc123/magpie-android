@@ -5255,6 +5255,9 @@ public class AddProviderActivity extends Activity {
                 toast("先确认封号风险提示");
                 return;
             }
+            if (!enterBusy("signin")) {
+                return;   // 连点会建多个会话，取消只能取消最新那个
+            }
             status.setText("正在启动登录…");
             pendingLoginKey = expandKey;
             pendingLoginAccounts = totalAccounts();
@@ -5273,8 +5276,10 @@ public class AddProviderActivity extends Activity {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/signin",
                         body.toString(), MagpieApi.READ_SLOW_MS);
                 onUi(() -> {
-                    if (!r.ok() || r.json() == null) {
-                        status.setText("登录启动失败：" + human(r));
+                    leaveBusy("signin");
+                    if (r == null || !r.ok() || r.json() == null) {
+                        status.setText("登录启动失败："
+                                + (r == null ? "无响应" : human(r)));
                         return;
                     }
                     signInId[0] = str(r.json(), "id");
@@ -5454,9 +5459,19 @@ public class AddProviderActivity extends Activity {
     // 插件页
     // ------------------------------------------------------------------
 
+    /**
+     * 插件列表的请求代次。
+     *
+     * <p>原来 pluginLoading 只在第三路（builtin/updates）完成时清，
+     * 前两路还在飞时新一轮就能启动 —— 两轮响应乱序覆盖，界面显示
+     * 的是哪一轮不确定。现在每轮带代次，只有最后一次落地。
+     */
+    private int pluginGen;
+
     private void loadPlugins() {
         if (pluginLoading) return;
         pluginLoading = true;
+        final int myGen = ++pluginGen;
         renderPlugins();
         renderInstalledPage();
         // 已安装页只依赖 /api/plugins：先拉它、先渲染，不被发现页的
@@ -5465,11 +5480,18 @@ public class AddProviderActivity extends Activity {
             MagpieApi.Result state = MagpieApi.get(this, "/api/plugins",
                     MagpieApi.CONNECT_MS, MagpieApi.READ_SLOW_MS);
             onUi(() -> {
+                if (myGen != pluginGen) {
+                    return;   // 已被更新的一轮取代
+                }
                 if (state.ok() && state.json() != null) {
                     pluginsState = state.json();
                     pluginError = null;
                 } else if (pluginsState == null) {
                     pluginError = human(state);
+                } else {
+                    // 有旧数据时也给条提示：原来失败完全静默，
+                    // 用户看到的是陈旧列表却以为是最新
+                    pluginError = "读取插件列表失败（显示的是上次的列表）：" + human(state);
                 }
                 renderPlugins();
                 renderInstalledPage();
@@ -5482,8 +5504,13 @@ public class AddProviderActivity extends Activity {
             MagpieApi.Result gh = MagpieApi.get(this, "/api/plugins/github",
                     MagpieApi.CONNECT_MS, MagpieApi.READ_SLOW_MS);
             onUi(() -> {
+                if (myGen != pluginGen) {
+                    return;
+                }
                 if (list.ok() && list.json() != null) {
                     listings = arr(list.json(), "listings");
+                } else if (listings != null) {
+                    pluginError = "插件目录读取失败（显示上次的）：" + human(list);
                 }
                 if (gh.ok() && gh.json() != null) {
                     githubRepos = arr(gh.json(), "repos");
@@ -5500,6 +5527,9 @@ public class AddProviderActivity extends Activity {
                     MagpieApi.CONNECT_MS, MagpieApi.READ_MS);
             onUi(() -> {
                 pluginLoading = false;
+                if (myGen != pluginGen) {
+                    return;
+                }
                 if (bi.ok() && bi.array() != null) builtins = bi.array();
                 if (up.ok() && up.json() != null) {
                     waitingUpdates = arr(up.json(), "waiting");
@@ -6942,12 +6972,49 @@ public class AddProviderActivity extends Activity {
         });
     }
 
+    /** 轻操作（开关/清理/设置）用普通写超时；只有安装/升级这类才该等 10 分钟。 */
+    private static final int PLUGIN_OP_MS = MagpieApi.WRITE_MS;
+
+    /** 长操作（装/升级/全部更新）超时。 */
+    private static final int PLUGIN_LONG_MS = 600_000;
+
     private void pluginOp(String op, JSONObject body, String okText) {
+        pluginOp(op, body, okText, opMs(op));
+    }
+
+    /** 哪些 op 真的可能跑很久。 */
+    private static int opMs(String op) {
+        switch (op) {
+            case "add":
+            case "update":
+            case "upgrade":
+            case "updateAll":
+                return PLUGIN_LONG_MS;
+            default:
+                return PLUGIN_OP_MS;
+        }
+    }
+
+    private void pluginOp(String op, JSONObject body, String okText, int timeoutMs) {
+        // 按 op + spec 去重：连点「全部更新」、连点停用/启用原来会并发出
+        // 重复 POST；而且一律 600s 超时，核心卡住时线程和 Activity 引用
+        // 被扣 10 分钟，回调又因 destroyed 被丢，用户完全没有反馈。
+        final String key = "pluginop:" + op + ":"
+                + (body == null ? "" : body.optString("spec", ""));
+        if (!enterBusy(key)) {
+            toast("上一次操作还没结束，请稍候");
+            return;
+        }
         bg(() -> {
             MagpieApi.Result r = MagpieApi.post(this, "/api/plugins/" + op,
-                    body.toString(), 600_000);
+                    body == null ? "{}" : body.toString(), timeoutMs);
             onUi(() -> {
-                toast(r.ok() ? okText : "操作失败：" + human(r));
+                leaveBusy(key);
+                if (destroyed) {
+                    return;
+                }
+                toast(r != null && r.ok() ? okText
+                        : "操作失败：" + (r == null ? "无响应" : human(r)));
                 loadPlugins();
                 loadCatalog();
             });
@@ -8025,6 +8092,16 @@ public class AddProviderActivity extends Activity {
         formBox.addView(pasteBtn);
 
         TextView start = compactButton("开始登录", true, () -> {
+            // 空 key 先校验：原来会把 key:"" 发给核心，登录按缺省走或直接失败
+            if (isApi && !noKey && keyIn.getText().toString().trim().isEmpty()) {
+                status.setText("先填 API Key。");
+                return;
+            }
+            // 防重入：连点会建多个 signin 会话，signInId 被覆盖，
+            // 旧会话成孤儿、取消只能取消最新那个
+            if (!enterBusy("plugin-signin")) {
+                return;
+            }
             status.setText("正在启动登录…");
             JSONObject body = new JSONObject();
             try {
@@ -8043,8 +8120,10 @@ public class AddProviderActivity extends Activity {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/plugin-signin",
                         body.toString(), MagpieApi.WRITE_MS);
                 onUi(() -> {
-                    if (!r.ok() || r.json() == null) {
-                        status.setText("登录启动失败：" + human(r));
+                    leaveBusy("plugin-signin");
+                    if (r == null || !r.ok() || r.json() == null) {
+                        status.setText("登录启动失败："
+                                + (r == null ? "无响应" : human(r)));
                         return;
                     }
                     signInId[0] = str(r.json(), "id");

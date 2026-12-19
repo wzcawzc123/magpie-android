@@ -65,7 +65,9 @@ final class CheckinPanel {
 
         final JSONObject[] stateRef = {null};
         final JSONObject[] provRef = {null};
-        final Map<String, String> errs = new java.util.LinkedHashMap<>();
+        // 后台线程写、主线程读：必须同步
+        final Map<String, String> errs =
+                java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
         final Runnable[] renderRef = new Runnable[1];
 
         listBox.addView(ui.text("正在读取…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
@@ -121,15 +123,23 @@ final class CheckinPanel {
                             }
                         }
                         for (String pid : duePids) {
-                            JSONObject[] out = {stateRef[0]};
-                            String err = Checkins.checkinNow(host, pid, out);
-                            if (err == null) {
-                                ok++;
-                                stateRef[0] = out[0];
-                            } else {
-                                bad++;
-                                errs.put(pid, err);
-                                AppTrace.add("ui", "checkin all " + pid + " !! " + err);
+                            final String vendor = Checkins.vendorOf(pid);
+                            if (!busyVendors.add(vendor)) {
+                                continue;   // 这家正在被别的路径签
+                            }
+                            try {
+                                JSONObject[] out = {stateRef[0]};
+                                String err = Checkins.checkinNow(host, pid, out);
+                                if (err == null) {
+                                    ok++;
+                                    stateRef[0] = out[0];
+                                } else {
+                                    bad++;
+                                    errs.put(pid, err);
+                                    AppTrace.add("ui", "checkin all " + pid + " !! " + err);
+                                }
+                            } finally {
+                                busyVendors.remove(vendor);
                             }
                         }
                         final int fo = ok, fb = bad;
@@ -241,10 +251,21 @@ final class CheckinPanel {
         if (!off && !noAcct && actionable(st)) {
             final LinearLayout btn = ui.actionButton(0, "补签", 0, true);
             btn.setOnClickListener(v -> {
+                final String busyKey = Checkins.vendorOf(pid);
+                if (!busyVendors.add(busyKey)) {
+                    android.widget.Toast.makeText(host, "这家正在签到，请稍候",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 ui.setActionEnabled(btn, false);
                 host.bg(() -> {
                     JSONObject[] out = {stateRef[0]};
-                    String err = Checkins.checkinNow(host, pid, out);
+                    String err;
+                    try {
+                        err = Checkins.checkinNow(host, pid, out);
+                    } finally {
+                        busyVendors.remove(busyKey);
+                    }
                     host.post(() -> {
                         if (err == null) {
                             stateRef[0] = out[0];
@@ -277,7 +298,11 @@ final class CheckinPanel {
         LinkedHashSet<String> set = new LinkedHashSet<>();
         try {
             for (String[] b : Checkins.BUILTIN) {
-                set.add(b[0]);
+                // 必须有账号证据才计入：原来无条件塞内置四家，
+                // 用户根本没配那家也显示「未签 N 家」，点了还报失败
+                if (Checkins.hasAccounts(state, b[0])) {
+                    set.add(b[0]);
+                }
             }
             JSONArray ps = state.optJSONArray("checkinPlugins");
             if (ps != null) {
@@ -336,6 +361,16 @@ final class CheckinPanel {
      * 可以反复触发同一个签；两个面板同开还会互相串数据。
      * 现在每次渲染前、以及签到成功后都重读，读到的永远是最新落盘状态。
      */
+    /**
+     * 正在签到的 vendor 集合（进程内共享）。
+     *
+     * <p>原来「全部补签」只禁用 allBtn、单条只禁用它自己 —— 同一个 pid
+     * 可以被点两次同时发两个请求；账号页的 checkinBusy 和面板也互不知情。
+     * 这里按 vendor 加锁（trae / trae-cn 是同一个 vendor，必须共用一把）。
+     */
+    private static final java.util.Set<String> busyVendors =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
     private static JSONObject disk = null;
 
     /** 重读落盘快照（渲染前 / 签到成功后都调）。 */
@@ -421,31 +456,27 @@ final class CheckinPanel {
     }
 
     /** settings.checkinOff 命中 vendor|account（JSONObject 键或数组字符串）。 */
+    /**
+     * 这家供应商的「自动签到」是不是关的。
+     *
+     * <p>口径必须和账号页一致：账号页看的是**供应商级**的 checkinOff
+     * 开关（`Checkins.switches`），账号级单独关掉只是额外提示。
+     * 原来这里用「任一账号被单独关掉就判整家停用」，于是面板显示「已关闭」
+     * 而账号页显示开着，两处互相矛盾。
+     *
+     * <p>另外用 {@link Checkins#vendorOf} + 前缀兼容（trae / trae-cn 同 vendor），
+     * 不要自己拼前缀。
+     */
     private static boolean isOff(JSONObject state, String pid) {
         try {
-            JSONObject st = state.optJSONObject("settings");
-            if (st == null) {
-                return false;
-            }
+            Map<String, Boolean> sw = Checkins.switches(state);
             String vendor = Checkins.vendorOf(pid);
-            Object off = st.opt("checkinOff");
-            if (off instanceof JSONObject) {
-                JSONObject o = (JSONObject) off;
-                java.util.Iterator<String> it = o.keys();
-                while (it.hasNext()) {
-                    String k = it.next();
-                    if (k.startsWith(vendor + "|") && o.optBoolean(k, false)) {
-                        return true;
-                    }
-                }
-            } else if (off instanceof JSONArray) {
-                JSONArray a = (JSONArray) off;
-                for (int i = 0; i < a.length(); i++) {
-                    if (String.valueOf(a.opt(i)).startsWith(vendor + "|")) {
-                        return true;
-                    }
-                }
+            Boolean on = sw.get(vendor);
+            if (on != null) {
+                return !on;
             }
+            // 没有这条记录：当关（与账号页「没有值就当关」一致）
+            return true;
         } catch (Throwable ignored) {
         }
         return false;
