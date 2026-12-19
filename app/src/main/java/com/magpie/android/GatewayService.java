@@ -2785,9 +2785,15 @@ public class GatewayService extends Service {
      * {@code wakeLock == null}，两个线程能同时通过检查各建一把，后赋值的覆盖前一把，
      * 前一把再没人 release —— 后果是设备一直不睡、耗电。
      */
+    /**
+     * 唤醒锁自己的锁。不要复用 {@code synchronized (GatewayService.class)}：
+     * 那把还被启动流程用着，混在一起容易把自己绕进死锁（01 #13）。
+     */
+    private static final Object WAKE_LOCK_GUARD = new Object();
+
     private static void acquireWakeLock(Context ctx) {
         try {
-            synchronized (GatewayService.class) {
+            synchronized (WAKE_LOCK_GUARD) {
                 if (wakeLock == null) {
                     PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
                     if (pm != null) {
@@ -2805,8 +2811,12 @@ public class GatewayService extends Service {
 
     private static void releaseWakeLock() {
         try {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                wakeLock.release();
+            // 同一把锁：原来这里没加锁，「判断 isHeld + release」中间可能被
+            // 另一个线程插进来，重复释放或漏释放（01 #13）
+            synchronized (WAKE_LOCK_GUARD) {
+                if (wakeLock != null && wakeLock.isHeld()) {
+                    wakeLock.release();
+                }
             }
         } catch (Exception ignored) {
         }
@@ -2836,40 +2846,21 @@ public class GatewayService extends Service {
         }
         sleeperRunning = true;
 
-        // 息屏/亮屏广播：壳自己维护状态，比轮询 isInteractive 稳
-        if (screenReceiver == null) {
-            screenReceiver = new android.content.BroadcastReceiver() {
-                @Override
-                public void onReceive(Context c, android.content.Intent in) {
-                    String a = in == null ? "" : in.getAction();
-                    if (android.content.Intent.ACTION_SCREEN_OFF.equals(a)) {
-                        screenOff = true;
-                        lastActivityAt = System.currentTimeMillis();
-                    } else if (android.content.Intent.ACTION_SCREEN_ON.equals(a)) {
-                        screenOff = false;
-                        // 亮屏立刻恢复唤醒锁
-                        acquireWakeLock(c);
-                    }
-                }
-            };
-            android.content.IntentFilter f = new android.content.IntentFilter();
-            f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
-            f.addAction(android.content.Intent.ACTION_SCREEN_ON);
-            try {
-                // targetSdk 34 起，动态注册非系统广播必须声明导出标志，否则抛
-                // SecurityException：One of RECEIVER_EXPORTED or RECEIVER_NOT_EXPORTED
-                // should be provided. 这里只收系统屏幕开关广播，不需要导出。
-                // 常量值 0x4 = Context.RECEIVER_NOT_EXPORTED（API 33 才有，用字面量兼容）。
-                if (Build.VERSION.SDK_INT >= 33) {
-                    ctx.registerReceiver(screenReceiver, f, 0x4);
-                } else {
-                    ctx.registerReceiver(screenReceiver, f);
-                }
-            } catch (Throwable ignored) {
+        // 初始息屏状态：原来 screenOff 一律从 false（当作亮屏）开始，如果
+        // App 是在息屏状态下起来的，要等下一次息屏事件才会改对 —— 在那之前
+        // 省电根本不会触发。这里直接问一次系统。
+        try {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && Build.VERSION.SDK_INT >= 20) {
+                screenOff = !pm.isInteractive();
             }
+        } catch (Throwable ignored) {
         }
 
+        registerScreenReceiver(ctx);
+
         Thread t = new Thread(() -> {
+            int lastEnabled = 1;
             while (sleeperRunning) {
                 try {
                     Thread.sleep(30_000); // 30 秒看一次，够用且省电
@@ -2877,6 +2868,21 @@ public class GatewayService extends Service {
                     return;
                 }
                 try {
+                    // 关掉要立刻生效：原来这个循环只读「分钟数」，一次都没查
+                    // 开关，所以用户把开关关掉以后线程照样释放唤醒锁（01 #13）
+                    boolean enabled = Prefs.wakeSaverEnabled(ctx);
+                    if (!enabled) {
+                        if (lastEnabled == 1) {
+                            lastEnabled = 0;
+                            releaseWakeLockSafelyOff(ctx);
+                        }
+                        continue;
+                    }
+                    lastEnabled = 1;
+                    // 广播注册曾经失败过（某些 ROM 会抛），这里每 30 秒补一次
+                    if (screenReceiver == null) {
+                        registerScreenReceiver(ctx);
+                    }
                     int minutes = Prefs.wakeSaverMinutes(ctx);
                     if (minutes <= 0 || !screenOff) {
                         continue;
@@ -2896,6 +2902,77 @@ public class GatewayService extends Service {
         wakeSleeperThread = t;
         t.start();
         appendLog("息屏省电已启用：闲置 " + Prefs.wakeSaverMinutes(ctx) + " 分钟后释放唤醒锁");
+    }
+
+    /**
+     * 用户把省电开关关掉时的收尾：把被省电放掉的唤醒锁拿回来。
+     *
+     * <p>必须做这一步：{@link #ensureWakeLockForActivity} 在「开关关着」时
+     * 直接 early-return，所以谁都不会再把锁拿回来 —— 结果是开关关了、
+     * 锁却永远放掉（比不修还糟）。
+     */
+    private static void releaseWakeLockSafelyOff(Context ctx) {
+        try {
+            if (wakeLock == null || !wakeLock.isHeld()) {
+                acquireWakeLock(ctx);
+                appendLog("息屏省电已关闭，重新持有 CPU 唤醒锁");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 注册息屏/亮屏广播。失败时把 {@code screenReceiver} 置回 null，让调用方
+     * 下次还能重试 —— 原来是先赋值再注册、失败也不清空，于是永远跳过（01 #13）。
+     */
+    private static void registerScreenReceiver(final Context ctx) {
+        if (screenReceiver != null) {
+            return;
+        }
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, android.content.Intent in) {
+                String a = in == null ? "" : in.getAction();
+                if (android.content.Intent.ACTION_SCREEN_OFF.equals(a)) {
+                    screenOff = true;
+                    lastActivityAt = System.currentTimeMillis();
+                } else if (android.content.Intent.ACTION_SCREEN_ON.equals(a)) {
+                    screenOff = false;
+                    acquireWakeLock(c);   // 亮屏立刻恢复
+                }
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter();
+        f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+        f.addAction(android.content.Intent.ACTION_SCREEN_ON);
+        try {
+            // targetSdk 34 起动态注册非系统广播必须声明导出标志，否则抛
+            // SecurityException。常量值 0x4 = RECEIVER_NOT_EXPORTED（API 33 才有，
+            // 用字面量兼容）。这里只收系统屏幕开关广播，不需要导出。
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(r, f, 0x4);
+            } else {
+                ctx.registerReceiver(r, f);
+            }
+            screenReceiver = r;      // 注册成功之后才记下来
+        } catch (Throwable t) {
+            screenReceiver = null;   // 失败：留空，等下一轮重试
+            appendLog("注册息屏广播失败（会每 30 秒重试）：" + t);
+        }
+    }
+
+    /**
+     * 设置页改了省电开关后立刻生效，不用重启网关。
+     *
+     * <p>原来只在启动时决定要不要起省电线程，所以「开」也要等重启才生效。
+     */
+    static void onWakeSaverChanged(Context ctx) {
+        if (Prefs.wakeSaverEnabled(ctx)) {
+            startWakeSleeper(ctx);
+        } else {
+            stopWakeSleeper(ctx);
+            releaseWakeLockSafelyOff(ctx);
+        }
     }
 
     private static void stopWakeSleeper(Context ctx) {

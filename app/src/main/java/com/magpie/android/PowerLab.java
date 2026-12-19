@@ -141,7 +141,7 @@ final class PowerLab {
         final Runnable wsUpdate = () -> {
             boolean on = Prefs.wakeSaverEnabled(act);
             wsStatus.setText(on
-                    ? "当前：超过 " + Prefs.wakeSaverMinutes(act) + " 分钟释放，亮屏恢复（重启网关生效）"
+                    ? "当前：超过 " + Prefs.wakeSaverMinutes(act) + " 分钟释放，亮屏恢复"
                     : "当前：关闭，网关一直持有唤醒锁");
             wsMinBtn.setEnabled(on);
             wsMinBtn.setAlpha(on ? 1f : 0.5f);
@@ -149,6 +149,14 @@ final class PowerLab {
         wsUpdate.run();
         wsSw.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setWakeSaverEnabled(act, checked);
+            // 立刻生效，不用重启网关（原来只在启动时决定，开关要等重启）。
+            // 放后台：里面会注册广播、可能 join 守夜线程最多 1 秒，别卡 UI。
+            new Thread(() -> {
+                try {
+                    GatewayService.onWakeSaverChanged(act);
+                } catch (Throwable ignored) {
+                }
+            }, "magpie-wakesaver-toggle").start();
             wsUpdate.run();
             toast(act, checked ? "已开启，重启网关后生效" : "已关闭");
         });
