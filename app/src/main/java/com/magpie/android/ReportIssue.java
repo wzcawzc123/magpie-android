@@ -46,7 +46,9 @@ final class ReportIssue {
         box.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0);
 
         TextView hint = ui.text("写一句发生了什么，会自动附上版本、机型和日志末尾。"
-                        + "点「去 GitHub 提交」后，在浏览器里点一下 Submit new issue 就行。",
+                        + "点「去 GitHub 提交」后，在浏览器里点一下 Submit new issue 就行。\n\n"
+                        + "日志会自动脱敏（密钥、令牌、Cookie 都替换成 ***），"
+                        + "但脱敏是按已知格式认的，贴出去前建议自己再扫一眼。",
                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         box.addView(hint);
@@ -103,11 +105,17 @@ final class ReportIssue {
 
         String log = GatewayService.lastLog(200);
         if (log != null && !log.trim().isEmpty()) {
-            String tail = log;
+            // 先脱敏再截断：顺序反了会把被截断的正常内容留在前面、又把
+            // 只剩半个 key 的残渣留在后面（截断点可能切在密钥中间）。
+            // 这里是外发到**公开 Issue** 的内容，内核日志里会打印带完整
+            // ?k=<32 位十六进制> 的地址，等于把用户后台的密钥贴出去。
+            String safe = Redact.text(log);
+            String tail = safe;
             if (tail.length() > MAX_LOG_CHARS) {
                 tail = "…（前面省略）\n" + tail.substring(tail.length() - MAX_LOG_CHARS);
             }
-            sb.append("### 日志末尾\n\n```\n").append(tail).append("\n```\n");
+            sb.append("### 日志末尾（已脱敏，密钥已替换成 ***）\n\n```\n")
+                    .append(tail).append("\n```\n");
         }
         return sb.toString();
     }
@@ -156,7 +164,7 @@ final class ReportIssue {
         return "将附带：v" + ShellUpdater.localVersion(act)
                 + " · Android " + Build.VERSION.RELEASE
                 + " · " + Build.BRAND + " " + Build.MODEL
-                + " · 日志末尾 " + MAX_LOG_CHARS + " 字符";
+                + " · 日志末尾 " + MAX_LOG_CHARS + " 字符（已脱敏）";
     }
 
     private static String firstLine(String s) {
