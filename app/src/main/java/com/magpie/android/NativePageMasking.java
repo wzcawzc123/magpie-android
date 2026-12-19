@@ -217,16 +217,41 @@ final class NativePageMasking extends NativePage {
         }
         final boolean maskingHasCache = mHasCache;
 
-        MagpieApi.Result sum = MagpieApi.get(host,
-                    "/api/masking/summary?days=" + days, 6000, maskingHasCache ? 9000 : 15000);
-            MagpieApi.Result recs = MagpieApi.get(host,
-                    recordsQuery(20), 6000, maskingHasCache ? 9000 : 15000);
-            // 真实配对（agent → 模型）从记录里聚合，summary 只给两列独立排行
-            MagpieApi.Result pairSrc = MagpieApi.get(host,
-                    "/api/masking/records?limit=200", 6000, maskingHasCache ? 9000 : 20000);
-            MagpieApi.Result st = MagpieApi.stateLast(host);
-            // 本地模型状态（privacy-model）：现状、可选模型、下载进度
-            MagpieApi.Result pm = MagpieApi.get(host, "/api/privacy-model", 6000, maskingHasCache ? 9000 : 15000);
+        // 五路请求互相独立，原来串行发 —— 任一接口慢都会拖住整页更新。
+        // 改成并行：MagpieApi 的 PageCache 是按 key 分文件的，并发安全。
+        final int ms = maskingHasCache ? 9000 : 15000;
+        final MagpieApi.Result[] R = new MagpieApi.Result[5];
+        final String recsQ = recordsQuery(20);
+        Thread[] ts = new Thread[]{
+                new Thread(() -> R[0] = MagpieApi.get(host,
+                        "/api/masking/summary?days=" + days, 6000, ms), "mask-sum"),
+                new Thread(() -> R[1] = MagpieApi.get(host, recsQ, 6000, ms), "mask-recs"),
+                // 真实配对（agent → 模型）从记录里聚合，summary 只给两列独立排行
+                new Thread(() -> R[2] = MagpieApi.get(host,
+                        "/api/masking/records?limit=200", 6000,
+                        maskingHasCache ? 9000 : 20000), "mask-pair"),
+                new Thread(() -> R[3] = MagpieApi.stateLast(host), "mask-state"),
+                // 本地模型状态（privacy-model）：现状、可选模型、下载进度
+                new Thread(() -> R[4] = MagpieApi.get(host, "/api/privacy-model",
+                        6000, ms), "mask-pm"),
+        };
+        for (Thread t : ts) {
+            t.setDaemon(true);
+            t.start();
+        }
+        for (Thread t : ts) {
+            try {
+                t.join();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        MagpieApi.Result sum = R[0];
+        MagpieApi.Result recs = R[1];
+        MagpieApi.Result pairSrc = R[2];
+        MagpieApi.Result st = R[3];
+        MagpieApi.Result pm = R[4];
             JSONObject sumJson = sum.ok() ? sum.json() : null;
             JSONObject recJson = recs.ok() ? recs.json() : null;
             if (!sum.ok() && maskingHasCache) {
@@ -1283,8 +1308,83 @@ final class NativePageMasking extends NativePage {
             }
             card.addView(recordRow(r));
         }
+
+        // 「加载更早」：more/lastKey 原来是只赋值不使用的死字段。
+        // 后端分页参数是 before=<最旧一条的 key>（实测有效）。
+        if (more && !lastKey.isEmpty()) {
+            card.addView(loadMoreButton());
+        }
         return card;
     }
+
+    /** 正在加载更早的记录（防重复点）。 */
+    private boolean loadingMore;
+
+    /** 把「加载更早」按钮换成新的批次，并更新游标。 */
+    private View loadMoreButton() {
+        final TextView btn = ui.text("加载更早的记录", Ui.SP_BODY, M3.PRIMARY, true);
+        btn.setGravity(android.view.Gravity.CENTER);
+        btn.setPadding(0, ui.dp(14), 0, ui.dp(6));
+        btn.setOnClickListener(v -> {
+            if (loadingMore) {
+                return;
+            }
+            loadingMore = true;
+            final String before = lastKey;
+            btn.setText("读取中…");
+            btn.setEnabled(false);
+            host.bg(() -> {
+                String q = recordsQuery(20) + "&before="
+                        + android.net.Uri.encode(before);
+                MagpieApi.Result r = MagpieApi.get(host, q, 6000, 15000);
+                host.post(() -> {
+                    loadingMore = false;
+                    if (!r.ok() || r.json() == null) {
+                        btn.setText("加载更早的记录");
+                        btn.setEnabled(true);
+                        toast("读取更早的记录失败：" + r.why());
+                        return;
+                    }
+                    JSONArray batch = NativeData.arr(r.json(), "records");
+                    int n = batch == null ? 0 : batch.length();
+                    if (n == 0) {
+                        // 没有更早的了：按钮消失
+                        View parent = (View) btn.getParent();
+                        if (parent instanceof LinearLayout) {
+                            ((LinearLayout) parent).removeView(btn);
+                        }
+                        lastKey = "";
+                        more = false;
+                        return;
+                    }
+                    // 更新游标：取这一批里最旧的一条
+                    lastKey = NativeData.str(NativeData.at(batch, n - 1), "key", "");
+                    more = r.json().optBoolean("more", false);
+
+                    android.view.ViewGroup parent = (android.view.ViewGroup) btn.getParent();
+                    if (parent == null) {
+                        return;
+                    }
+                    int at = parent.indexOfChild(btn);
+                    for (int i = 0; i < n; i++) {
+                        JSONObject rr = NativeData.at(batch, i);
+                        if (rr == null) {
+                            continue;
+                        }
+                        parent.addView(recordRow(rr), at + i);
+                    }
+                    if (!more || lastKey.isEmpty()) {
+                        parent.removeView(btn);
+                    } else {
+                        btn.setText("加载更早的记录");
+                        btn.setEnabled(true);
+                    }
+                });
+            });
+        });
+        return btn;
+    }
+
 
     private String dayName(long t) {
         if (t <= 0) {

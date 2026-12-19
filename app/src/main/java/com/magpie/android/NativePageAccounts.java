@@ -163,6 +163,12 @@ final class NativePageAccounts extends NativePage {
     @Override
     void load() {
         netArrived = false;
+        // 签到记录只落盘、没有进程内缓存，但读盘要放在这里（后台线程）：
+        // render() 是在主线程跑的，不能在里面做 I/O。
+        try {
+            diskCheckinRecs = Checkins.diskRecords(host);
+        } catch (Throwable ignored) {
+        }
         // 并行拉一次「今日 usage」的账号级缓存命中率（失败静默跳过，不影响额度展示）
         final java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Double>> hitRef =
                 new java.util.concurrent.atomic.AtomicReference<>();
@@ -430,8 +436,9 @@ final class NativePageAccounts extends NativePage {
     }
 
     private void render(JSONArray quotas) {
-        // 签到记录只落盘不进程内缓存，每轮渲染读一次即可
-        diskCheckinRecs = Checkins.diskRecords(host);
+        // 签到记录在 load()（后台线程）里读好随快照带进来。
+        // 原来这里每轮渲染都在主线程读一次文件 —— 40 秒自动刷新 +
+        // 每次切页都会命中，账号一多就掉帧。
         rebuildKeepingScroll(() -> {
             content.setOrientation(LinearLayout.VERTICAL);
             try {

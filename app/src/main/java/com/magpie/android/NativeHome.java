@@ -176,17 +176,43 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         }
     };
 
-    /** 每秒看插件是否请求壳开网页登录（HOME/magpie-browser-login-request.json）；前台才跑。 */
+    /** 登录请求轮询是否正在后台跑（避免叠线程）。 */
+    private boolean loginPollBusy;
+
+    /**
+     * 每秒看插件是否请求壳开网页登录（HOME/magpie-browser-login-request.json）；
+     * 前台才跑。
+     *
+     * <p>读盘放到后台线程：这一步原来是主线程直接 isFile()+读文件+删文件，
+     * 每秒一次。SD 卡或 /data 慢的时候就是每秒一次主线程 I/O，
+     * 滚动和点击都会抖。
+     */
     private final Runnable loginRequestPoll = new Runnable() {
         @Override
         public void run() {
+            if (resumed && !loginPollBusy) {
+                loginPollBusy = true;
+                final android.content.Context appCtx = NativeHome.this;
+                Thread t = new Thread(() -> {
+                    String[] r = null;
+                    try {
+                        r = WebLoginActivity.takeLoginRequest(appCtx);
+                    } catch (Throwable ignored) {
+                    }
+                    final String[] res = r;
+                    uiHandler.post(() -> {
+                        loginPollBusy = false;
+                        if (res != null && resumed && !isFinishing()) {
+                            startActivity(new Intent(NativeHome.this, WebLoginActivity.class)
+                                    .putExtra(WebLoginActivity.EXTRA_PROVIDER, res[0])
+                                    .putExtra(WebLoginActivity.EXTRA_URL, res[1]));
+                        }
+                    });
+                }, "login-req-poll");
+                t.setDaemon(true);
+                t.start();
+            }
             if (resumed) {
-                String[] r = WebLoginActivity.takeLoginRequest(NativeHome.this);
-                if (r != null) {
-                    startActivity(new Intent(NativeHome.this, WebLoginActivity.class)
-                            .putExtra(WebLoginActivity.EXTRA_PROVIDER, r[0])
-                            .putExtra(WebLoginActivity.EXTRA_URL, r[1]));
-                }
                 uiHandler.postDelayed(this, 1000);
             }
         }

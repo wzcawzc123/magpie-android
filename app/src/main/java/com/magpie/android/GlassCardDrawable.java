@@ -47,6 +47,8 @@ final class GlassCardDrawable extends Drawable {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
+    /** 投影层复用的临时矩形（避免每帧分配）。 */
+    private final RectF shRect = new RectF();
     private final Path highlightPath = new Path();
     /** 内阴影裁剪用的圆角路径，复用避免每帧 new（一屏十几张卡 × 3 层）。 */
     private final Path clipPath = new Path();
@@ -93,8 +95,10 @@ final class GlassCardDrawable extends Drawable {
             for (int k = 0; k < 3; k++) {
                 float grow = 1f + k * 0.55f;
                 int a = (int) (baseA * (1f - k * 0.32f));
-                paint.setColor(rgb | (a << 24));
-                RectF shRect = new RectF(
+                paint.setColor(scaled(rgb | (a << 24)));
+                // 复用同一个 RectF：原来每层每帧都 new 一次（3 次/帧），
+                // 滚动和 40 秒自动刷新时是真实的 GC 压力。
+                shRect.set(
                         b.left - inset * grow * 0.35f,
                         b.top + inset * 0.4f + sh * k * 0.55f,
                         b.right + inset * grow * 0.35f,
@@ -105,7 +109,7 @@ final class GlassCardDrawable extends Drawable {
 
         // ② 主体填充
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(fill);
+        paint.setColor(scaled(fill));
         canvas.drawRoundRect(b, r, r, paint);
 
         // ② 底部两侧投影。
@@ -130,7 +134,7 @@ final class GlassCardDrawable extends Drawable {
             canvas.clipRect(b.left, b.top, b.right, b.top + b.height() * 0.5f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, strokePx));
-            paint.setColor(highlight);
+            paint.setColor(scaled(highlight));
             canvas.drawPath(highlightPath, paint);
             canvas.restore();
         }
@@ -139,15 +143,35 @@ final class GlassCardDrawable extends Drawable {
         if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(strokePx);
-            paint.setColor(strokeColor);
+            paint.setColor(scaled(strokeColor));
             canvas.drawRoundRect(b, r, r, paint);
         }
         paint.setStyle(Paint.Style.FILL);
     }
 
+    /** 整体透明度乘数（0..255）。默认 255。 */
+    private int alphaMul = 255;
+
     @Override
     public void setAlpha(int alpha) {
-        // 不整体压 alpha：填充与高光各自带着自己的透明度，压了会一起变灰。
+        // 原来这里是空实现（注释说「压了会一起变灰」，但那正是 setAlpha 的语义）。
+        // 空实现的后果：任何对 drawable.setAlpha 的调用都被吞掉 ——
+        // 入场淡入、禁用态变淡这类效果在卡片上完全不生效。
+        if (alpha == alphaMul) {
+            return;
+        }
+        alphaMul = Math.max(0, Math.min(255, alpha));
+        invalidateSelf();
+    }
+
+    /** 按 alphaMul 缩放一个 ARGB 颜色的 alpha 通道。 */
+    private int scaled(int color) {
+        if (alphaMul >= 255) {
+            return color;
+        }
+        int a = (color >>> 24) & 0xFF;
+        a = a * alphaMul / 255;
+        return (color & 0x00FFFFFF) | (a << 24);
     }
 
     @Override
