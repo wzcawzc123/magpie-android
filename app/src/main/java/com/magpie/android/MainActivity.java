@@ -1227,10 +1227,25 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
         final String js =
                 "(function(){try{"
                         + "var m=document.querySelector('meta[name=viewport]');"
+                        + "var sheets=document.styleSheets, rules=0, sheetsN=sheets.length;"
+                        + "for(var i=0;i<sheetsN;i++){try{rules+=sheets[i].cssRules.length}catch(e){}}"
+                        + "var bar=document.querySelector('.bar')||document.querySelector('nav');"
+                        + "var bs=bar?getComputedStyle(bar):null;"
+                        + "var n=bar?bar.querySelectorAll('button,a').length:-1;"
+                        + "var first=bar?bar.querySelector('button,a'):null;"
                         + "return 'iw='+window.innerWidth"
                         + "+',dpr='+window.devicePixelRatio"
+                        + "+',sw='+screen.width"
                         + "+',vp='+(m?m.getAttribute('content'):'(none)')"
-                        + "+',sw='+screen.width;"
+                        + "+',sheets='+sheetsN+'/'+rules"
+                        + "+',fine='+matchMedia('(hover:hover) and (pointer:fine)').matches"
+                        + "+',coarse='+matchMedia('(pointer:coarse)').matches"
+                        + "+',barDisp='+(bs?bs.display+'/'+bs.position+'/'+bs.flexDirection:'(none)')"
+                        + "+',barH='+(bar?bar.getBoundingClientRect().height:-1)"
+                        + "+',navN='+n"
+                        + "+',itemW='+(first?Math.round(first.getBoundingClientRect().width):-1)"
+                        + "+',cm='+CSS.supports('color','color-mix(in srgb,red,blue)')"
+                        + "+',where='+CSS.supports('selector(:where(a))');"
                         + "}catch(e){return 'probe failed: '+e;}})()";
         try {
             view.evaluateJavascript(js, value -> {
@@ -1249,6 +1264,32 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
                 AppTrace.add("webview", line);
                 Log.i(TAG, line);
             });
+            // 第二段：把 .bar 相关的 CSS 规则原文抓出来（只抓一次）
+            view.evaluateJavascript(
+                    "(function(){try{var out=[],n=0;"
+                            + "var sheets=document.styleSheets;"
+                            + "for(var i=0;i<sheets.length;i++){var rs=null;"
+                            + "try{rs=sheets[i].cssRules}catch(e){continue}"
+                            + "if(!rs)continue;"
+                            + "for(var j=0;j<rs.length;j++){var r=rs[j];"
+                            + "var t=r.cssText||'';"
+                            + "if(t.indexOf('.bar')>=0){out.push(t);n++;if(n>=40)break}}"
+                            + "if(n>=40)break}"
+                            + "var item=document.querySelector('.bar button, .bar a');"
+                            + "var kids=item?item.children:[];"
+                            + "var info='kids=';"
+                            + "for(var k=0;k<kids.length;k++){var cs=getComputedStyle(kids[k]);"
+                            + "info+=kids[k].tagName+':'+cs.display+'/'+cs.fontSize+';'}"
+                            + "return info+'||RULES||'+out.join('\n');"
+                            + "}catch(e){return 'cssprobe failed: '+e;}})()",
+                    v2 -> {
+                        String l2 = "webview cssprobe: " + v2;
+                        if (l2.length() > 3500) {
+                            l2 = l2.substring(0, 3500);
+                        }
+                        AppTrace.add("webview", l2);
+                        Log.i(TAG, l2);
+                    });
         } catch (Throwable ignored) {
         }
     }
