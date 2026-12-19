@@ -1033,6 +1033,11 @@ public class AddProviderActivity extends Activity {
         if (overlayStack.isEmpty()) return;
         overlayStack.remove(overlayStack.size() - 1);
         if (overlayStack.isEmpty()) {
+            // 关掉覆盖层就停掉登录轮询：原来 gen 不变，后台线程继续每 2 秒
+            // 打一次 /api/signin，直到 Activity 销毁；而且可能 openUrl 把
+            // 用户从当前页拽走
+            signInGen.incrementAndGet();
+            clearPendingLogin();
             pluginDetailPkg = null;
             pluginDetailReload = null;
             // 退场：比原来 180ms 的硬滑出更顺 —— 淡出 + 轻微缩小 + 缓加速
@@ -2109,6 +2114,16 @@ public class AddProviderActivity extends Activity {
                                 int hours, ToggleSwitch toggle,
                                 boolean[] reverting) {
         String id = str(provider, "id");
+        // 防重入：每个供应商一把钥匙。原来每次拨动都发一条最长 120s 的 POST，
+        // 快速连拨会乱序，旧请求失败的 revert 闭包会覆盖新状态，
+        // 最终服务端状态可能和开关显示相反。
+        if (!enterBusy("prov:" + id)) {
+            reverting[0] = true;
+            toggle.setChecked(!off);
+            reverting[0] = false;
+            toast("上一次启停还没结束，请稍候");
+            return;
+        }
         try { provider.put("off", off); } catch (Exception ignored) { }
         // 同步改 catalog 里那份（providerToggle 传入的可能是副本），
         // 让「已停用的订阅」折叠栏第一次就能扫到，不用手动再刷一次页面。
@@ -2128,7 +2143,8 @@ public class AddProviderActivity extends Activity {
                     "/api/provider/" + (off ? "off" : "on"),
                     body.toString(), MagpieApi.WRITE_MS);
             onUi(() -> {
-                if (r.ok()) {
+                leaveBusy("prov:" + id);
+                if (r != null && r.ok()) {
                     toast(off ? (hours > 0
                             ? name + " 已停用，" + durationLabel(hours) + "后自动恢复"
                             : name + " 已停用，直到重新启用")
@@ -2144,11 +2160,21 @@ public class AddProviderActivity extends Activity {
                     // 先按本地状态画一次，折叠栏立刻出现（不等网络）
                     renderProviders();
                 } else {
+                    // 失败要回滚所有本地副本：原来只回滚 provider 和开关视觉，
+                    // catalog 里改过的那份不回滚 —— 「已停用」折叠栏是按
+                    // catalog 扫的，会和开关显示不一致
                     try { provider.put("off", !off); } catch (Exception ignored) { }
+                    for (JSONObject cp : addedProviders()) {
+                        if (id.equals(str(cp, "id"))) {
+                            try { cp.put("off", !off); } catch (Exception ignored) { }
+                            break;
+                        }
+                    }
                     reverting[0] = true;
                     toggle.setChecked(!off);
                     reverting[0] = false;
-                    toast("操作失败：" + human(r));
+                    renderProviders();
+                    toast("操作失败：" + (r == null ? "无响应" : human(r)));
                 }
             });
         });
@@ -5330,8 +5356,14 @@ public class AddProviderActivity extends Activity {
             default: sb.append("状态：").append(state);
         }
         if (!str(o, "code").isEmpty()) {
-            sb.append("\n设备码：").append(str(o, "code"));
-            copyText("设备码", str(o, "code"));
+            String code = str(o, "code");
+            sb.append("\n设备码：").append(code);
+            // 只复制一次：原来每秒轮询都会重写剪贴板 + 弹「已复制」toast，
+            // 把用户自己复制的东西冲掉，还一直跳提示
+            if (!code.equals(lastCopiedCode)) {
+                lastCopiedCode = code;
+                copyText("设备码", code);
+            }
         }
         if (!str(o, "instructions").isEmpty()) {
             sb.append("\n").append(str(o, "instructions"));
@@ -5351,19 +5383,41 @@ public class AddProviderActivity extends Activity {
         }
     }
 
+    /** 上一次已经复制过的设备码（同一串不重复复制）。 */
+    private String lastCopiedCode;
+
+    /** 登录轮询的总时长上限：超过就停，不能无限 2 秒一轮。 */
+    private static final long SIGNIN_TOTAL_MS = 10 * 60 * 1000L;
+
     private void pollSignIn(String id, TextView status, View pasteCard, View pasteBtn) {
-        int gen = signInGen.incrementAndGet();
+        final int gen = signInGen.incrementAndGet();
         bg(() -> {
             int failures = 0;
+            final long deadline = System.currentTimeMillis() + SIGNIN_TOTAL_MS;
             while (gen == signInGen.get() && !destroyed) {
-                try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+                // 总截止：waiting / installing / 未知 state 原来可以无限轮询，
+                // 线程和请求一直挂着到 Activity 销毁
+                if (System.currentTimeMillis() > deadline) {
+                    onUi(() -> {
+                        status.setText("登录超时（超过 10 分钟），请重新发起。");
+                        clearPendingLogin();
+                    });
+                    return;
+                }
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException e) {
+                    return;
+                }
                 MagpieApi.Result r = MagpieApi.get(this,
                         "/api/signin/" + Uri.encode(id),
                         MagpieApi.CONNECT_MS, MagpieApi.READ_MS);
-                if (!r.ok() || r.json() == null) {
+                if (r == null || !r.ok() || r.json() == null) {
                     if (++failures >= 5) {
-                        onUi(() -> status.setText(
-                                "登录状态读不到了，先确认网关在运行，再重试登录。"));
+                        onUi(() -> {
+                            status.setText("登录状态读不到了，先确认网关在运行，再重试登录。");
+                            clearPendingLogin();
+                        });
                         return;
                     }
                     continue;
@@ -5371,14 +5425,29 @@ public class AddProviderActivity extends Activity {
                 failures = 0;
                 JSONObject o = r.json();
                 String state = str(o, "state");
-                onUi(() -> showSignInState(o, status, pasteCard, pasteBtn));
+                onUi(() -> {
+                    if (!destroyed && gen == signInGen.get()) {
+                        showSignInState(o, status, pasteCard, pasteBtn);
+                    }
+                });
                 if ("done".equals(state)) {
                     onUi(() -> onLoginConfirmed(pendingLoginKey));
                     return;
                 }
-                if ("failed".equals(state) || "canceled".equals(state)) return;
+                if ("failed".equals(state) || "canceled".equals(state)) {
+                    // 终态必须清 pending：原来只在确认成功时清，
+                    // 失败/取消后每次 onResume 都会重查，日后任何路径
+                    // 新建账号都会被误报「已登录成功」
+                    onUi(this::clearPendingLogin);
+                    return;
+                }
             }
         });
+    }
+
+    /** 清掉「待确认登录」标记（终态 / 取消 / 超时都要调）。 */
+    private void clearPendingLogin() {
+        pendingLoginKey = null;
     }
 
     // ------------------------------------------------------------------
