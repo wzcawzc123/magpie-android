@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 9（API 28）起默认禁止明文 HTTP。这个 App 的 WebView 打开的是
-     本机 127.0.0.1 上 magpie 自己的 Web UI（http://127.0.0.1:3430），
-     没有明文许可就直接 ERR_CLEARTEXT_NOT_PERMITTED。
-     只对本机和局域网放开，其余照旧按系统默认。 -->
+<!--
+  Android 9（API 28）起默认禁止明文 HTTP。这里的取舍要说实话，别像旧注释那样
+  写成「只对本机和局域网放开」—— 实际上 base-config 是全域开放的。
+
+  为什么没法收紧：局域网模式下 App 内的 WebView 要打开
+  http://<本机局域网 IP>:3430，而这个 IP 是运行时才知道的，Android 的
+  network security config 只能按域名/固定 IP 字面量放行，不支持 CIDR 网段。
+  一旦把 base-config 关掉，局域网后台和局域网同步会直接不可用。
+
+  实际的补偿措施（在代码里，不在这里）：
+    · 更新源、内核源一律只接受 https（ShellUpdater / Updater / Prefs 三层都拦）
+    · 下载回来的 APK 安装前验包名 + 版本 + 签名证书（ApkVerify）
+    · 打开 http 外部链接时给用户明确提示（Warn.http）
+    · 登录窗口拒绝 http 登录页（WebLoginActivity）
+-->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

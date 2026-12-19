@@ -452,10 +452,14 @@ public final class Prefs {
     }
 
     public static void setShellMirror(Context ctx, String prefix) {
-        if (prefix == null) {
-            prefix = "";
+        String p = prefix == null ? "" : prefix.trim();
+        // 只接受 https：更新包是要装到设备上的可执行内容，明文源等于把
+        // 安装权交给同网段任何人。非 https 直接存空，等于直连官方源。
+        if (!p.isEmpty()
+                && !p.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            p = "";
         }
-        sp(ctx).edit().putString(SHELL_MIRROR, prefix).apply();
+        sp(ctx).edit().putString(SHELL_MIRROR, p).apply();
     }
 
     /** 用户手动添加的镜像前缀。 */

@@ -1571,6 +1571,11 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
     private void openExternal(String url) {
         // 安全：外部链接只当普通 ACTION_VIEW「查看」处理。禁止 intent: 伪协议
         // 把任意 action/component/extras 透传给别的 App（intent-redirection）。
+        // http 明文链接先提示一句（NSC 为了局域网没法全域收紧）。
+        if (Warn.cleartext(url)) {
+            Toast.makeText(this, "注意：这是一个 http 明文链接，内容可能被同一网络的人篡改",
+                    Toast.LENGTH_LONG).show();
+        }
         try {
             Intent i = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
             if (i != null && (i.getAction() == null
@@ -1633,26 +1638,46 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
             // gatewayIsOurs() 就是带 Cookie 打 /api/state 的鉴权校验，
             // key 被 syncKeyFromLine 对齐后它自然会变成 true。
             boolean portUp = false;
+            int foreignUid = -1;
             int keyWaited = 0;
             for (int i = 0; i < 400; i++) {
                 if (GatewayService.portOpen(host, port)) {
                     portUp = true;
-                    if (GatewayService.gatewayIsOursPublic(this, port)) {
-                        break;   // 端口通 + key 对得上：最理想，直接加载
+                    // 先确认「监听这个端口的是不是我们自己」，再决定要不要把 key 发过去。
+                    // 顺序反了就等于把 webKey 递给抢占者：本机任何 App 抢先在 3430
+                    // 上 listen，只要能回 200，这一步就会把密钥当 Cookie 发出去（S10）。
+                    int uid = GatewayService.listeningUid(port);
+                    int mine = android.os.Process.myUid();
+                    if (uid > 0 && uid != mine) {
+                        foreignUid = uid;
+                        break;
                     }
-                    // 端口通了但 key 还没对上（magpie 还没打印横幅）。最多再等约 6 秒，
-                    // 等不到就照常加载 —— 交给下面的登录页检测去自愈。
-                    // 不能无限等：万一端口被别的应用占着，gatewayIsOurs 每次都要等超时，
-                    // 一直等下去会让用户看到的是「网关未就绪」而不是真正的原因。
+                    if (GatewayService.gatewayIsOursPublic(this, port)) {
+                        break;   // 端口通 + 是我们的 + key 对得上：加载
+                    }
+                    // 端口是我们的但 key 还没对上（magpie 还没打印横幅）。
+                    // 等不到也不加载抢占页面 —— 只提示，由用户点重试。
                     if (++keyWaited >= 20) {
                         break;
                     }
                 }
                 GatewayService.sleep(300);
             }
-            final boolean go = portUp;
+            final boolean go = portUp && foreignUid < 0;
+            final int fUid = foreignUid;
             ui.post(() -> {
                 polling = false;
+                if (fUid > 0) {
+                    // 端口被别人占着：绝不把 key 发过去，也不加载那一页。
+                    statusTitle.setText("端口被占用");
+                    statusTitle.setTextColor(M3.current(this)[M3.ERROR]);
+                    Toast.makeText(this, "网页端口 " + port + " 被其他应用占用（uid "
+                                    + fUid + "），为安全不会把你的访问密钥发过去。"
+                                    + "请关掉那个应用后点重试",
+                            Toast.LENGTH_LONG).show();
+                    showStatus();
+                    return;
+                }
                 if (go) {
                     loadPage();
                 } else {

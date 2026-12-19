@@ -235,7 +235,13 @@ public final class Updater {
     static String feed(Context ctx) {
         String custom = Prefs.updateFeed(ctx);
         if (custom != null && custom.trim().length() > 0) {
-            return custom.trim();
+            // 自填的更新源必须是 https：这里下的是要 exec 的内核可执行文件，
+            // 明文源等于把代码执行权交给链路上的任何人。非 https 一律忽略。
+            String c = custom.trim();
+            if (c.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+                return c;
+            }
+            Log.w(TAG, "忽略非 https 的内核更新源: " + c);
         }
         // 稳定版：发布满三天后才推送的版本；每个版本：最新（含紧急修复）
         if (Prefs.stableChannel(ctx)) {
@@ -411,6 +417,20 @@ public final class Updater {
      * <p>线程阻塞（70 MB 下载），只能在后台线程调。
      */
     public static String install(Context ctx, Release rel, Step step) throws IOException {
+        // 只校验「文件和清单一致」不够，还要防降级：被劫持的源可以下发旧版
+        // 正版内核，把用户送回有已知问题的版本。顺带把地址限成 https。
+        if (rel == null || rel.version == null || rel.version.isEmpty()) {
+            throw new IOException("清单没有版本号，拒绝安装");
+        }
+        String local0 = localVersion(ctx);
+        if (local0 != null && !local0.isEmpty() && !newer(rel.version, local0)) {
+            throw new IOException("清单里的版本 v" + rel.version + " 不比本机 v"
+                    + local0 + " 新，拒绝安装（防降级）");
+        }
+        if (rel.assetUrl == null
+                || !rel.assetUrl.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            throw new IOException("下载地址不是 https，拒绝安装");
+        }
         // 内置 bun 版的内核打包在 libmagpie.so 里（nativeLibraryDir），
         // 换成 files/magpie/magpie 会退回 app 私有目录、在 Android 10+ 上 exec 不了。
         // 所以这个变体不支持用户自己升级内核，直接明确拒绝，别让他下完再失败。

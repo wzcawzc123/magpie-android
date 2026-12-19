@@ -567,6 +567,7 @@ public final class ShellUpdater {
             }
             String body = readAll(c.getInputStream());
             boolean bun = bundledBun(ctx);
+            boolean stable = Prefs.shellStableChannel(ctx);
             String marker = "Repository/";
             int idx = 0;
             String chosenTag = null;
@@ -590,6 +591,13 @@ public final class ShellUpdater {
                 // 注：新发布方式是一个 Release 挂三个资产、tag 不带 -bun，内置版靠命名约定拼
                 // magpie-android-<ver>-bun.apk 即可命中；API 那条路已能按资产精确选。
                 if (!bun && isBunTag(tag)) {
+                    continue;
+                }
+                // 稳定渠道：跳过预发布。atom 里没有 prerelease 字段，只能按 tag
+                // 约定认（-rc / -beta / -alpha / -preview / -test / -nightly）。
+                // 不认的话稳定版用户会被推上预发布包 —— API 那条路是过滤了的，
+                // 只有 atom 兜底会漏。
+                if (stable && isPreReleaseTag(tag)) {
                     continue;
                 }
                 chosenTag = tag;
@@ -637,6 +645,24 @@ public final class ShellUpdater {
         return sb.toString();
     }
 
+    /** tag 看起来是不是预发布（atom 兜底用，atom 没有 prerelease 字段）。 */
+    private static boolean isPreReleaseTag(String tag) {
+        if (tag == null) {
+            return false;
+        }
+        String t = tag.toLowerCase(java.util.Locale.US);
+        for (String m : PRE_MARKERS) {
+            if (t.contains(m)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final String[] PRE_MARKERS = {
+            "-rc", "-beta", "-alpha", "-preview", "-test", "-nightly", "-dev", "-snapshot"
+    };
+
     /** tag 里的 "v" 前缀去掉，好和 versionName 比较。 */
     static String stripV(String tag) {
         if (tag == null) {
@@ -666,16 +692,33 @@ public final class ShellUpdater {
         return withPrefix(prefix, url);
     }
 
-    /** 统一的前缀拼接：接受任意前缀（含用户手填的自建反代）；不以 / 结尾自动补 /，避免拼出 x.comhttps://…。 */
+    /** 统一的前缀拼接：接受任意前缀（含用户手填的自建反代）；不以 / 结尾自动补 /，避免拼出 x.comhttps://…。
+     *
+     * <p>只接受 https 前缀：更新包是直接装到设备上的可执行内容，明文源下
+     * 同网段任何人都能把响替换成别的 APK（S8）。用户手填的 http 前缀
+     * 在这里被忽略，等于直连官方源。
+     */
     private static String withPrefix(String prefix, String url) {
         if (prefix == null || prefix.isEmpty()) {
             return url;
         }
-        String p = prefix;
+        String p = prefix.trim();
+        if (!p.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            Log.w(TAG, "忽略非 https 的更新源前缀: " + p);
+            return url;
+        }
         if (!p.endsWith("/")) {
             p = p + "/";
         }
         return p + url;
+    }
+
+    /** 这个下载地址能不能用来下更新包（必须 https）。 */
+    static boolean safeDownloadUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        return url.trim().toLowerCase(java.util.Locale.US).startsWith("https://");
     }
 
     private static HttpURLConnection openConn(String url, String method) throws IOException {

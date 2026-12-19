@@ -1524,13 +1524,50 @@ public class GatewayService extends Service {
             c.setReadTimeout(2500);
             c.setRequestProperty("Cookie",
                     "magpie_web_" + webPort + "=" + Prefs.webKey(ctx));
-            return c.getResponseCode() == 200;
+            if (c.getResponseCode() != 200) {
+                return false;
+            }
+            // 光看 200 不够：本机任何 App 抢先占了 3430，只要对任何请求回 200
+            // 就能骗过这里 —— 而这一步已经把 webKey 当 Cookie 发过去了（S10）。
+            // 所以还要确认响应体真是 magpie 的 /api/state（含它特有的字段）。
+            String body = readHead(c, 8192);
+            if (body == null || body.isEmpty()) {
+                return false;
+            }
+            return body.startsWith("{")
+                    && (body.contains("\"agents\"") || body.contains("\"usage\"")
+                    || body.contains("\"routes\"") || body.contains("\"accounts\"")
+                    || body.contains("\"version\""));
         } catch (Throwable t) {
             return false;
         } finally {
             try {
                 if (c != null) {
                     c.disconnect();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 读响应体前 n 字节（判特征用，不整包读）。 */
+    private static String readHead(java.net.HttpURLConnection c, int n) {
+        java.io.InputStream in = null;
+        try {
+            in = c.getInputStream();
+            byte[] buf = new byte[n];
+            int got = 0;
+            int r;
+            while (got < n && (r = in.read(buf, got, n - got)) > 0) {
+                got += r;
+            }
+            return new String(buf, 0, got, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            try {
+                if (in != null) {
+                    in.close();
                 }
             } catch (Throwable ignored) {
             }

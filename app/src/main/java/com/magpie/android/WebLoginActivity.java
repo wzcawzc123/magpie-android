@@ -75,6 +75,70 @@ public final class WebLoginActivity extends Activity {
     private long mclawExpiresMs;
 
     /** localStorage token 抓取（e2sci/chatexcel 用）。 */
+    /** 顶栏显示当前域名（用户能核对是不是自己在登的那个站）。 */
+    private TextView hostBar;
+
+    /**
+     * 允许登录的主机后缀白名单。
+     *
+     * <p>为什么要有：登录窗口的 URL 可能来自插件写的请求文件，是任意值；
+     * 只有写死的那两个地址显然不够。放行一切 http/https 等于把「仿冒站
+     * 收集密码」这条路直接铺平。这里只认已知供应商的域及其登录跳转域。
+     */
+    private static final String[] ALLOWED_HOSTS = {
+            "e2sci.com", "chatexcel.com", "yun.139.com",
+            // 常见 OAuth 登录中转（只加确实用得到的）
+            "accounts.google.com", "github.com", "login.microsoftonline.com",
+    };
+
+    /** 当前页面是不是在白名单域上（抓 token 前必须成立）。 */
+    private boolean originAllowed() {
+        try {
+            String u = web == null ? null : web.getUrl();
+            if (u == null) {
+                return false;
+            }
+            String h = hostOf(u);
+            return hostAllowed(h) || (pendingForeignUrl != null && u.equals(pendingForeignUrl));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean hostAllowed(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        String h = host.toLowerCase(java.util.Locale.US);
+        for (String a : ALLOWED_HOSTS) {
+            if (h.equals(a) || h.endsWith("." + a)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String hostOf(String u) {
+        try {
+            java.net.URI uri = new java.net.URI(u);
+            String h = uri.getHost();
+            return h == null ? "" : h;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String hostLine(String u) {
+        String h = hostOf(u);
+        if (h.isEmpty()) {
+            return "地址无法解析，已拦截";
+        }
+        String scheme = u.toLowerCase(java.util.Locale.US).startsWith("https://")
+                ? "https" : "http";
+        return (hostAllowed(h) ? "正在登录：" : "⚠ 非已知登录页：")
+                + scheme + "://" + h;
+    }
+
     private static final String JS =
             "(() => {\n"
                     + "  const direct = localStorage.getItem(\"access_token\") || localStorage.getItem(\"accessToken\");\n"
@@ -118,7 +182,10 @@ public final class WebLoginActivity extends Activity {
                 }
             } else {
                 WebView w = web;
-                if (w != null) {
+                if (w != null && originAllowed()) {
+                    // 只在白名单域上抓 token：跳到任意 origin 之后它的
+                    // localStorage.access_token 也会被读走写进 token 文件，
+                    // 等于令牌被替换/串号（S11）。
                     w.evaluateJavascript(JS, value -> {
                         if (grabbed) {
                             return;
@@ -204,6 +271,18 @@ public final class WebLoginActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (getResources().getDisplayMetrics().density * 12);
+
+        // 顶栏常显当前主机名：原来是「凭提示文案让用户自己判断」——
+        // 恶意或被攻陷的插件可以把请求文件指向仿冒站（甚至 http 明文站），
+        // 用户在一个看不出域名的窗口里输密码/验证码（S11）。
+        hostBar = new TextView(this);
+        hostBar.setPadding(pad, pad / 2, pad, pad / 2);
+        hostBar.setTextSize(11.5f);
+        hostBar.setTextColor(0xFF8A8A8E);
+        hostBar.setSingleLine(true);
+        hostBar.setText(hostLine(url));
+        root.addView(hostBar);
+
         TextView hint = new TextView(this);
         hint.setText("登录完成后会自动完成授权，窗口随即关闭。\n"
                 + "请先在供应商页点『登录』（插件开始等待），再回到这里在 App 内登录。");
@@ -278,12 +357,58 @@ public final class WebLoginActivity extends Activity {
             return false;
         }
         String lower = u.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+        if (lower.startsWith("http://")) {
+            // 明文登录页一律拦下：同网段任何人都能改内容，而这里正是输
+            // 账号密码的地方。
+            Toast.makeText(this, "这个登录页是 http 明文，已拦截", Toast.LENGTH_LONG).show();
+            AppTrace.add("weblogin", "拦截 http 登录页: " + Redact.text(u));
+            return true;
+        }
+        if (lower.startsWith("https://")) {
+            String h = hostOf(u);
+            updateHostBar(u);
+            if (!hostAllowed(h)) {
+                // 非已知供应商域：不直接拦死（有些登录会跳到临时域），
+                // 但必须让用户看清楚「这不在已知清单里」再决定。
+                confirmForeign(u, h);
+                return true;
+            }
             return false;
         }
         AppTrace.add("weblogin", "拦截自定义 scheme: " + u);
         tryExtractTokenFromDeepLink(u);
         return true;
+    }
+
+    private void updateHostBar(String u) {
+        try {
+            if (hostBar != null) {
+                hostBar.setText(hostLine(u));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String pendingForeignUrl;
+
+    /** 非白名单域名：明确告诉用户这不是已知登录页，由他决定要不要继续。 */
+    private void confirmForeign(final String u, String host) {
+        final String h = host == null || host.isEmpty() ? "（无法解析）" : host;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("这不是已知的登录页")
+                .setMessage("当前地址的域名是 " + h
+                        + "，不在本应用已知的供应商名单里。\n\n"
+                        + "如果这不是你自己打开的页面，可能是插件把登录窗指到了别的地方 —— "
+                        + "在这种页面上输入账号密码有泄露风险。\n\n要继续吗？")
+                .setPositiveButton("继续", (d, w) -> {
+                    pendingForeignUrl = u;
+                    if (web != null) {
+                        web.loadUrl(u);
+                    }
+                })
+                .setNegativeButton("关掉窗口", (d, w) -> finish())
+                .setCancelable(false)
+                .show();
     }
 
     /** 从 mcloud://...?params=&lt;base64 JSON&gt; 里找 key 含 auth/token/ticket 的字符串，找到就当登录完成。 */
@@ -475,9 +600,42 @@ public final class WebLoginActivity extends Activity {
         }
         grabbed = true;
         ui.removeCallbacks(poll);
+        // 抓完立刻清掉这个 origin 的凭据：否则下次打开直接抓到旧 token，
+        // 登出不彻底，共用设备上尤其明显（S11）。
+        scrubOrigin();
         Toast.makeText(this, "已获取登录态，浏览器已关闭", Toast.LENGTH_SHORT).show();
         destroyWeb();
         finish();
+    }
+
+    /**
+     * 清掉刚才登录那个域的 Cookie 与（API 33+ 的）站点存储。
+     *
+     * <p>只针对当前主机，不动全局 —— App 内控制后台用的是同一个 WebView profile，
+     * 全清会把用户的登录态一起清掉。
+     */
+    private void scrubOrigin() {
+        try {
+            String u = web == null ? null : web.getUrl();
+            if (u == null || !u.startsWith("https://")) {
+                return;
+            }
+            String h = hostOf(u);
+            if (h.isEmpty()) {
+                return;
+            }
+            CookieManager cm = CookieManager.getInstance();
+            // 名字是已知会带凭据的那几个；逐个写过期值
+            for (String name : new String[]{"authorization", "access_token", "accessToken",
+                    "token", "ticket", "sso_token"}) {
+                for (String domain : new String[]{h, "." + h}) {
+                    cm.setCookie("https://" + domain + "/",
+                            name + "=; Path=/; Max-Age=0; Secure");
+                }
+            }
+            cm.flush();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 写 token 文件：mclaw→-token.json（含 expires），其余→-token.txt。tmp+rename 原子写。 */

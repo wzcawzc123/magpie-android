@@ -351,14 +351,30 @@ final class ShellUpdateFlow {
     }
 
     private static void openPage(Activity act, String url) {
-        try {
-            act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Exception ignored) {
-        }
+        // 统一走 Warn.open：http 明文链接会先提示一句（NSC 为了局域网
+        // 没法全域收紧，见 network_security_config.xml 的说明）
+        Warn.open(act, url);
     }
 
     /** 下载到 cacheDir/apk/ 再拉起安装器。 */
     static void downloadAndInstall(final Activity act, final String url, final Style onStyle) {
+        // 明文源直接把安装权交给同网段任何人：拒绝，并告诉用户换官方源。
+        if (!ShellUpdater.safeDownloadUrl(url)) {
+            AlertDialog bad = new AlertDialog.Builder(act)
+                    .setTitle(R.string.shell_update_title)
+                    .setMessage("这个下载地址不是 https，为了安全不会下载：\n\n" + url
+                            + "\n\n请在更新设置里换回官方源，或到 Release 页手动下载。")
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.shell_open_page,
+                            (d, w) -> openPage(act, ShellUpdater.releasesPage()))
+                    .create();
+            if (onStyle != null) {
+                onStyle.apply(bad);
+            }
+            bad.setCanceledOnTouchOutside(false);
+            bad.show();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 26 && !act.getPackageManager().canRequestPackageInstalls()) {
             AlertDialog dlg = new AlertDialog.Builder(act)
                     .setTitle(R.string.shell_update_title)
@@ -430,11 +446,45 @@ final class ShellUpdateFlow {
             dlg.show();
                     return;
                 }
+                // 安装前必须验包：更新地址可能来自第三方镜像或用户自填的源，
+                // 而 Android 安装器只对「包名相同」强制同签名 —— 不验的话，
+                // 攻击者能塞不同包名的恶意包让用户点装、或塞旧版诱导降级。
+                ApkVerify.Result vr = ApkVerify.check(act, file);
+                if (!vr.ok) {
+                    Log.w(TAG, "更新包校验不通过: " + vr.reason);
+                    deleteQuietly(file);
+                    AlertDialog bad = new AlertDialog.Builder(act)
+                            .setTitle("更新包校验不通过")
+                            .setMessage("下载到的安装包没有通过校验，已丢弃：\n\n"
+                                    + vr.reason
+                                    + "\n\n这通常说明下载源被替换或文件损坏。"
+                                    + "建议改用官方源，或到 Release 页手动下载。")
+                            .setPositiveButton(android.R.string.ok, null)
+                            .setNeutralButton(R.string.shell_open_page,
+                                    (d, w) -> openPage(act, ShellUpdater.releasesPage()))
+                            .create();
+                    if (onStyle != null) {
+                        onStyle.apply(bad);
+                    }
+                    bad.setCanceledOnTouchOutside(false);
+                    bad.show();
+                    return;
+                }
                 Toast.makeText(act, "已下载" + pkgKindLabel(url) + "，正在打开安装器…",
                         Toast.LENGTH_SHORT).show();
                 install(act, file);
             });
         }, "magpie-apk-download").start();
+    }
+
+    private static void deleteQuietly(File f) {
+        try {
+            if (f != null && f.isFile()) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void install(Activity act, File apk) {
