@@ -71,6 +71,65 @@ public final class Prefs {
     /** 关总闸前对 redact/redactPersonal/redactWords/redactKinds 的快照（JSON），恢复用。 */
     public static final String MASK_SNAPSHOT = "mask_snapshot";
 
+    /**
+     * 诊断端口的独立密钥。
+     *
+     * <p>为什么不复用 webKey：DiagServer 有 {@code /exec}（能执行 sh 命令），
+     * 而 webKey 会出现在网页 URL 里，截图、分享链接、日志都可能带出去。
+     * 一把钥匙同时开「看后台」和「执行命令」两扇门，泄漏代价太大。
+     * 这里给它一把独立的随机 key，首次使用时生成。
+     */
+    private static final String DIAG_KEY = "diag_key";
+
+    public static String diagKey(Context ctx) {
+        String k = sp(ctx).getString(DIAG_KEY, "");
+        if (k != null && k.length() >= 16) {
+            return k;
+        }
+        // 生成随机 16 字节 hex
+        StringBuilder sb = new StringBuilder();
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        byte[] b = new byte[16];
+        rnd.nextBytes(b);
+        for (byte x : b) {
+            sb.append(String.format("%02x", x));
+        }
+        k = sb.toString();
+        sp(ctx).edit().putString(DIAG_KEY, k).apply();
+        return k;
+    }
+
+    /** 重置诊断密钥（旧的立即失效）。 */
+    public static String rotateDiagKey(Context ctx) {
+        StringBuilder sb = new StringBuilder();
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        byte[] b = new byte[16];
+        rnd.nextBytes(b);
+        for (byte x : b) {
+            sb.append(String.format("%02x", x));
+        }
+        String k = sb.toString();
+        sp(ctx).edit().putString(DIAG_KEY, k).apply();
+        return k;
+    }
+
+    /** /exec 的临时开关（epoch 毫秒；0 表示关闭）。 */
+    private static final String DIAG_EXEC_UNTIL = "diag_exec_until";
+
+    public static boolean diagExecEnabled(Context ctx) {
+        return System.currentTimeMillis() < sp(ctx).getLong(DIAG_EXEC_UNTIL, 0L);
+    }
+
+    /** 打开 /exec 10 分钟。 */
+    public static void enableDiagExec(Context ctx, long minutes) {
+        sp(ctx).edit().putLong(DIAG_EXEC_UNTIL,
+                System.currentTimeMillis() + minutes * 60_000L).apply();
+    }
+
+    public static void disableDiagExec(Context ctx) {
+        sp(ctx).edit().putLong(DIAG_EXEC_UNTIL, 0L).apply();
+    }
+
     /** 触感反馈开关，默认开。 */
     public static boolean hapticOn(Context ctx) {
         return sp(ctx).getBoolean(HAPTIC, true);

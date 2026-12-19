@@ -62,6 +62,38 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     public static final String EXTRA_OPEN_MENU = "open_menu";
     /** 从网页菜单委派过来时，用它带 group*1000+index 让本 Activity 执行某条菜单动作。 */
     public static final String EXTRA_RUN_MENU_ACTION = "run_menu_action";
+
+    /**
+     * 一次性 nonce：只有本进程（MainActivity 的网页桥）签发的合法。
+     *
+     * <p>为什么需要：NativeHome 是 LAUNCHER activity，必须 exported=true，
+     * 于是任何本机 App 都能 startActivity 带 {@code run_menu_action} /
+     * {@code open_menu} 进来 —— 无确认地重启网关、把带 key 的链接复制进
+     * 剪贴板、打开诊断端口。这里要求 extra 里带一个由本进程签发、用完即废的
+     * 随机串；外部 App 读不到 /data，伪造不出来。
+     */
+    public static final String EXTRA_NONCE = "nonce";
+
+    private static volatile String issuedNonce;
+
+    /** 本进程签发一个 nonce（MainActivity 拉起本页前调用）。 */
+    static String issueNonce() {
+        String n = Long.toHexString(System.nanoTime())
+                + "-" + Integer.toHexString((int) (Math.random() * 0x7fffffff));
+        issuedNonce = n;
+        return n;
+    }
+
+    /** 校验并消费 nonce。 */
+    private boolean consumeNonce(android.content.Intent it) {
+        if (it == null) {
+            return false;
+        }
+        String given = it.getStringExtra(EXTRA_NONCE);
+        String expect = issuedNonce;
+        issuedNonce = null;   // 一次性
+        return given != null && expect != null && given.equals(expect);
+    }
     /** 当前存活的 NativeHome（weak），供网页宿主把菜单动作委派给活实例。 */
     static java.lang.ref.WeakReference<NativeHome> CURRENT;
 
@@ -349,8 +381,23 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 若这次重建来自切主题：新内容从透明淡入，把重建卡顿藏成一次渐变
         ThemeSwitch.fadeInIfPending(this);
 
+        // 外部 extra 一律先验 nonce：NativeHome 是 LAUNCHER（必须 exported），
+        // 别的 App 也能发这些 extra，不校验就等于给了它们一条未授权的
+        // 「远程点菜单」通道。
+        final boolean fromSelf = consumeNonce(getIntent());
+        if (!fromSelf && getIntent() != null) {
+            boolean hadExtras = getIntent().hasExtra(EXTRA_OPEN_MENU)
+                    || getIntent().hasExtra(EXTRA_RUN_MENU_ACTION);
+            if (hadExtras) {
+                getIntent().removeExtra(EXTRA_OPEN_MENU);
+                getIntent().removeExtra(EXTRA_RUN_MENU_ACTION);
+                AppTrace.add("ui", "拒绝外部菜单触发（nonce 不符）");
+            }
+        }
+
         // 从网页「原生菜单」按钮进来：等界面建好后弹菜单
-        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_MENU, false)) {
+        if (fromSelf && getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_OPEN_MENU, false)) {
             getIntent().removeExtra(EXTRA_OPEN_MENU);
             uiHandler.postDelayed(() -> {
                 if (uiAlive()) {
@@ -358,7 +405,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 }
             }, 350);
         }
-        int runCode = getIntent() == null ? -1
+        int runCode = (!fromSelf || getIntent() == null) ? -1
                 : getIntent().getIntExtra(EXTRA_RUN_MENU_ACTION, -1);
         if (runCode >= 0) {
             getIntent().removeExtra(EXTRA_RUN_MENU_ACTION);
@@ -2331,11 +2378,27 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
      * 外部也连不上，所以第一步永远是把「地址 + key」展示/复制给用户；
      * 顺手把用法写给不会用的人 —— 或者整条地址丢给 AI，让 AI 自己连。
      */
+    /** 当前打开的诊断端口弹窗（重置密钥 / 切换执行通道后要重开）。 */
+    private android.app.AlertDialog diagSheet;
+
+    private void dismissDiagSheet() {
+        try {
+            if (diagSheet != null && diagSheet.isShowing()) {
+                diagSheet.dismiss();
+            }
+        } catch (Throwable ignored) {
+        }
+        diagSheet = null;
+    }
+
     private void showDiagPort() {
         DiagServer.ensure(this); // 没起就先起（内核活着的话）
         int port = DiagServer.runningPort();
-        String key = Prefs.webKey(this);
-        String host = Prefs.lan(this) ? lanIp() : "127.0.0.1";
+        // 独立诊断密钥（和网页主密钥分开）+ 永远只在本机回环：
+        // 这个端口有 /exec，不该跟着「允许局域网访问」暴露到 WiFi 上，
+        // 也不该让主密钥泄漏等于手机被控制。
+        String key = Prefs.diagKey(this);
+        String host = "127.0.0.1";
         String base = port > 0
                 ? "http://" + host + ":" + port
                 : "http://127.0.0.1:" + DiagServer.PORT;
@@ -2377,6 +2440,45 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         t4.setLayoutParams(ui.matchWrap(10));
         box.addView(t4);
 
+        // 安全提示 + 两个管理按钮
+        TextView warn = ui.text(
+                "这条地址里带的是诊断专用密钥（和网页主密钥分开），"
+                        + "只在本机回环可用，局域网上的设备连不上。"
+                        + "发给 AI 软件没关系；但别把它贴到公开的地方。",
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        warn.setLineSpacing(ui.dp(2), 1f);
+        warn.setLayoutParams(ui.matchWrap(10));
+        box.addView(warn);
+
+        LinearLayout mgr = ui.row();
+        mgr.setLayoutParams(ui.matchWrap(10));
+        LinearLayout rotate = ui.actionButton(0, "重置密钥", 1, true);
+        rotate.setOnClickListener(v -> {
+            Prefs.rotateDiagKey(this);
+            DiagServer.ensure(this);   // 换 key 后重起一遍
+            toast("诊断密钥已重置，旧地址立即失效");
+            dismissDiagSheet();
+            showDiagPort();
+        });
+        mgr.addView(rotate, ui.wrap());
+        LinearLayout.LayoutParams mrp = ui.wrap();
+        mrp.leftMargin = ui.dp(8);
+        LinearLayout exec = ui.actionButton(0, Prefs.diagExecEnabled(this)
+                ? "关闭执行通道" : "临时开启执行通道（10 分钟）", 1, true);
+        exec.setOnClickListener(v -> {
+            if (Prefs.diagExecEnabled(this)) {
+                Prefs.disableDiagExec(this);
+                toast("执行通道已关闭");
+            } else {
+                Prefs.enableDiagExec(this, 10);
+                toast("执行通道已开启，10 分钟后自动关闭");
+            }
+            dismissDiagSheet();
+            showDiagPort();
+        });
+        mgr.addView(exec, mrp);
+        box.addView(mgr);
+
         // 地址卡片
         TextView addrBox = new TextView(this);
         addrBox.setText(addr);
@@ -2401,7 +2503,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             box.addView(lan);
         }
 
-        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
                 .setTitle("AI 排查端口")
                 .setView(box)
                 .setPositiveButton("复制地址", (d, w) -> {
@@ -2428,6 +2530,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 .setCancelable(true)
                 .create();
         styleDialog(dlg);
+        diagSheet = dlg;
         dlg.show();
     }
 

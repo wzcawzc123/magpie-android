@@ -1419,6 +1419,9 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
             Intent i = new Intent(this, NativeHome.class);
             i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             i.putExtra(NativeHome.EXTRA_RUN_MENU_ACTION, group * 1000 + index);
+            // 本进程签发一次性 nonce：NativeHome 是 LAUNCHER（必须 exported），
+            // 不校验的话任何本机 App 都能发这个 extra 触发菜单动作
+            i.putExtra(NativeHome.EXTRA_NONCE, NativeHome.issueNonce());
             startActivity(i);
         } catch (Throwable ignored) {
         }

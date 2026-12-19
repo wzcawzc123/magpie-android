@@ -33,7 +33,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <ul>
  *   <li>默认只绑 127.0.0.1（外部碰不到）；设置页开「局域网开放」才绑 0.0.0.0</li>
  *   <li>每个请求都要带 key（menu 弹窗里展示的那串），不带或不对一律 403</li>
- *   <li>只读：所有端点都是 GET，没有任何写操作</li>
+ *   <li>绝大多数端点是只读 GET；<b>例外</b>：{@code /exec} 能以 App 身份执行
+ *       sh 命令，默认关闭，需在「设置 → 诊断」临时开启（10 分钟自动失效）。
+ *       这个端口用独立密钥（Prefs.diagKey），且永远只绑 127.0.0.1，
+ *       不跟随「允许局域网访问」—— 一把钥匙不该同时开「看后台」和「执行命令」。</li>
  *   <li>数据走 {@link DiagnosticsPack} 同一套脱敏（safe()/maskUser()）</li>
  * </ul>
  */
@@ -69,8 +72,12 @@ public final class DiagServer {
 
     /** 已经在跑就复用（改过开关/重启后调它换绑定），否则按当前设置起一个。 */
     public static synchronized void ensure(Context ctx) {
-        String key = Prefs.webKey(ctx);
-        boolean lan = Prefs.lan(ctx);
+        // 独立密钥：不再复用 webKey（DiagServer 有 /exec，能执行命令，
+        // 和「看后台」共用一把钥匙，泄漏代价太大）
+        String key = Prefs.diagKey(ctx);
+        // 永远只绑回环：诊断端口不跟随「允许局域网访问」开关。
+        // 原来一开局域网共享，这个带 /exec 的口子就明文暴露在 WiFi 上。
+        boolean lan = false;
         DiagServer s = current;
         if (s != null && s.running.get() && s.key.equals(key) && s.lan == lan) {
             return;
@@ -227,7 +234,14 @@ public final class DiagServer {
                     send(c, 200, logsJson(queryInt(path, "n", 300)));
                     break;
                 case "/exec":
-                    send(c, 200, execJson(query(path, "cmd")));
+                    // 默认禁用：需要用户在诊断页手动开启（10 分钟自动失效）。
+                    // 原来它一直可用，且类注释还写着「只读，没有任何写操作」。
+                    if (!Prefs.diagExecEnabled(App.context())) {
+                        send(c, 403, "{\"error\":\"执行通道未开启\","
+                                + "\"hint\":\"在 App 设置 → 诊断里临时开启（10 分钟）\"}");
+                    } else {
+                        send(c, 200, execJson(query(path, "cmd")));
+                    }
                     break;
                 case "/gw":
                     send(c, 200, gwJson(query(path, "action")));
