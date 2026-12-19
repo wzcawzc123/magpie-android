@@ -4100,7 +4100,15 @@ public class AddProviderActivity extends Activity {
     private void openModelDrawer(JSONObject provider) {
         List<JSONObject> models = objects(arr(provider, "models"));
         if (models.isEmpty()) {
-            toast("这个供应商还没有模型表，先点「刷新模型」");
+            // 原来只弹一句「先点『刷新模型』」，但页面上根本没有那个按钮
+            // （refreshModels 全仓无调用方）。这里直接给一个能点的入口。
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("还没有模型表")
+                    .setMessage("这个供应商抓取到的模型列表是空的。"
+                            + "点「刷新模型」让核心重新向它要一次（最多等 8 秒）。")
+                    .setPositiveButton("刷新模型", (d, w) -> refreshModels(provider))
+                    .setNegativeButton("取消", null)
+                    .show();
             return;
         }
         // ---- 本地草稿 ----
@@ -4342,12 +4350,31 @@ public class AddProviderActivity extends Activity {
                             contextsChanged = true;
                         }
                     } else {
-                        contexts.put(e.getKey(), Integer.parseInt(cv));
+                        // 数值越界不要吞：原来 parseInt 溢出被外层 catch 吃掉，
+                        // 然后照样 POST —— 提交上去的是「少了这一项」的半成品，
+                        // 还报「模型设置已保存」
+                        long ctxVal = Long.parseLong(cv);
+                        if (ctxVal <= 0 || ctxVal > 100_000_000L) {
+                            saveBtn.setText("保存");
+                            saveBtn.setEnabled(true);
+                            leaveBusy("model-save");
+                            toast("上下文上限超出范围（1 ~ 100000000）");
+                            return;
+                        }
+                        contexts.put(e.getKey(), (int) ctxVal);
                         contextsChanged = true;
                     }
                 }
                 if (contextsChanged) bodyJson.put("contexts", contexts);
-            } catch (Exception ignored) { }
+            } catch (Exception e) {
+                // 组装失败就不要发：定位到字段并中止
+                saveBtn.setText("保存");
+                saveBtn.setEnabled(true);
+                leaveBusy("model-save");
+                toast("保存中止：有一项数值填得不对（"
+                        + e.getClass().getSimpleName() + "），改好再试");
+                return;
+            }
             saveBtn.setText("保存中…");
             saveBtn.setEnabled(false);
             bg(() -> {
@@ -7255,9 +7282,16 @@ public class AddProviderActivity extends Activity {
                             .setTitle("npm 注册表")
                             .setView(input)
                             .setPositiveButton("保存", (d, w) -> {
+                                String url = input.getText().toString().trim();
+                                // 校验：允许留空（恢复默认），非空必须是 http(s) 地址
+                                if (!url.isEmpty() && !(url.startsWith("http://")
+                                        || url.startsWith("https://"))) {
+                                    toast("注册表地址要以 http:// 或 https:// 开头");
+                                    return;
+                                }
                                 JSONObject body = new JSONObject();
                                 try {
-                                    body.put("url", input.getText().toString().trim());
+                                    body.put("url", url);
                                 } catch (Exception ignored) { }
                                 bg(() -> {
                                     MagpieApi.Result r = MagpieApi.post(this,
