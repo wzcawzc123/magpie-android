@@ -44,6 +44,29 @@ final class NativePageOverview extends NativePage {
     private volatile boolean quotaPending;
 
     /** 当前选的周期：今天 / 24 小时 / 7 天 / 30 天 / 全部。 */
+    @Override
+    void savePageState(android.os.Bundle out) {
+        out.putString("period", period);
+        out.putString("pfilter", providerFilter);
+        out.putString("mfilter", modelFilter);
+    }
+
+    @Override
+    void restorePageState(android.os.Bundle in) {
+        String v = in.getString("period");
+        if (v != null && !v.isEmpty()) {
+            period = v;
+        }
+        String pf = in.getString("pfilter");
+        if (pf != null) {
+            providerFilter = pf;
+        }
+        String mf = in.getString("mfilter");
+        if (mf != null) {
+            modelFilter = mf;
+        }
+    }
+
     private String period = "today";
     /** 趋势明细 series（与 usage 一起预加载，供按住 tooltip 使用）。 */
     private org.json.JSONArray trendSeries;

@@ -262,12 +262,16 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         WbKeepalive.maybeRun(this);
         if (savedInstanceState != null) {
             tab = savedInstanceState.getInt("tab", TAB_OVERVIEW);
+            // 恢复各页的用户选择（周期/筛选/模式），不能只恢复 tab。
+            // 页面是懒创建的，这里只记下 bundle，等 currentPage() 建出来再补恢复。
+            pendingPageState = savedInstanceState;
         } else {
             // 允许外部指定一上来停在哪个 tab（调式与快捷方式用）
             tab = getIntent() == null ? TAB_OVERVIEW
                     : getIntent().getIntExtra("tab", TAB_OVERVIEW);
         }
         selectTab(tab, true);
+        snapshotConfig();   // 记下本次构建用的配置，供 onConfigurationChanged 比对
 
         // 版本更新弹窗 / 保活引导 / 两个自动检查：都排成固定字段，退后台时能撤销；
         // 回调里再判 resumed && !isFinishing()，避免已离开还弹框、拉 Activity。
@@ -513,6 +517,61 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+        // 各页自己的选择（周期 / 筛选 / 脱敏模式…）也一起存，
+        // 否则切主题 recreate 或进程被杀恢复后全部回到默认值
+        for (int i = 0; i < pages.length; i++) {
+            if (pages[i] == null) {
+                continue;
+            }
+            Bundle b = new Bundle();
+            pages[i].savePageState(b);
+            if (!b.isEmpty()) {
+                out.putBundle("page" + i, b);
+            }
+        }
+    }
+
+    /** 上一次构建 Ui 时的配置快照，用来判断要不要重建。 */
+    private int lastCfgWidth;
+    private float lastCfgFontScale = -1f;
+    private int lastCfgNightMode = -1;
+
+    /**
+     * Manifest 声明了 orientation / screenSize / screenLayout 等 configChanges，
+     * 所以旋转、分屏、折叠屏展开时系统不会重建 Activity —— 但 Ui 在构造时
+     * 一次性捕获了屏幕宽、fontScale、主题色和 style，导航栏高度也只在
+     * onCreate 量一次。不处理就会停在旧配置：缩放不对、底栏避让错位。
+     *
+     * <p>这里比对关键值，变了就 recreate() 走一次完整重建。
+     * （onSaveInstanceState 现在会把 tab 和各页的选择一起存下来，重建后用户
+     * 的选择不会丢，所以 recreate 是安全的。）
+     */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration cfg) {
+        super.onConfigurationChanged(cfg);
+        try {
+            int w = cfg.screenWidthDp;
+            float fs = cfg.fontScale;
+            int night = cfg.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            boolean changed = (lastCfgWidth != 0 && lastCfgWidth != w)
+                    || (lastCfgFontScale > 0f && Math.abs(lastCfgFontScale - fs) > 0.01f)
+                    || (lastCfgNightMode >= 0 && lastCfgNightMode != night);
+            if (changed && !isFinishing() && !isDestroyed()) {
+                recreate();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 记录当前配置，供 {@link #onConfigurationChanged} 比对。 */
+    private void snapshotConfig() {
+        try {
+            android.content.res.Configuration cfg = getResources().getConfiguration();
+            lastCfgWidth = cfg.screenWidthDp;
+            lastCfgFontScale = cfg.fontScale;
+            lastCfgNightMode = cfg.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -1267,9 +1326,19 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     // tab
     // ------------------------------------------------------------------
 
+    /** onCreate 时拿到的 savedState：页面是懒创建的，创建时再补恢复。 */
+    private Bundle pendingPageState;
+
     NativePage currentPage() {
         if (pages[tab] == null) {
             pages[tab] = createPage(tab);
+            // 懒创建的页面在这里补恢复它的选择（周期/筛选/模式）
+            if (pendingPageState != null) {
+                Bundle b = pendingPageState.getBundle("page" + tab);
+                if (b != null) {
+                    pages[tab].restorePageState(b);
+                }
+            }
         }
         return pages[tab];
     }
@@ -1330,7 +1399,10 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         pageHost.addView(p.view(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 切页要从头看：上一个页的滚动位置留着没意义（而且点进来看到一半的内容很奇怪）
-        p.view().post(() -> p.view().scrollTo(0, 0));
+        // 注意必须滚 p.scroll（内层 ScrollView）——
+        // 原来滚的是 p.view()（外层 PullToRefresh 这个 FrameLayout），
+        // FrameLayout 没有可滚内容，这句等于什么都没做。
+        p.scroll.post(() -> p.scroll.scrollTo(0, 0));
         if (gatewayReady) {
             if (refresh) {
                 p.refresh(false);

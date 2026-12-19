@@ -109,6 +109,22 @@ abstract class NativePage {
         }
     }
 
+    /**
+     * 把这一页的用户选择（周期、筛选、模式…）存进 bundle。
+     *
+     * <p>为什么需要：原来 NativeHome.onSaveInstanceState 只存了 tab，
+     * 切主题 recreate 或者进程被杀恢复之后，周期/筛选全部回到默认值，
+     * 用户得重新选一遍。子页按自己的字段覆盖即可。
+     */
+    void savePageState(android.os.Bundle out) {
+        // 默认什么都不存
+    }
+
+    /** 从 bundle 恢复用户选择（与 savePageState 对应）。 */
+    void restorePageState(android.os.Bundle in) {
+        // 默认什么都不恢复
+    }
+
     /** 重新挂上（切回这个 tab 时由 {@link NativeHome#selectTab} 调）。 */
     void onAttach() {
         attached = true;

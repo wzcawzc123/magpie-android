@@ -36,6 +36,24 @@ final class NativePageMasking extends NativePage {
     private LinearLayout summaryBody;
     private LinearLayout listBody;
     private final TextView[] dayBtns = new TextView[2];
+    @Override
+    void savePageState(android.os.Bundle out) {
+        out.putInt("days", days);
+        out.putString("mode", mode == null ? "" : mode);
+    }
+
+    @Override
+    void restorePageState(android.os.Bundle in) {
+        int d = in.getInt("days", 0);
+        if (d > 0) {
+            days = d;
+        }
+        String m = in.getString("mode");
+        if (m != null && !m.isEmpty()) {
+            mode = m;
+        }
+    }
+
     private int days = 7;
     /** 筛选状态：空串 = 不过滤。 */
     private String filterAgent = "";

@@ -22,6 +22,29 @@ import org.json.JSONObject;
  */
 final class NativePageUsage extends NativePage {
 
+    @Override
+    void savePageState(android.os.Bundle out) {
+        out.putString("period", period);
+        out.putString("pfilter", providerFilter == null ? "" : providerFilter);
+        out.putString("mfilter", modelFilter == null ? "" : modelFilter);
+    }
+
+    @Override
+    void restorePageState(android.os.Bundle in) {
+        String v = in.getString("period");
+        if (v != null && !v.isEmpty()) {
+            period = v;
+        }
+        String pf = in.getString("pfilter");
+        if (pf != null) {
+            providerFilter = pf;
+        }
+        String mf = in.getString("mfilter");
+        if (mf != null) {
+            modelFilter = mf;
+        }
+    }
+
     private String period = "today";
     private String providerFilter = "";
     private String modelFilter = "";
