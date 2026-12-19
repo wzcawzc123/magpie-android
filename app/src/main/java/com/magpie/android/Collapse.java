@@ -88,9 +88,27 @@ final class Collapse {
             set(!expanded);
         }
 
+        /**
+         * 首次展开时要跑的一次性动作（懒构建详情）。
+         *
+         * <p>为什么需要：账号页每个账号原来无论展开与否都执行 buildDetail，
+         * 折叠着看不见的详情也占 View、Drawable、监听器和测量成本；
+         * 账号越多，首绘和每轮 40 秒自动刷新越容易掉帧。
+         */
+        Runnable onFirstExpand;
+        private boolean firstExpandDone;
+
+        void setOnFirstExpand(Runnable r) {
+            this.onFirstExpand = r;
+        }
+
         private void apply() {
             if (arrow != null) {
                 arrow.setText(expanded ? "\u25BE" : "\u25B8");
+            }
+            if (expanded && !firstExpandDone && onFirstExpand != null) {
+                firstExpandDone = true;
+                onFirstExpand.run();
             }
             if (body != null) {
                 body.setVisibility(expanded ? View.VISIBLE : View.GONE);

@@ -1824,11 +1824,27 @@ final class NativePageAccounts extends NativePage {
         card.addView(head);
 
         // ---- 展开的明细：顶部先放 kind 标签 + 刷新额度 ----
+        //
+        // 懒构建：只有「进来就是展开的」才立刻建；收起的那份等用户第一次
+        // 点开时才建。原来无条件 buildDetail，折叠着的详情照样占 View、
+        // Drawable、监听器和测量成本，账号一多每轮自动刷新就掉帧。
         LinearLayout detail = ui.column();
-        detail.addView(detailActionBar(providerId, user, q, kind));
-        buildDetail(q, detail);
+        final boolean[] built = {false};
+        Runnable buildOnce = () -> {
+            if (built[0]) {
+                return;
+            }
+            built[0] = true;
+            detail.addView(detailActionBar(providerId, user, q, kind));
+            buildDetail(q, detail);
+        };
 
-        Collapse.wire(host, head, new Collapse.Unit(arrow, detail, teaser, expanded), key);
+        Collapse.Unit unit = new Collapse.Unit(arrow, detail, teaser, expanded);
+        unit.setOnFirstExpand(buildOnce);
+        if (expanded) {
+            buildOnce.run();   // 展开态进来：立即构建（Unit 构造时已 apply 过一次）
+        }
+        Collapse.wire(host, head, unit, key);
         card.addView(detail);
         return card;
     }

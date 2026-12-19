@@ -28,6 +28,16 @@ final class NativePageUsage extends NativePage {
     private final java.util.List<String> providerOptions = new java.util.ArrayList<>();
     private final java.util.List<String> modelOptions = new java.util.ArrayList<>();
     private boolean pendingReload;
+
+    /**
+     * 选择代次：每次用户改周期/筛选就 ++。
+     *
+     * <p>一轮加载开始时记下 myGen，落地前比对 —— 不一致说明用户已经换了
+     * 选择，这一轮的数据是旧的，直接丢弃。原来没有这个比对，旧请求完成时
+     * 会执行 {@code period = p} 把用户刚选的周期覆盖回去，随后 pending
+     * 重载也按旧周期重拉，表现为「点了周期却回到旧数据」。
+     */
+    private int gen;
     private volatile boolean netArrived = false;
 
     private LinearLayout body;
@@ -86,6 +96,7 @@ final class NativePageUsage extends NativePage {
 
     /** 周期/筛选变化后重取；若正在加载就记下，等 done 后再重载（避免并发）。 */
     private void requestReload() {
+        gen++;   // 用户换了选择：之前那一轮的结果作废
         if (loading) {
             pendingReload = true;
             return;
@@ -106,6 +117,7 @@ final class NativePageUsage extends NativePage {
     @Override
     void load() {
         final String p = period;
+        final int myGen = gen;   // 这一轮的代次，落地前比对，过期就丢
         netArrived = false;
         final String cacheKey = "us:" + p + ":" + providerFilter + ":" + modelFilter;
 
@@ -130,6 +142,9 @@ final class NativePageUsage extends NativePage {
             final java.util.List<String> cmv = new java.util.ArrayList<>();
             UsageFilterView.collectCandidates(cu, cpv, cmv);
             host.post(() -> {
+                if (myGen != gen) {
+                    return;   // 用户已换选择，这份旧快照作废
+                }
                 period = p;
                 renderAll(cu, cr, null, cpv, cmv, true);
             });
@@ -140,6 +155,10 @@ final class NativePageUsage extends NativePage {
         if (!base.ok()) {
             final String why = base.why();
             host.post(() -> {
+                if (myGen != gen) {
+                    done();
+                    return;
+                }
                 if (hasCache) {
                     clearCacheHint();
                     host.toastPublic("更新超时/失败，显示缓存");
@@ -167,6 +186,10 @@ final class NativePageUsage extends NativePage {
             if (!f.ok()) {
                 final String why = f.why();
                 host.post(() -> {
+                    if (myGen != gen) {
+                        done();
+                        return;
+                    }
                     if (hasCache) {
                         clearCacheHint();
                         host.toastPublic("更新超时/失败，显示缓存");
@@ -202,6 +225,12 @@ final class NativePageUsage extends NativePage {
 
         netArrived = true;
         host.post(() -> {
+            if (myGen != gen) {
+                // 用户已经换了周期/筛选，这轮数据是旧选择的，不要渲染、
+                // 也不要把 period 覆盖回去（否则 pending 重载会按旧周期拉）
+                done();
+                return;
+            }
             period = p;
             renderAll(u, r, reqWhy, pv, mv, false);
             done();

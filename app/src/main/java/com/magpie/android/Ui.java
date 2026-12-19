@@ -802,11 +802,11 @@ final class Ui {
         if (root == null) {
             return;
         }
-        // 已经处理过的打标记，避免重复挂（重复挂会叠加多个动画，缩两次）
-        if (root.getTag(R.id.tag_press_scale) != null) {
-            return;
-        }
-        if (root.isClickable() && !hasTouchListener(root)) {
+        // 只跳过「自己再挂一次」，不能整棵子树一起 return ——
+        // 原来这里直接 return，一个已标记的可点容器（卡片、弹层行）会把
+        // 后来新增的子按钮全部漏掉：刷新一次之后新加的按钮就没反馈了。
+        boolean alreadyMarked = root.getTag(R.id.tag_press_scale) != null;
+        if (!alreadyMarked && root.isClickable() && !hasTouchListener(root)) {
             root.setTag(R.id.tag_press_scale, Boolean.TRUE);
             // 按尺寸分档：大块（卡片、列表行、弹层行）缩 2% 就够，
             // 缩 13% 会像被捏扁；小按钮/胶囊才用 13%。
@@ -821,6 +821,7 @@ final class Ui {
                 Motion.press(root, Motion.PRESS_SCALE, true);
             }
         }
+        // 无论自己是否已标记，都要继续往下遍历
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup g = (android.view.ViewGroup) root;
             for (int i = 0; i < g.getChildCount(); i++) {
@@ -856,6 +857,8 @@ final class Ui {
         }
     }
 
+    private static boolean traceLogged;
+
     /** View 有没有设过 OnTouchListener（反射取，公开 API 查不到）。 */
     private static boolean hasTouchListener(android.view.View v) {
         try {
@@ -870,8 +873,15 @@ final class Ui {
                     .getDeclaredField("mOnTouchListener");
             t.setAccessible(true);
             return t.get(info) != null;
-        } catch (Throwable ignored) {
-            // 反射失败就当没有：宁可重复挂一次缩放，也别漏掉反馈
+        } catch (Throwable t) {
+            // 反射失败（字段被改名的 ROM）就当成没有 listener：
+            // 宁可重复挂一次缩放，也别让整页按钮都没反馈。
+            // 记一次 trace，万一某台机器上出现「原有手势被顶掉」能查到这里。
+            if (!traceLogged) {
+                traceLogged = true;
+                AppTrace.add("ui", "autoPressScale 反射失败，按无 listener 处理: "
+                        + t.getClass().getSimpleName());
+            }
             return false;
         }
     }

@@ -251,13 +251,61 @@ final class ProviderIcons {
         if (!f.isFile() || f.length() <= 0) {
             return null;
         }
+        // 内存缓存：账号页每轮渲染（缓存渲染 + 网络渲染 + 40 秒自动刷新）
+        // 都会问一次，每次都从磁盘全量解码会明显掉帧。
+        String key = f.getAbsolutePath() + ":" + f.lastModified() + ":" + f.length();
+        android.graphics.Bitmap hit = memoryCache.get(key);
+        if (hit != null && !hit.isRecycled()) {
+            return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), hit);
+        }
         try {
-            android.graphics.Bitmap bmp =
-                    android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            android.graphics.Bitmap bmp = decodeSampled(f, TARGET_PX);
             if (bmp == null) {
                 return null;
             }
+            memoryCache.put(key, bmp);
             return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 图标实际显示约 34dp，按 2x~3x 采样到 144px 足够，不必解原图。 */
+    private static final int TARGET_PX = 144;
+
+    /** 用户上传图标的内存缓存上限。按 144px RGBA 算，一张约 80KB。 */
+    private static final int CACHE_BYTES = 4 * 1024 * 1024;
+
+    /** 单个图标文件的下载上限，超过就不收（防止一个超大图把内存打爆）。 */
+    private static final long MAX_ICON_BYTES = 2 * 1024 * 1024;
+
+    private static final android.util.LruCache<String, android.graphics.Bitmap> memoryCache =
+            new android.util.LruCache<String, android.graphics.Bitmap>(CACHE_BYTES) {
+                @Override
+                protected int sizeOf(String k, android.graphics.Bitmap v) {
+                    return v == null ? 0 : v.getByteCount();
+                }
+            };
+
+    /** 按目标尺寸采样解码（先读 bounds，再算 inSampleSize），避免解全尺寸大图。 */
+    private static android.graphics.Bitmap decodeSampled(File f, int targetPx) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int w = o.outWidth;
+            int h = o.outHeight;
+            if (w <= 0 || h <= 0) {
+                return null;
+            }
+            int sample = 1;
+            while (Math.max(w, h) / (sample * 2) >= targetPx) {
+                sample *= 2;
+            }
+            android.graphics.BitmapFactory.Options d = new android.graphics.BitmapFactory.Options();
+            d.inSampleSize = sample;
+            d.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), d);
         } catch (Throwable t) {
             return null;
         }
@@ -339,13 +387,27 @@ final class ProviderIcons {
                 return;
             }
             File tmp = new File(dir, "." + name + ".tmp");
+            long total = 0;
+            boolean tooBig = false;
             try (java.io.InputStream in = c.getInputStream();
                  java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
                 byte[] buf = new byte[8192];
                 int r;
                 while ((r = in.read(buf)) > 0) {
+                    total += r;
+                    if (total > MAX_ICON_BYTES) {
+                        // 超过上限：不完整收下，删临时文件
+                        tooBig = true;
+                        break;
+                    }
                     out.write(buf, 0, r);
                 }
+            }
+            if (tooBig) {
+                tmp.delete();
+                AppTrace.add("icons", "图标超过 " + (MAX_ICON_BYTES / 1024)
+                        + "KB 上限，已拒绝: " + name);
+                return;
             }
             File dst = new File(dir, name);
             if (!tmp.renameTo(dst)) {
