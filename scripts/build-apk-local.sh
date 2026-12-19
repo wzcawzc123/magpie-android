@@ -453,5 +453,26 @@ if not ok:
 print(f'  ✓ {want}：{detail}')
 PYCHK
 
+# --- 版本清单（version.json）----------------------------------------
+# 为什么需要：GitHub 的**匿名 API** 按出口 IP 限流 60 次/小时。用户挂 VPN 时
+# 出口是共享 IP，配额早就被人用光 → 403，于是「挂了代理反而查不到更新」。
+# 我们的 App 改为优先读 CDN 上的这个清单（jsDelivr 不限流、国内一般可达），
+# API 只做最后兜底。每次出包更新一次，提交到仓库即可。
+MANIFEST="$ROOT/version.json"
+python3 - "$MANIFEST" "$VERSION_NAME" <<'PYMAN'
+import sys, json, datetime
+path, ver = sys.argv[1], sys.argv[2]
+tag = 'v' + ver
+doc = {
+    "version": ver,
+    "tag": tag,
+    "page": f"https://github.com/yqing004-boop/magpie-android/releases/tag/{tag}",
+    "updated": datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S%z') or
+               datetime.datetime.now().isoformat(timespec='seconds'),
+}
+open(path, 'w', encoding='utf-8').write(json.dumps(doc, ensure_ascii=False, indent=2) + chr(10))
+print(f'  ✓ 版本清单已更新: version.json → {ver}')
+PYMAN
+
 echo
 echo "APK: $APK（$(du -h "$APK" | cut -f1)）"

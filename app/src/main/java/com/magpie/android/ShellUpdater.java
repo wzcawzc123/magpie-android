@@ -147,12 +147,41 @@ public final class ShellUpdater {
     }
 
     /**
-     * 依次尝试：镜像 API → 镜像 atom → 直连 API → 直连 atom，第一个拿到确定结果就用它。
-     * 全部失败时把每个来源的原因拼成一句可读错误（而非静默「GitHub 不可达」）。
+     * 依次尝试，第一个拿到确定结果就用它：
+     *
+     * <pre>
+     * ① version.json（jsDelivr CDN）  ← 不限流、国内一般可达（首选）
+     * ② releases/latest 的 302 重定向  ← 普通网页端点，没有 API 限额
+     * ③ 用户自选镜像的 API / atom
+     * ④ GitHub API（匿名，60 次/小时/IP）
+     * ⑤ releases.atom（普通 RSS）
+     * </pre>
+     *
+     * <p>为什么把 API 排到后面：GitHub 的匿名 API 按**出口 IP** 限流。
+     * 挂 VPN 时出口是共享 IP，那 60 次/小时早被别人用光 → 403，
+     * 于是「挂了代理反而查不到更新」。前两级都不碰 API，绕开这个限额。
+     *
+     * <p>全部失败时把每个来源的原因拼成一句可读错误（而非静默「GitHub 不可达」）。
      */
     private static Result fetch(Context ctx) throws IOException {
         StringBuilder err = new StringBuilder();
         String mirror = Prefs.shellMirror(ctx);
+
+        // ① 版本清单（jsDelivr CDN）：不限流、国内一般可达。
+        //    这是「GitHub API 403 匿名限流」的根本解法 —— 根本不碰 API。
+        Attempt man = fetchManifest(ctx, "版本清单");
+        if (man.result != null) {
+            return man.result;
+        }
+        appendErr(err, man.error);
+
+        // ② releases/latest 的 302 重定向：普通网页端点，同样没有 API 限额。
+        Attempt lr = fetchLatestRedirect(ctx, mirror == null ? "" : mirror, "latest 重定向");
+        if (lr.result != null) {
+            return lr.result;
+        }
+        appendErr(err, lr.error);
+
         if (mirror != null && !mirror.trim().isEmpty()) {
             Attempt ma = fetchApi(ctx, mirror, "镜像 API");
             if (ma.result != null) {
@@ -176,8 +205,9 @@ public final class ShellUpdater {
         }
         appendErr(err, dt.error);
         String msg = err.length() == 0 ? "GitHub 不可达（API 与 atom 都没读到）" : err.toString();
-        if (msg.length() > 120) {
-            msg = msg.substring(0, 120) + "…";
+        // 放宽到 220：原来截到 120 会把「403 说明」这类关键提示砍掉一半
+        if (msg.length() > 220) {
+            msg = msg.substring(0, 220) + "…";
         }
         return new Result("", "", "", msg);
     }
@@ -193,7 +223,173 @@ public final class ShellUpdater {
     }
 
     /**
-     * 第一级：GitHub Releases API（可带镜像前缀）。用 {@code /releases?per_page=30} 拿列表，
+     * 「上次成功检查是什么时候、当时最新是哪个版本」。
+     *
+     * <p>为什么需要：检查失败时原来只报一句错误，用户完全不知道自己
+     * 有没有落后。有了这行至少能判断「可能该升级了」，而不是一片空白。
+     */
+    static String lastKnownNote(Context ctx) {
+        String tag = Prefs.shellKnownLatest(ctx);
+        long at = Prefs.shellLastCheck(ctx);
+        if (tag == null || tag.isEmpty() || at <= 0) {
+            return "";
+        }
+        long mins = Math.max(0, (System.currentTimeMillis() - at) / 60000L);
+        String when;
+        if (mins < 60) {
+            when = mins + " 分钟前";
+        } else if (mins < 48 * 60) {
+            when = (mins / 60) + " 小时前";
+        } else {
+            when = (mins / (24 * 60)) + " 天前";
+        }
+        return "上次成功检查：" + when + "，当时最新是 " + tag;
+    }
+
+    /**
+     * 第零级：读仓库里的 version.json（放 CDN 上，不限流）。
+     *
+     * <p>为什么这是首选：GitHub 的**匿名 API** 按出口 IP 限流 60 次/小时。
+     * 用户挂 VPN 时出口是共享 IP，那 60 次早就被人用光 → 403，
+     * 于是「挂了代理反而查不到更新」。而 jsDelivr 是普通 CDN，
+     * 没有这个限额，国内一般也能连上 —— 一次改动同时解决
+     * 「API 被限流」和「直连不了 GitHub」两个问题。
+     *
+     * <p>清单只有几百字节，由构建脚本按当前版本生成：
+     * {@code {"version":"1.8.362","tag":"v1.8.362"}}。
+     * 允许带 {@code assets} 覆盖按命名约定拼出来的直链。
+     */
+    private static Attempt fetchManifest(Context ctx, String label) {
+        // 两个入口：主域和备用域（主域被墙时经常另一个还活着）
+        String[] urls = {
+                "https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO + "@main/version.json",
+                "https://fastly.jsdelivr.net/gh/" + OWNER + "/" + REPO + "@main/version.json",
+        };
+        String lastErr = null;
+        for (String url : urls) {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setRequestProperty("User-Agent", "magpie-android-shell");
+                // CDN 会缓存，别让它拿太旧的
+                c.setRequestProperty("Cache-Control", "no-cache");
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                int code = c.getResponseCode();
+                if (code != 200) {
+                    lastErr = label + " " + code;
+                    continue;
+                }
+                String body = readAll(c.getInputStream());
+                org.json.JSONObject o = new org.json.JSONObject(body);
+                String ver = o.optString("version", "");
+                String tag = o.optString("tag", "");
+                if (tag.isEmpty() && !ver.isEmpty()) {
+                    tag = "v" + ver;
+                }
+                if (ver.isEmpty() && tag.startsWith("v")) {
+                    ver = versionOfTag(tag);
+                }
+                if (ver.isEmpty() || tag.isEmpty()) {
+                    lastErr = label + " 内容不完整";
+                    continue;
+                }
+                String page = o.optString("page",
+                        "https://github.com/" + OWNER + "/" + REPO + "/releases/tag/" + tag);
+                String dl = "";
+                org.json.JSONObject assets = o.optJSONObject("assets");
+                if (assets != null) {
+                    String k = bundledBun(ctx) ? "bun"
+                            : (GatewayService.kernelInstalled(ctx) ? "shell" : "full");
+                    dl = assets.optString(k, "");
+                    if (dl.isEmpty()) {
+                        dl = assets.optString("full", "");
+                    }
+                }
+                if (dl.isEmpty()) {
+                    // 清单没给直链：按发布命名约定拼（见 class 注释）
+                    String asset;
+                    if (bundledBun(ctx)) {
+                        asset = REPO + "-" + ver + "-bun.apk";
+                    } else if (GatewayService.kernelInstalled(ctx)) {
+                        asset = REPO + "-" + ver + "-shell.apk";
+                    } else {
+                        asset = REPO + "-" + ver + ".apk";
+                    }
+                    dl = "https://github.com/" + OWNER + "/" + REPO
+                            + "/releases/download/" + tag + "/" + asset;
+                }
+                return new Attempt(new Result(ver, page, dl, null), null);
+            } catch (Exception e) {
+                lastErr = label + " " + describe(e);
+            } finally {
+                if (c != null) {
+                    c.disconnect();
+                }
+            }
+        }
+        return new Attempt(null, lastErr);
+    }
+
+    /**
+     * 第一级：`releases/latest` 的 302 重定向。
+     *
+     * <p>它是个**普通网页端点**，不是 API，所以没有 60 次/小时的匿名限额。
+     * 不跟随重定向，读 `Location` 头就能拿到最新 tag。
+     */
+    private static Attempt fetchLatestRedirect(Context ctx, String prefix, String label) {
+        String url = withPrefix(prefix,
+                "https://github.com/" + OWNER + "/" + REPO + "/releases/latest");
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestProperty("User-Agent", "magpie-android-shell");
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            int code = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            if (loc == null || loc.isEmpty()) {
+                return new Attempt(null, label + " " + code + "（没给重定向地址）");
+            }
+            // Location 形如 https://github.com/owner/repo/releases/tag/v1.8.362
+            int i = loc.lastIndexOf("/tag/");
+            if (i < 0) {
+                return new Attempt(null, label + " 重定向里没有 tag");
+            }
+            String tag = loc.substring(i + "/tag/".length());
+            int q = tag.indexOf('?');
+            if (q > 0) {
+                tag = tag.substring(0, q);
+            }
+            if (tag.isEmpty() || !tag.startsWith("v")) {
+                return new Attempt(null, label + " tag 不合规");
+            }
+            String ver = versionOfTag(tag);
+            String page = "https://github.com/" + OWNER + "/" + REPO
+                    + "/releases/tag/" + tag;
+            String asset;
+            if (bundledBun(ctx)) {
+                asset = REPO + "-" + ver + "-bun.apk";
+            } else if (GatewayService.kernelInstalled(ctx)) {
+                asset = REPO + "-" + ver + "-shell.apk";
+            } else {
+                asset = REPO + "-" + ver + ".apk";
+            }
+            String dl = "https://github.com/" + OWNER + "/" + REPO
+                    + "/releases/download/" + tag + "/" + asset;
+            return new Attempt(new Result(ver, page, dl, null), null);
+        } catch (Exception e) {
+            return new Attempt(null, label + " " + describe(e));
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    /**
+     * 第二级：GitHub Releases API（可带镜像前缀）。用 {@code /releases?per_page=30} 拿列表，
      * 按**变体**挑：内置版只认 tag 以 {@code -bun} 结尾的；普通版跳过 {@code -bun}（否则内置版
      * 发文后普通版会被误升级）。稳定版跳过 prerelease。失败不静默：返回 Attempt 写明原因。
      */
@@ -214,8 +410,13 @@ public final class ShellUpdater {
                 return new Attempt(new Result("", "", "", "仓库还没有 Release"), null);
             }
             if (code != 200) {
+                // 403 的真实含义要说清楚：GitHub 匿名 API 按「出口 IP」
+                // 限流 60 次/小时，挂 VPN 时出口是共享 IP，配额早被人用光 ——
+                // 所以「挂了代理反而查不到」不是代理坏了。
                 String detail = code == 403
-                        ? " 403（匿名限流，可在下方换镜像后重试）" : (" " + code);
+                        ? " 403（这个出口 IP 的匿名配额用完了；"
+                        + "挂 VPN 时出口是共享 IP 很容易触发，换个节点或换镜像）"
+                        : (" " + code);
                 return new Attempt(null, label + detail);
             }
             String body = readAll(c.getInputStream());

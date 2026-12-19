@@ -236,8 +236,20 @@ public class SettingsActivity extends Activity {
         final String local = ShellUpdater.localVersion(this);
         ShellUpdater.check(this, r -> {
             if (!r.ok()) {
-                Toast.makeText(this, getString(R.string.shell_update_failed, r.error),
-                        Toast.LENGTH_LONG).show();
+                // 只报错误的话用户完全不知道自己有没有落后。
+                // 带上「上次成功检查是多会儿、当时最新是哪个版本」。
+                String note = ShellUpdater.lastKnownNote(this);
+                String msg = getString(R.string.shell_update_failed, r.error);
+                if (!note.isEmpty()) {
+                    msg = msg + "\n\n" + note;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.shell_update_title)
+                        .setMessage(msg)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setNeutralButton(R.string.shell_change_mirror,
+                                (d, w) -> openUpdateSettings())
+                        .show();
                 return;
             }
             final boolean newer = ShellUpdater.newer(r.latestTag, local);
@@ -257,6 +269,16 @@ public class SettingsActivity extends Activity {
             styleDialog(dlg);
             dlg.show();
         });
+    }
+
+    /** 打开「更新设置」页（换镜像 / 换渠道）。 */
+    private void openUpdateSettings() {
+        try {
+            startActivity(new android.content.Intent(this, UpdateSettingsActivity.class));
+        } catch (Throwable t) {
+            Toast.makeText(this, "打不开更新设置：" + t.getClass().getSimpleName(),
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** 给系统 AlertDialog 换 M3 底色，把标题/正文/按钮刷成对应前景。 */
