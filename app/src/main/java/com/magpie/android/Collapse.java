@@ -191,6 +191,13 @@ final class Collapse {
             if (teaser != null) {
                 teaser.setVisibility(expanded ? View.GONE : View.VISIBLE);
             }
+            // 无障碍：TalkBack 需要知道「现在展开了没有」。
+            // 箭头只是个文本符号 ▸/▾，读屏念不出状态。
+            if (body != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    body.setStateDescription(expanded ? "已展开" : "已收起");
+                }
+            }
         }
     }
 

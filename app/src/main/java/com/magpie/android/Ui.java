@@ -918,6 +918,33 @@ final class Ui {
     }
 
     /**
+     * 把触摸热区撑大，视觉尺寸不变。
+     *
+     * <p>用于小于 48dp 的图标按钮（无障碍建议的最小可点尺寸）。
+     * 用 TouchDelegate 在父容器范围内接管触摸，不改 padding、不改布局。
+     */
+    void expandTouch(final View v, final int extraDp) {
+        if (v == null || extraDp <= 0) {
+            return;
+        }
+        v.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
+            android.view.ViewParent p = view.getParent();
+            if (!(p instanceof View)) {
+                return;
+            }
+            View parent = (View) p;
+            int dx = dp(extraDp);
+            android.graphics.Rect hit = new android.graphics.Rect();
+            view.getHitRect(hit);
+            hit.left -= dx;
+            hit.right += dx;
+            hit.top -= dx;
+            hit.bottom += dx;
+            parent.setTouchDelegate(new android.view.TouchDelegate(hit, view));
+        });
+    }
+
+    /**
      * 透明背景的可点元素（顶栏胶囊、底栏 tab、图标按钮）：用系统无边框涟漪。
      *
      * @param withScale 是否同时挂按压缩放。**已经有自己的 OnTouchListener 时
@@ -1857,6 +1884,15 @@ final class Ui {
         private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint selPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** 复用的坐标数组（按需扩容，不每帧分配）。 */
+        private float[] xsCache = new float[0];
+        private float[] ysCache = new float[0];
+        /** 复用的渐变，只在尺寸或颜色变化时重建。 */
+        private android.graphics.LinearGradient fillShader;
+        private float shaderW;
+        private float shaderH;
+        private int shaderColor;
         private final android.graphics.Path line = new android.graphics.Path();
         private final android.graphics.Path area = new android.graphics.Path();
         private int accent, grid, text, surface;
@@ -2077,8 +2113,14 @@ final class Ui {
             // ---- 计算各点坐标 ----
             int n = values.length;
             float step = n > 1 ? cw / (n - 1) : 0;
-            float[] xs = new float[n];
-            float[] ys = new float[n];
+            // 复用数组：原来每次 onDraw 都 new 两个 float[n]，
+            // 选中态拖动 tooltip 时每帧都分配
+            if (xsCache.length < n) {
+                xsCache = new float[n];
+                ysCache = new float[n];
+            }
+            float[] xs = xsCache;
+            float[] ys = ysCache;
             for (int i = 0; i < n; i++) {
                 xs[i] = padL + step * i;
                 ys[i] = padT + ch * (1f - values[i] / max);
@@ -2098,11 +2140,18 @@ final class Ui {
             area.lineTo(xs[n - 1], padT + ch);
             area.lineTo(xs[0], padT + ch);
             area.close();
-            fillPaint.setShader(new android.graphics.LinearGradient(
-                    0, padT, 0, padT + ch,
-                    (accent & 0x00FFFFFF) | 0x55000000,
-                    (accent & 0x00FFFFFF) | 0x00000000,
-                    android.graphics.Shader.TileMode.CLAMP));
+            if (fillShader == null || shaderW != w || shaderH != h
+                    || shaderColor != accent) {
+                fillShader = new android.graphics.LinearGradient(
+                        0, padT, 0, padT + ch,
+                        (accent & 0x00FFFFFF) | 0x55000000,
+                        (accent & 0x00FFFFFF) | 0x00000000,
+                        android.graphics.Shader.TileMode.CLAMP);
+                shaderW = w;
+                shaderH = h;
+                shaderColor = accent;
+            }
+            fillPaint.setShader(fillShader);
             canvas.drawPath(area, fillPaint);
             fillPaint.setShader(null);
 
@@ -2111,7 +2160,7 @@ final class Ui {
 
             // ---- 选中态：竖线 + 高亮点 ----
             if (selectedIndex >= 0 && selectedIndex < n) {
-                Paint sel = new Paint(Paint.ANTI_ALIAS_FLAG);
+                Paint sel = selPaint;
                 sel.setStyle(Paint.Style.STROKE);
                 sel.setStrokeWidth(1.5f * density);
                 sel.setColor((accent & 0x00FFFFFF) | 0x66000000);

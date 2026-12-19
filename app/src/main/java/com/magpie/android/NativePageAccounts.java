@@ -1225,7 +1225,7 @@ final class NativePageAccounts extends NativePage {
         return out;
     }
 
-    /** 拖动排序手柄：竖排三条短线，28dp 方形触摸区。 */
+    /** 拖动排序手柄：竖排三条短线；视觉不变，触摸区扩到 44x48dp。 */
     private View dragHandle(final String id) {
         LinearLayout h = new LinearLayout(host);
         h.setOrientation(LinearLayout.VERTICAL);
@@ -1243,6 +1243,7 @@ final class NativePageAccounts extends NativePage {
             }
             h.addView(line, lp);
         }
+        h.setContentDescription("按住拖动，调整供应商顺序");
         h.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 v.setPressed(true);
@@ -1255,7 +1256,7 @@ final class NativePageAccounts extends NativePage {
 
     private LinearLayout.LayoutParams handleLp() {
         LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(ui.dp(28), ui.dp(34));
+                new LinearLayout.LayoutParams(ui.dp(44), ui.dp(48));
         lp.leftMargin = ui.dp(4);
         lp.gravity = Gravity.CENTER_VERTICAL;
         return lp;
@@ -1264,16 +1265,62 @@ final class NativePageAccounts extends NativePage {
     /** 真正开始拖动：给卡片挂上影子并提示，松手由 CardDragListener 存顺序。 */
     private void beginDrag(View v, String id) {
         draggingProvider = id;
+        // 记下拖动前的顺序：取消（ESC / 掉到框外）时要还原，不能把中途
+        // 交换出来的顺序落盘
+        dragOrigin = providerOrderSnapshot();
         // 清掉按下态：拖动期间卡片不该一直保持灰色高亮
         v.setPressed(false);
         try {
             android.content.ClipData data =
                     android.content.ClipData.newPlainText("prov", id);
-            View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
+            // 影子用整张卡片，而不是手上那个小手柄 ——
+            // 原来拖起来只有一小块手柄在飘，完全看不出在搬哪张卡
+            View card = cardById(id);
+            View.DragShadowBuilder shadow =
+                    new View.DragShadowBuilder(card != null ? card : v);
             v.startDragAndDrop(data, shadow, null, 0);
             host.toastPublic("拖动卡片到新位置，松手保存顺序");
         } catch (Throwable t) {
             draggingProvider = null;
+            dragOrigin = null;
+        }
+    }
+
+    /** 拖动前的供应商顺序（取消时用来还原）。 */
+    private java.util.List<String> dragOrigin;
+
+    /** 当前 content 里供应商卡片的顺序。 */
+    private java.util.List<String> providerOrderSnapshot() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < content.getChildCount(); i++) {
+            Object tag = content.getChildAt(i).getTag();
+            if (tag instanceof String && ((String) tag).startsWith("prov:")) {
+                out.add(((String) tag).substring(5));
+            }
+        }
+        return out;
+    }
+
+    /** 把卡片按给定顺序重排回 content（取消拖动时用）。 */
+    private void restoreProviderOrder(java.util.List<String> order) {
+        if (order == null || order.isEmpty()) {
+            return;
+        }
+        int base = 0;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            Object tag = content.getChildAt(i).getTag();
+            if (tag instanceof String && ((String) tag).startsWith("prov:")) {
+                base = i;
+                break;
+            }
+        }
+        for (int i = 0; i < order.size(); i++) {
+            View card = cardById(order.get(i));
+            if (card == null) {
+                continue;
+            }
+            content.removeView(card);
+            content.addView(card, Math.min(base + i, content.getChildCount()));
         }
     }
 
@@ -1297,6 +1344,7 @@ final class NativePageAccounts extends NativePage {
                     if (draggingProvider == null) {
                         return true;
                     }
+                    autoScrollWhileDragging(e.getY());
                     View hit = cardAt(e.getY());
                     if (hit == null) {
                         return true;
@@ -1316,11 +1364,39 @@ final class NativePageAccounts extends NativePage {
                 }
                 case android.view.DragEvent.ACTION_DRAG_ENDED:
                     draggingProvider = null;
-                    saveCurrentOrder();
+                    if (e.getResult()) {
+                        // 真的放下去了才存：原来不看结果，按 ESC 或掉到框外
+                        // 也会把中途交换出来的顺序落盘
+                        saveCurrentOrder();
+                    } else if (dragOrigin != null) {
+                        restoreProviderOrder(dragOrigin);
+                        host.toastPublic("已取消拖动，顺序未改");
+                    }
+                    dragOrigin = null;
                     return true;
                 default:
                     return true;
             }
+        }
+    }
+
+    /**
+     * 拖到列表上下边缘时自动滚动。
+     *
+     * <p>原来没有这个：长列表里想把卡片搬到屏幕外的位置根本做不到，
+     * 只能先拖到边上再反复来回。
+     */
+    private void autoScrollWhileDragging(float yInContent) {
+        if (scroll == null) {
+            return;
+        }
+        final int edge = ui.dp(72);
+        int top = scroll.getScrollY();
+        int bottom = top + scroll.getHeight();
+        if (yInContent < top + edge) {
+            scroll.smoothScrollBy(0, -Math.max(ui.dp(28), (int) ((top + edge) - yInContent)));
+        } else if (yInContent > bottom - edge) {
+            scroll.smoothScrollBy(0, Math.max(ui.dp(28), (int) (yInContent - (bottom - edge))));
         }
     }
 

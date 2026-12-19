@@ -1081,6 +1081,10 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         av.setColor(ui.col(M3.PRIMARY_CONTAINER));
         avatar.setBackground(av);
         header.addView(avatar, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)));
+        // 无障碍：图标按钮要念得出来
+        avatar.setContentDescription("喜鹊图标，长按可自定义顶栏");
+        // 34dp 的图标小于无障碍建议的 48dp：热区往外撑 7dp，视觉不变
+        ui.expandTouch(avatar, 7);
         // 长按喜鹊图标：自定义顶栏显示哪些胶囊
         avatar.setClickable(true);
         avatar.setOnLongClickListener(new View.OnLongClickListener() {
@@ -1208,6 +1212,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 改用有界圆形涟漪：borderless 会把涟漪扩到 View 外，
         // 这个按钮又贴着屏幕右缘，结果是被切掉大半的灰色大圆。
         menu.setBackground(ui.iconButtonBg());
+        menu.setContentDescription("更多菜单");
         menu.setOnClickListener(v -> showMenu());
         header.addView(menu, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         excludeFromGestures(menu);

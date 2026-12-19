@@ -201,7 +201,31 @@ final class LivePanel {
             }
             entries.remove(victim);
         }
-        syncBody();
+        scheduleRender();
+    }
+
+    /** 渲染是否已排队（节流用）。 */
+    private boolean renderScheduled;
+
+    /**
+     * 合并渲染：一批数据只标记 dirty，200ms 内多次到达只重建一次。
+     *
+     * <p>原来每批 trace 都直接 syncBody() 整树重建（组头 + Agent 区 +
+     * 完整决策树 + 内联上下文 + 计数）。流式请求、并发 agent 或频繁重试时
+     * 主线程反复建树/测量，滚动和点击都卡，正在按压的 View 被替换还会丢反馈。
+     */
+    private void scheduleRender() {
+        if (renderScheduled) {
+            return;
+        }
+        renderScheduled = true;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            renderScheduled = false;
+            try {
+                syncBody();
+            } catch (Throwable ignored) {
+            }
+        }, 200);
     }
 
     /**
