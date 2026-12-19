@@ -72,6 +72,26 @@ public final class Prefs {
     public static final String MASK_SNAPSHOT = "mask_snapshot";
 
     /**
+     * 「控制后台跳转浏览器」开关。
+     *
+     * <p>为什么有这个：magpie 的后台页是个网页。旧版系统 WebView
+     * （安卓 12 以下、组件常年不更新）在渲染它时会出现底部按钮挤成一行、
+     * 文字截断之类的排版问题，而同一个地址用系统浏览器打开就正常。
+     * 之前试图在壳里修 WebView 的设置，实测无效（宽度和指针识别都正常，
+     * 是页面自身的渲染差异），所以改成给用户一个逃生口：
+     * 打开后所有「打开控制后台」的操作都交给系统浏览器。
+     */
+    private static final String BACKEND_IN_BROWSER = "backend_in_browser";
+
+    public static boolean backendInBrowser(Context ctx) {
+        return sp(ctx).getBoolean(BACKEND_IN_BROWSER, false);
+    }
+
+    public static void setBackendInBrowser(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(BACKEND_IN_BROWSER, on).apply();
+    }
+
+    /**
      * 诊断端口的独立密钥。
      *
      * <p>为什么不复用 webKey：DiagServer 有 {@code /exec}（能执行 sh 命令），

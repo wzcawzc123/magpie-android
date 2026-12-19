@@ -183,6 +183,8 @@ final class MenuAllSheet {
                 return "文件管理器与存储分析";
             case "backup":
                 return "把配置打包导出到手机，或从 zip 恢复；不含插件本体与缓存";
+            case "webbrowser":
+                return "如果后台页面打不开请开启";
             case "update":
                 return "查这个 App 的新版本（APK），有新的直接下";
             case "kernelupdate":
@@ -206,6 +208,13 @@ final class MenuAllSheet {
         return new Section[]{
                 new Section("控制台",
                         Item.nav(KEY_CONSOLE, R.drawable.ic_monitor_cog, 0, 1, "打开控制后台"),
+                        // 逃生口：旧版系统 WebView 渲染后台页会排版错乱，
+                        // 而同一地址用浏览器打开正常。打开这个开关后，
+                        // 所有「打开控制后台」的操作都交给系统浏览器。
+                        new Item("webbrowser", R.drawable.ic_external_link,
+                                "控制后台跳转浏览器",
+                                Prefs.backendInBrowser(act) ? "已开启" : "关闭",
+                                true, null, 6, 3, "控制后台跳转浏览器", false),
                         Item.act(KEY_DONATE, R.drawable.ic_hand_heart, 0, 0, "赞赏作者"),
                         Item.sub("webaddr", R.drawable.ic_link, "网页地址",
                                 Item.act("webaddr.copy", R.drawable.ic_copy, 4, 0, "复制网页登录链接"),
@@ -576,8 +585,10 @@ final class MenuAllSheet {
             final boolean isLan = "lan".equals(it.key);
             Toggle sw = ui.toggle(false);
             final boolean isHaptic = "haptic".equals(it.key);
+            final boolean isWebBrowser = "webbrowser".equals(it.key);
             sw.setChecked(isLan ? Prefs.lan(act)
                     : isHaptic ? Prefs.hapticOn(act)
+                    : isWebBrowser ? Prefs.backendInBrowser(act)
                     : Prefs.hideFromRecents(act));
             sw.setOnClickListener(v -> {
                 if (isLan) {
@@ -603,6 +614,16 @@ final class MenuAllSheet {
                     return;
                 }
                 // 触感反馈开关：只改壳的偏好，立刻生效，不需要重启 / 弹窗
+                if (isWebBrowser) {
+                    boolean now = !Prefs.backendInBrowser(act);
+                    Prefs.setBackendInBrowser(act, now);
+                    sw.setChecked(now);
+                    Toast.makeText(act, now
+                                    ? "已开启：控制后台改用系统浏览器打开"
+                                    : "已关闭：控制后台在 App 内打开",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 if ("haptic".equals(it.key)) {
                     boolean now = !Prefs.hapticOn(act);
                     Prefs.setHapticOn(act, now);

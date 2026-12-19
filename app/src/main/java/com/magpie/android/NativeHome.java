@@ -2124,6 +2124,13 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     }
 
     private void openWebView(String view) {
+        // 「控制后台跳转浏览器」开关：打开后所有打开后台的操作都交给系统浏览器。
+        // 存在的理由：旧版系统 WebView 渲染这个页面会排版错乱（底部按钮挤成
+        // 一行、文字截断），而同一地址用浏览器打开正常；壳里改 WebView 设置
+        // 实测无效，所以给用户一个逃生口。
+        if (Prefs.backendInBrowser(this) && openConsoleInBrowser(view)) {
+            return;
+        }
         try {
             Intent i = new Intent(this, MainActivity.class);
             if (view != null && !view.isEmpty()) {
@@ -2132,6 +2139,27 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             startActivity(i);
         } catch (Exception e) {
             toast("打不开网页界面：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 用系统浏览器打开控制后台（带密钥、可落到指定页）。
+     *
+     * @return 成功交给浏览器返回 true；没有可用浏览器返回 false，调用方回退 App 内 WebView
+     */
+    private boolean openConsoleInBrowser(String view) {
+        try {
+            // withView 会拼成 ...?k=<key>&view=<v>#view=<v>，直接免登录并落到目标页；
+            // 不要手工拼 #view=，漏掉 query 里的 view= 时页面路由不一定认
+            Intent i = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse(MainActivity.withView(this, view)));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            // 没有浏览器 / 被禁用：不能让用户点了没反应，回退 App 内打开
+            toast("没有可用浏览器，改为在 App 内打开：" + e.getMessage());
+            return false;
         }
     }
 

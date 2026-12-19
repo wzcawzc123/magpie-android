@@ -528,8 +528,8 @@ abstract class NativePage {
         web.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         LinearLayout.LayoutParams wlp = ui.wrap();
         wlp.leftMargin = ui.dp(8);
-        web.setOnClickListener(v -> host.startActivity(
-                new android.content.Intent(host, MainActivity.class)));
+        // 走统一漏斗，让「控制后台跳转浏览器」开关也管到这里
+        web.setOnClickListener(v -> host.openWebViewFor(null));
         actions.addView(web, wlp);
 
         box.addView(actions);

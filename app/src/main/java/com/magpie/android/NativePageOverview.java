@@ -1823,7 +1823,8 @@ final class NativePageOverview extends NativePage {
     }
 
     private void openWeb() {
-        host.startActivity(new android.content.Intent(host, MainActivity.class));
+        // 走统一漏斗，让「控制后台跳转浏览器」开关也管到这里
+        host.openWebViewFor(null);
     }
 
     /** 为一个时间桶组装 tooltip 行：按模型 tokens 降序 + 合计行。 */

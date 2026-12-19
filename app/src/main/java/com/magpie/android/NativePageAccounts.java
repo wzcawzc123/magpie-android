@@ -2571,8 +2571,8 @@ final class NativePageAccounts extends NativePage {
         card.addView(t);
 
         LinearLayout go = ui.actionButton(0, "打开网页界面", 0);
-        go.setOnClickListener(v -> host.startActivity(
-                new android.content.Intent(host, MainActivity.class)));
+        // 走统一漏斗，让「控制后台跳转浏览器」开关也管到这里
+        go.setOnClickListener(v -> host.openWebViewFor(null));
         LinearLayout row = ui.row();
         row.setLayoutParams(ui.matchWrap(14));
         row.addView(go);
