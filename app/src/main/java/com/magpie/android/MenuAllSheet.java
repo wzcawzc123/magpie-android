@@ -186,7 +186,7 @@ final class MenuAllSheet {
             case "topline":
                 return "选顶栏显示哪几个胶囊";
             case "compat":
-                return "看本机能不能跑插件运行时";
+                return "检查内核、bun 运行时和 App 版本，缺的能在这里直接补";
             case "agy":
                 return "给 Antigravity 供应商装 CLI";
             case "importplugin":
@@ -264,7 +264,7 @@ final class MenuAllSheet {
                         new Item("hiderecent", R.drawable.ic_aperture, "隐藏最近任务",
                                 hideOn ? "已开启" : "关闭", true, null, 1, 7, "隐藏最近任务", false),
                         Item.act("topline", R.drawable.ic_layout_dashboard, 1, 9, "自定义顶栏"),
-                        Item.act("compat", R.drawable.ic_battery, 1, 8, "设备兼容性"),
+                        Item.act("compat", R.drawable.ic_battery, 1, 8, "运行环境检查"),
                         Item.act("agy", R.drawable.ic_download, 1, 5, "安装 Antigravity CLI")),
 
                 new Section("插件",
