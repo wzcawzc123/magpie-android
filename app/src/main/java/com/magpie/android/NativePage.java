@@ -98,10 +98,7 @@ abstract class NativePage {
      */
     void onDetach() {
         attached = false;
-        if (pendingRecheck != null) {
-            host.post(() -> host.cancel(pendingRecheck));
-            pendingRecheck = null;
-        }
+        clearPendingRecheck();
         // 注意：这里只清 loading（让下拉圈收掉），但**不清 inFlight** ——
         // onDetach 时后台 load() 可能还在跑，清掉它会让快速回挂时又起一份
         // load（并发两份、数据错乱）。让在飞的 load 走自己的 done()/failed()
@@ -287,13 +284,28 @@ abstract class NativePage {
             return;
         }
         rechecks++;
-        pendingRecheck = () -> {
+        // 先取消上一份：原来直接覆盖字段，旧 Runnable 还挂在 handler 上，
+        // 切页/后台之后会继续打接口，越积越多。
+        if (pendingRecheck != null) {
+            host.cancel(pendingRecheck);
+            pendingRecheck = null;
+        }
+        final Runnable task = () -> {
             pendingRecheck = null;
             if (attached) {
                 refresh(true);
             }
         };
-        host.postDelayed(pendingRecheck, 3000L * rechecks);
+        pendingRecheck = task;
+        host.postDelayed(task, 3000L * rechecks);
+    }
+
+    /** 统一清理待执行的 recheck（done/failed/detach 都用它）。 */
+    private void clearPendingRecheck() {
+        if (pendingRecheck != null) {
+            host.cancel(pendingRecheck);
+            pendingRecheck = null;
+        }
     }
 
     /** 一次真正的刷新后，重提计数清零。 */
@@ -431,11 +443,28 @@ abstract class NativePage {
     /** 读不到时：原因 + 重试 + 打开网页兜底。 */
     void failed(String why) {
         inFlight = false;
+        clearPendingRecheck();
+        // 失败后不应该再消费上一轮排下的「补刷」标记（否则下次成功后
+        // 会无缘无故多刷一轮）。
+        pendingForceRefresh = false;
         LinearLayout target = renderTarget();
         if (target == null) {
             return;
         }
         waiting = false;
+        headerSpinner(false);
+        if (layout != null) {
+            layout.finishRefresh();
+        }
+
+        // 已经有内容在屏幕上（自动刷新 / 切回页面时的一次超时）：
+        // 不要把它换成整页错误卡 —— 用户正在看的数据、展开状态和滚动位置
+        // 全都会丢，恢复后还要整页重建。只给一条非阻塞提示。
+        if (painted && target.getChildCount() > 0) {
+            host.toastPublic("更新失败：" + why + "（显示的是上一次的数据）");
+            return;
+        }
+
         target.removeAllViews();
 
         LinearLayout box = ui.cardWithMargin();

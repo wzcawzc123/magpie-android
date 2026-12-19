@@ -492,6 +492,10 @@ final class NativePageAccounts extends NativePage {
                     lastAccountKeys.add(accountKey(q));
                 }
             }
+            // 清掉已不存在的供应商/账号的折叠状态（删账号、改名都会留孤儿键，
+            // 只增不减会让状态集随历史无限增长）。按前缀清理，不碰其它页面的键。
+            Collapse.retainPrefix(host, "prov:", new java.util.HashSet<>(lastProviderKeys));
+            Collapse.retainPrefix(host, "acct:", new java.util.HashSet<>(lastAccountKeys));
 
             TextView foot = ui.text("额度由各家供应商接口读取，可能滞后几分钟；"
                             + "点账号那一行展开明细，右边「刷新」重读单个账号。",
@@ -1167,10 +1171,18 @@ final class NativePageAccounts extends NativePage {
         android.widget.Toast.makeText(host, s, android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 账号折叠状态的键。
+     *
+     * <p>不要用 alias（显示名）：它是用户随时能改的可变字段，一改名
+     * 展开状态就丢了。这里用 provider + user + seat + kind，都是登录后
+     * 稳定的字段；seat/kind 用来区分同一账号下的不同凭据类型。
+     */
     private String accountKey(JSONObject q) {
         return "acct:" + NativeData.str(q, "provider", "") + "|"
                 + NativeData.str(q, "user", "") + "|"
-                + NativeData.str(q, "alias", "");
+                + NativeData.str(q, "seat", "") + "|"
+                + NativeData.str(q, "kind", "");
     }
 
     // ------------------------------------------------------------------

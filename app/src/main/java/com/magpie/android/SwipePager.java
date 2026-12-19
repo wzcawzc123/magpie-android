@@ -143,7 +143,19 @@ final class SwipePager extends FrameLayout {
                     // 够远，或者甩得够快（速度也能切页，短距离快划不用拖很远）
                     boolean far = Math.abs(dx) >= minDistance;
                     boolean fling = Math.abs(vx) > flingVelocity;
-                    int dir = (dx < 0 ? 1 : -1);
+
+                    // 方向判定：
+                    // · 位移够远 → 按位移方向
+                    // · 只有速度够快（短距离快划）→ 按速度方向
+                    // · 两者都有但方向相反（先往左拖、再快速往右甩回）→
+                    //   以速度为准，因为用户最后的意图是回甩。
+                    // 原来只看 dx 的符号，回甩会按左拖方向切页，方向判反。
+                    int dir;
+                    if (fling && Math.abs(vx) > 0f) {
+                        dir = (vx < 0 ? 1 : -1);
+                    } else {
+                        dir = (dx < 0 ? 1 : -1);
+                    }
                     onSwipe.onRelease(far || fling, dir);
                 }
                 claimed = false;
@@ -209,16 +221,23 @@ final class SwipePager extends FrameLayout {
                     return true;
                 }
             }
-            // 命中的最上层子 view 都没说敏感，就不再往兄弟里找
-            return false;
+            // 这个子 view 不敏感，继续往更下层的兄弟找 ——
+            // 原来这里直接 return false：一个盖在横滚区上面的浮层徽标
+            // 就能让下面真正的横滚控件测不中，整页跟着滑。
+            // （z 序：后面的 child 在上层，所以从后往前遍历是对的。）
         }
         return false;
     }
 
     private static boolean sensitive(View v) {
-        return v instanceof HorizontalScrollView
+        if (v instanceof HorizontalScrollView
                 || v instanceof Ui.AreaChart
                 || v instanceof Ui.BarChart
-                || v instanceof EditText;
+                || v instanceof EditText) {
+            return true;
+        }
+        // 需要横向手势的自定义控件统一用这个 tag 声明，避免每加一种
+        // 控件都要回来改这里（开关、滑杆、拖动排序手柄都属于此类）
+        return v.getTag(R.id.tag_horizontal_gesture) != null;
     }
 }

@@ -3,4 +3,6 @@
 <resources>
     <!-- 标记某个 View 已经挂过按压缩放，避免重复挂导致叠加动画 -->
     <item name="tag_press_scale" type="id" />
+    <!-- 标记「这个 View 需要横向手势」，SwipePager 命中测试会避让它 -->
+    <item name="tag_horizontal_gesture" type="id" />
 </resources>
