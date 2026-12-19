@@ -173,13 +173,23 @@ final class ShellUpdateFlow {
         mlp.topMargin = Math.round(6 * d);
         box.addView(m, mlp);
 
-        android.widget.ProgressBar bar = new android.widget.ProgressBar(act, null,
-                android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(!determinate);
-        if (!determinate) {
-            // 不知道进度时用转圈，别摆一条永远 0% 的横条
+        // 两种情况尺寸完全不同：横条要铺满（6dp 高），转圈要够大（36dp）。
+        // 之前给转圈也套了 6dp 高的横条参数，圆形指示器被压成一条细弧。
+        android.widget.ProgressBar bar;
+        LinearLayout.LayoutParams blp;
+        if (determinate) {
+            bar = new android.widget.ProgressBar(act, null,
+                    android.R.attr.progressBarStyleHorizontal);
+            bar.setIndeterminate(false);
+            bar.setMax(100);
+            blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.round(6 * d));
+        } else {
             bar = new android.widget.ProgressBar(act);
             bar.setIndeterminate(true);
+            final int size = Math.round(36 * d);
+            blp = new LinearLayout.LayoutParams(size, size);
+            blp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         }
         try {
             bar.getIndeterminateDrawable().setColorFilter(c[M3.PRIMARY],
@@ -188,9 +198,7 @@ final class ShellUpdateFlow {
                     android.graphics.PorterDuff.Mode.SRC_IN);
         } catch (Throwable ignored) {
         }
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(6 * d));
-        blp.topMargin = Math.round(14 * d);
+        blp.topMargin = Math.round(determinate ? 14 * d : 16 * d);
         box.addView(bar, blp);
 
         TextView pct = new TextView(act);
@@ -201,6 +209,10 @@ final class ShellUpdateFlow {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.topMargin = Math.round(4 * d);
         box.addView(pct, plp);
+        if (!determinate) {
+            // 没有百分比可显示时不要留一条空白，框会显得很高
+            pct.setVisibility(android.view.View.GONE);
+        }
 
         AlertDialog dlg = new AlertDialog.Builder(act).setView(box).create();
         if (onStyle != null) {
