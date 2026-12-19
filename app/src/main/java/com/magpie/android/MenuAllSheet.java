@@ -70,6 +70,20 @@ final class MenuAllSheet {
          */
         final boolean keepsSheet;
 
+        /**
+         * 标题下面的小字说明（可空）。
+         *
+         * <p>为什么单独加：开关类的行原来只有标题 + 开关，用户看不出这个
+         * 开关到底影响什么。这里有说明的行会把标题和小字竖着排。
+         */
+        String subtitle;
+
+        /** 链式设置副标题。 */
+        Item withSub(String sub) {
+            this.subtitle = sub;
+            return this;
+        }
+
         Item(String key, int icon, String title, String value, boolean hasSwitch,
              Item[] children, int group, int index, String actionTitle, boolean keepsSheet) {
             this.key = key;
@@ -214,7 +228,9 @@ final class MenuAllSheet {
                         new Item("webbrowser", R.drawable.ic_external_link,
                                 "控制后台跳转浏览器",
                                 Prefs.backendInBrowser(act) ? "已开启" : "关闭",
-                                true, null, 6, 3, "控制后台跳转浏览器", false),
+                                true, null, 6, 3, "控制后台跳转浏览器", false)
+                                .withSub("后台页面打不开时打开这个开关："
+                                        + "软件里所有打开控制后台的操作都改用系统浏览器"),
                         Item.act(KEY_DONATE, R.drawable.ic_hand_heart, 0, 0, "赞赏作者"),
                         Item.sub("webaddr", R.drawable.ic_link, "网页地址",
                                 Item.act("webaddr.copy", R.drawable.ic_copy, 4, 0, "复制网页登录链接"),
@@ -577,9 +593,21 @@ final class MenuAllSheet {
         }
 
         TextView t = ui.text(it.title, Ui.SP_TITLE, M3.ON_SURFACE, false);
-        t.setSingleLine(true);
-        r.addView(t, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (it.subtitle != null && !it.subtitle.isEmpty()) {
+            // 标题 + 小字竖排，小字用说明色、不抢标题
+            LinearLayout col = ui.column();
+            t.setSingleLine(true);
+            col.addView(t, ui.matchWrap());
+            TextView st = ui.text(it.subtitle, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+            st.setLineSpacing(ui.dp(2), 1f);
+            col.addView(st, ui.matchWrap(2));
+            r.addView(col, tlp);
+        } else {
+            t.setSingleLine(true);
+            r.addView(t, tlp);
+        }
 
         if (it.hasSwitch) {
             final boolean isLan = "lan".equals(it.key);

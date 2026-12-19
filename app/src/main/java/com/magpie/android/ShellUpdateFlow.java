@@ -10,6 +10,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
@@ -81,6 +84,139 @@ final class ShellUpdateFlow {
     }
 
     /** 手动检查壳更新（菜单里的「检查 App 更新」）。 */
+    /**
+     * 「正在做某件事」的弹窗。
+     *
+     * <p>为什么不用系统 ProgressDialog：它是白底方角、字号也跟 App 不搭，
+     * 在深色主题下更突兀。这里改成自绘内容 + AlertDialog 承载，配色走
+     * M3 令牌，窗体背景和按钮由 {@link Style} 统一上色，和 App 其它弹窗一致。
+     *
+     * <p>下载这种能算出进度的场景传 {@code determinate=true}，会显示横条 + 百分比。
+     */
+    private static final class Busy {
+        final AlertDialog dlg;
+        final android.widget.ProgressBar bar;
+        final TextView pct;
+        private int lastPct = -1;
+
+        Busy(AlertDialog dlg, android.widget.ProgressBar bar, TextView pct) {
+            this.dlg = dlg;
+            this.bar = bar;
+            this.pct = pct;
+        }
+
+        /** 更新进度（可在后台线程调用）。百分比不变就不动 UI。 */
+        void progress(final long have, final long total) {
+            int p;
+            if (total <= 0) {
+                p = -1;                 // 长度未知 → 保持转圈
+            } else {
+                p = (int) Math.min(100, Math.max(0, have * 100 / total));
+            }
+            if (p == lastPct) {
+                return;
+            }
+            lastPct = p;
+            final int fp = p;
+            dlg.getWindow();   // 触发 window 创建，避免 post 时还没有 window
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try {
+                    if (fp < 0) {
+                        bar.setIndeterminate(true);
+                        pct.setText("");
+                    } else {
+                        bar.setIndeterminate(false);
+                        bar.setProgress(fp);
+                        pct.setText(fp + "%");
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+
+        void dismiss() {
+            try {
+                if (dlg.isShowing()) {
+                    dlg.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static Busy showBusy(Activity act, Style onStyle, String title, String message,
+                                 boolean determinate) {
+        float d = act.getResources().getDisplayMetrics().density;
+        int[] c = M3.current(act);
+        int fg = c[M3.ON_SURFACE];
+        int sub = c[M3.ON_SURFACE_VARIANT];
+
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Math.round(20 * d);
+        box.setPadding(p, Math.round(18 * d), p, Math.round(18 * d));
+
+        TextView t = new TextView(act);
+        t.setText(title);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        t.setTextColor(fg);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        box.addView(t);
+
+        TextView m = new TextView(act);
+        m.setText(message);
+        m.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        m.setTextColor(sub);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = Math.round(6 * d);
+        box.addView(m, mlp);
+
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(act, null,
+                android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(!determinate);
+        if (!determinate) {
+            // 不知道进度时用转圈，别摆一条永远 0% 的横条
+            bar = new android.widget.ProgressBar(act);
+            bar.setIndeterminate(true);
+        }
+        try {
+            bar.getIndeterminateDrawable().setColorFilter(c[M3.PRIMARY],
+                    android.graphics.PorterDuff.Mode.SRC_IN);
+            bar.getProgressDrawable().setColorFilter(c[M3.PRIMARY],
+                    android.graphics.PorterDuff.Mode.SRC_IN);
+        } catch (Throwable ignored) {
+        }
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.round(6 * d));
+        blp.topMargin = Math.round(14 * d);
+        box.addView(bar, blp);
+
+        TextView pct = new TextView(act);
+        pct.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        pct.setTextColor(c[M3.PRIMARY]);
+        pct.setGravity(android.view.Gravity.END);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = Math.round(4 * d);
+        box.addView(pct, plp);
+
+        AlertDialog dlg = new AlertDialog.Builder(act).setView(box).create();
+        if (onStyle != null) {
+            onStyle.apply(dlg);
+        }
+        dlg.setCanceledOnTouchOutside(false);
+        dlg.setCancelable(false);
+        try {
+            if (!act.isFinishing()) {
+                dlg.show();
+            }
+        } catch (Throwable ignored) {
+        }
+        return new Busy(dlg, bar, pct);
+    }
+
     /** 检查中弹窗至少显示这么久：结果来得太快时避免「闪一下」。 */
     private static final long MIN_SPIN_MS = 400;
 
@@ -89,24 +225,16 @@ final class ShellUpdateFlow {
 
         // 检查要发好几个网络请求（清单→重定向→镜像→API），慢的时候一两秒
         // 才有结果。不给任何反馈的话用户不知道点上了没有，会反复点。
-        final android.app.ProgressDialog spin = new android.app.ProgressDialog(act);
-        spin.setMessage(act.getString(R.string.shell_checking));
-        spin.setIndeterminate(true);
-        spin.setCancelable(false);
+        final Busy spin = showBusy(act, onStyle, act.getString(R.string.shell_update_title),
+                act.getString(R.string.shell_checking), false);
         final long started = System.currentTimeMillis();
-        try {
-            if (!act.isFinishing()) {
-                spin.show();
-            }
-        } catch (Throwable ignored) {
-        }
 
         ShellUpdater.check(act, r -> {
             // 先收转圈，再弹结果 —— 两个对话框不能叠着
             long used = System.currentTimeMillis() - started;
             long wait = Math.max(0L, MIN_SPIN_MS - used);
             final Runnable showResult = () -> {
-                dismissQuietly(spin);
+                spin.dismiss();          // 先收转圈，再弹结果，两个框不叠
                 showResultDialog(act, onStyle, local, r);
             };
             if (wait <= 0) {
@@ -245,11 +373,9 @@ final class ShellUpdateFlow {
             dlg.show();
             return;
         }
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage(act.getString(R.string.shell_downloading));
-        pd.setIndeterminate(true);
-        pd.setCancelable(false);
-        pd.show();
+        // 下载能算出进度：横条 + 百分比，比一直转圈清楚得多
+        final Busy busy = showBusy(act, onStyle, act.getString(R.string.shell_update_title),
+                act.getString(R.string.shell_downloading), true);
         new Thread(() -> {
             File apk = null;
             String error = null;
@@ -259,7 +385,7 @@ final class ShellUpdateFlow {
                     throw new IOException("无法创建下载目录");
                 }
                 apk = new File(dir, "magpie-update.apk");
-                download(url, apk);
+                download(url, apk, busy::progress);
             } catch (IOException e) {
                 error = e.getMessage();
                 Log.w(TAG, "下载 APK 失败: " + e);
@@ -272,9 +398,7 @@ final class ShellUpdateFlow {
                         || (android.os.Build.VERSION.SDK_INT >= 17 && act.isDestroyed())) {
                     return;
                 }
-                if (pd.isShowing()) {
-                    pd.dismiss();
-                }
+                busy.dismiss();
                 if (why != null || file == null) {
                     AlertDialog dlg = new AlertDialog.Builder(act)
                             .setTitle(R.string.shell_update_title)
@@ -315,7 +439,12 @@ final class ShellUpdateFlow {
         }
     }
 
-    private static void download(String url, File dest) throws IOException {
+    /** 下载进度回调（have/total，total<=0 表示长度未知）。 */
+    interface Progress {
+        void on(long have, long total);
+    }
+
+    private static void download(String url, File dest, Progress progress) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestProperty("User-Agent", "magpie-android-shell");
         c.setInstanceFollowRedirects(true);
@@ -327,14 +456,31 @@ final class ShellUpdateFlow {
                 throw new IOException("HTTP " + code);
             }
             File tmp = new File(dest.getAbsolutePath() + ".tmp");
+            final long total = c.getContentLength();   // -1 表示服务器没给
+            long have = 0;
+            long lastPost = 0;
+            if (progress != null) {
+                progress.on(0, total);
+            }
             try (InputStream in = c.getInputStream();
                  FileOutputStream out = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[1 << 16];
                 int n;
                 while ((n = in.read(buf)) != -1) {
                     out.write(buf, 0, n);
+                    have += n;
+                    // 每 1% 或每 300ms 报一次就够了 —— 每读一块就刷 UI 反而卡
+                    if (progress != null
+                            && (have - lastPost) * 100L >= Math.max(total, 1)
+                            || (progress != null && total <= 0 && have - lastPost >= 512 * 1024)) {
+                        lastPost = have;
+                        progress.on(have, total);
+                    }
                 }
                 out.flush();
+            }
+            if (progress != null) {
+                progress.on(have, have > 0 ? have : total);
             }
             if (!tmp.renameTo(dest)) {
                 throw new IOException("写不出目标文件");
@@ -363,10 +509,10 @@ final class ShellUpdateFlow {
                         if (b != null) {
                             b.setTextColor(ui.col(M3.PRIMARY));
                             b.setBackground(ui.dialogBtnBg());
-                            android.view.ViewGroup.LayoutParams blp0 = b.getLayoutParams();
-                            if (blp0 instanceof android.widget.LinearLayout.LayoutParams) {
-                                android.widget.LinearLayout.LayoutParams blp =
-                                        (android.widget.LinearLayout.LayoutParams) blp0;
+                            ViewGroup.LayoutParams blp0 = b.getLayoutParams();
+                            if (blp0 instanceof LinearLayout.LayoutParams) {
+                                LinearLayout.LayoutParams blp =
+                                        (LinearLayout.LayoutParams) blp0;
                                 blp.setMargins(ui.dp(8), 0, ui.dp(8), 0);
                                 b.setLayoutParams(blp);
                             }
