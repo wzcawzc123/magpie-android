@@ -2,7 +2,6 @@ package com.magpie.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -188,11 +187,9 @@ final class PluginTools {
             Toast.makeText(act, "正在导入，请稍候", Toast.LENGTH_SHORT).show();
             return;
         }
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage(act.getString(R.string.plugin_importing));
-        pd.setIndeterminate(true);
-        pd.setCancelable(false);
-        pd.show();
+        // 改成和 App 一致的自绘弹窗，并且显示进度（按已处理个数算）
+        final BusyDialog pd = BusyDialog.show(act, null, "导入插件",
+                act.getString(R.string.plugin_importing), true);
         new Thread(() -> {
             try {
                 cleanRemovedPlugins(act);
@@ -211,8 +208,11 @@ final class PluginTools {
                 } catch (Throwable ignored) {
                 }
                 int ok = 0;
+                final int total = ids.size();
                 final StringBuilder errs = new StringBuilder();
+                pd.progress(0, total);
                 for (int i = 0; i < ids.size(); i++) {
+                    pd.progress(i, total);
                     try {
                         importOne(act, tree, ids.get(i), names.get(i), dirs.get(i), pluginsDir);
                         ok++;
@@ -223,6 +223,7 @@ final class PluginTools {
                                 .append(e.getMessage() == null ? e.toString() : e.getMessage())
                                 .append('\n');
                     }
+                    pd.progress(i + 1, total);
                 }
                 final int fok = ok;
                 final String ferrs = errs.toString().trim();

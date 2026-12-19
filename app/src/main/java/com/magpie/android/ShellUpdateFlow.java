@@ -2,7 +2,6 @@ package com.magpie.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
@@ -84,151 +83,6 @@ final class ShellUpdateFlow {
     }
 
     /** 手动检查壳更新（菜单里的「检查 App 更新」）。 */
-    /**
-     * 「正在做某件事」的弹窗。
-     *
-     * <p>为什么不用系统 ProgressDialog：它是白底方角、字号也跟 App 不搭，
-     * 在深色主题下更突兀。这里改成自绘内容 + AlertDialog 承载，配色走
-     * M3 令牌，窗体背景和按钮由 {@link Style} 统一上色，和 App 其它弹窗一致。
-     *
-     * <p>下载这种能算出进度的场景传 {@code determinate=true}，会显示横条 + 百分比。
-     */
-    private static final class Busy {
-        final AlertDialog dlg;
-        final android.widget.ProgressBar bar;
-        final TextView pct;
-        private int lastPct = -1;
-
-        Busy(AlertDialog dlg, android.widget.ProgressBar bar, TextView pct) {
-            this.dlg = dlg;
-            this.bar = bar;
-            this.pct = pct;
-        }
-
-        /** 更新进度（可在后台线程调用）。百分比不变就不动 UI。 */
-        void progress(final long have, final long total) {
-            int p;
-            if (total <= 0) {
-                p = -1;                 // 长度未知 → 保持转圈
-            } else {
-                p = (int) Math.min(100, Math.max(0, have * 100 / total));
-            }
-            if (p == lastPct) {
-                return;
-            }
-            lastPct = p;
-            final int fp = p;
-            dlg.getWindow();   // 触发 window 创建，避免 post 时还没有 window
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                try {
-                    if (fp < 0) {
-                        bar.setIndeterminate(true);
-                        pct.setText("");
-                    } else {
-                        bar.setIndeterminate(false);
-                        bar.setProgress(fp);
-                        pct.setText(fp + "%");
-                    }
-                } catch (Throwable ignored) {
-                }
-            });
-        }
-
-        void dismiss() {
-            try {
-                if (dlg.isShowing()) {
-                    dlg.dismiss();
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static Busy showBusy(Activity act, Style onStyle, String title, String message,
-                                 boolean determinate) {
-        float d = act.getResources().getDisplayMetrics().density;
-        int[] c = M3.current(act);
-        int fg = c[M3.ON_SURFACE];
-        int sub = c[M3.ON_SURFACE_VARIANT];
-
-        LinearLayout box = new LinearLayout(act);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = Math.round(20 * d);
-        box.setPadding(p, Math.round(18 * d), p, Math.round(18 * d));
-
-        TextView t = new TextView(act);
-        t.setText(title);
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        t.setTextColor(fg);
-        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
-        box.addView(t);
-
-        TextView m = new TextView(act);
-        m.setText(message);
-        m.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        m.setTextColor(sub);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        mlp.topMargin = Math.round(6 * d);
-        box.addView(m, mlp);
-
-        // 两种情况尺寸完全不同：横条要铺满（6dp 高），转圈要够大（36dp）。
-        // 之前给转圈也套了 6dp 高的横条参数，圆形指示器被压成一条细弧。
-        android.widget.ProgressBar bar;
-        LinearLayout.LayoutParams blp;
-        if (determinate) {
-            bar = new android.widget.ProgressBar(act, null,
-                    android.R.attr.progressBarStyleHorizontal);
-            bar.setIndeterminate(false);
-            bar.setMax(100);
-            blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.round(6 * d));
-        } else {
-            bar = new android.widget.ProgressBar(act);
-            bar.setIndeterminate(true);
-            final int size = Math.round(36 * d);
-            blp = new LinearLayout.LayoutParams(size, size);
-            blp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
-        }
-        try {
-            bar.getIndeterminateDrawable().setColorFilter(c[M3.PRIMARY],
-                    android.graphics.PorterDuff.Mode.SRC_IN);
-            bar.getProgressDrawable().setColorFilter(c[M3.PRIMARY],
-                    android.graphics.PorterDuff.Mode.SRC_IN);
-        } catch (Throwable ignored) {
-        }
-        blp.topMargin = Math.round(determinate ? 14 * d : 16 * d);
-        box.addView(bar, blp);
-
-        TextView pct = new TextView(act);
-        pct.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        pct.setTextColor(c[M3.PRIMARY]);
-        pct.setGravity(android.view.Gravity.END);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.topMargin = Math.round(4 * d);
-        box.addView(pct, plp);
-        if (!determinate) {
-            // 没有百分比可显示时不要留一条空白，框会显得很高
-            pct.setVisibility(android.view.View.GONE);
-        }
-
-        AlertDialog dlg = new AlertDialog.Builder(act).setView(box).create();
-        if (onStyle != null) {
-            onStyle.apply(dlg);
-        }
-        dlg.setCanceledOnTouchOutside(false);
-        dlg.setCancelable(false);
-        try {
-            if (!act.isFinishing()) {
-                dlg.show();
-            }
-        } catch (Throwable ignored) {
-        }
-        return new Busy(dlg, bar, pct);
-    }
-
     /** 检查中弹窗至少显示这么久：结果来得太快时避免「闪一下」。 */
     private static final long MIN_SPIN_MS = 400;
 
@@ -237,7 +91,8 @@ final class ShellUpdateFlow {
 
         // 检查要发好几个网络请求（清单→重定向→镜像→API），慢的时候一两秒
         // 才有结果。不给任何反馈的话用户不知道点上了没有，会反复点。
-        final Busy spin = showBusy(act, onStyle, act.getString(R.string.shell_update_title),
+        final BusyDialog spin = BusyDialog.show(act, onStyle,
+                act.getString(R.string.shell_update_title),
                 act.getString(R.string.shell_checking), false);
         final long started = System.currentTimeMillis();
 
@@ -402,7 +257,8 @@ final class ShellUpdateFlow {
             return;
         }
         // 下载能算出进度：横条 + 百分比，比一直转圈清楚得多
-        final Busy busy = showBusy(act, onStyle, act.getString(R.string.shell_update_title),
+        final BusyDialog busy = BusyDialog.show(act, onStyle,
+                act.getString(R.string.shell_update_title),
                 act.getString(R.string.shell_downloading), true);
         new Thread(() -> {
             File apk = null;

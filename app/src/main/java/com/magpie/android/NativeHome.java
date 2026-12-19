@@ -1923,34 +1923,25 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     }
 
     private void runAntigravityInstall() {
-        final AlertDialog busy = new AlertDialog.Builder(this)
-                .setTitle("安装 Antigravity CLI")
-                .setMessage("正在下载安装…（约 65MB，请保持前台）")
-                .setCancelable(false)
-                .create();
-        styleDialog(busy);
-        busy.show();
+        // 和 App 里其它进度弹窗统一：自绘 + 横条 + 百分比（原来是系统
+        // AlertDialog 只改一句文字，没有进度条）
+        final BusyDialog busy = BusyDialog.show(this, this::styleDialog,
+                "安装 Antigravity CLI", "正在下载安装…（约 65MB，请保持前台）", true);
         AntigravityCli.install(this, new AntigravityCli.Progress() {
             @Override
             public void onProgress(int percent) {
-                if (percent >= 0 && busy.isShowing()) {
-                    busy.setMessage("正在下载… " + percent + "%（约 65MB）");
-                }
+                busy.percent(percent);
             }
 
             @Override
             public void onDone(String version, String path, long size) {
-                if (busy.isShowing()) {
-                    busy.dismiss();
-                }
+                busy.dismiss();
                 toast("已安装 Antigravity CLI " + version + "，去供应商页点“重试”登录");
             }
 
             @Override
             public void onError(String reason) {
-                if (busy.isShowing()) {
-                    busy.dismiss();
-                }
+                busy.dismiss();
                 toast("安装失败：" + reason);
             }
         });

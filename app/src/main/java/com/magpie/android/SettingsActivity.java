@@ -235,17 +235,10 @@ public class SettingsActivity extends Activity {
     private void checkShellUpdate() {
         final String local = ShellUpdater.localVersion(this);
         // 和菜单入口一致：先给个转圈，否则点了没反应会让人以为没点上
-        final android.app.ProgressDialog spin = new android.app.ProgressDialog(this);
-        spin.setMessage(getString(R.string.shell_checking));
-        spin.setIndeterminate(true);
-        spin.setCancelable(false);
+        final BusyDialog spin = BusyDialog.show(this, null,
+                getString(R.string.shell_update_title),
+                getString(R.string.shell_checking), false);
         final long started = System.currentTimeMillis();
-        try {
-            if (!isFinishing()) {
-                spin.show();
-            }
-        } catch (Throwable ignored) {
-        }
         ShellUpdater.check(this, r -> {
             try {
                 if (spin.isShowing()) {

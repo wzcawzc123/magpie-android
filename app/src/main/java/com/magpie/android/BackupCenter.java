@@ -2,7 +2,6 @@ package com.magpie.android;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
@@ -785,10 +784,7 @@ final class BackupCenter {
 
     /** 备份；{@code alsoExport} 为 true 时顺带导出到下载目录。 */
     private static void doBackup(final Activity act, final Ui ui, final Boolean alsoExport) {
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage("正在打包配置…");
-        pd.setCancelable(false);
-        pd.show();
+        final BusyDialog pd = BusyDialog.show(act, null, "备份配置", "正在打包配置…", false);
         new Thread(() -> {
             File zip = null;
             String err = null;
@@ -907,10 +903,7 @@ final class BackupCenter {
     /** 真正导出：POST → 拿到路径 → 拷到「下载」→ 删掉家里那份。 */
     private static void doMagpieExport(final Activity act, final Ui ui,
                                        final String pass, final boolean withKeys) {
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage("正在打包…");
-        pd.setCancelable(false);
-        pd.show();
+        final BusyDialog pd = BusyDialog.show(act, null, "导出备份", "正在打包…", false);
         new Thread(() -> {
             File saved = null;
             String err = null;
@@ -1027,10 +1020,7 @@ final class BackupCenter {
     /** 读文件 → base64 → POST /api/backup/import → 重启网关。 */
     private static void doMagpieRestore(final Activity act, final Ui ui,
                                         final Uri uri, final String pass) {
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage("正在恢复…");
-        pd.setCancelable(false);
-        pd.show();
+        final BusyDialog pd = BusyDialog.show(act, null, "恢复备份", "正在恢复…", false);
         new Thread(() -> {
             String err = null;
             String summary = null;
@@ -1171,10 +1161,7 @@ final class BackupCenter {
                 .setMessage("会用这个文件里的内容覆盖现在的供应商、账号、路由、脱敏等配置。\n\n"
                         + "覆盖前会自动备份当前配置，万一不对可以恢复。")
                 .setPositiveButton("覆盖恢复", (d, w) -> {
-                    final ProgressDialog pd = new ProgressDialog(act);
-                    pd.setMessage("正在恢复…");
-                    pd.setCancelable(false);
-                    pd.show();
+                    final BusyDialog pd = BusyDialog.show(act, null, "恢复备份", "正在恢复…", false);
                     new Thread(() -> {
                         String err = null;
                         int n = 0;

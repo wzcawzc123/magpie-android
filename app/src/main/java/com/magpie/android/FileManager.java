@@ -2,7 +2,6 @@ package com.magpie.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
@@ -390,10 +389,7 @@ final class FileManager {
     }
 
     private static void doExportDir(final Activity act, final Ui ui, final File dir) {
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage("正在打包…");
-        pd.setCancelable(false);
-        pd.show();
+        final BusyDialog pd = BusyDialog.show(act, null, "打包中", "正在打包…", false);
         new Thread(() -> {
             File tmp = null;
             try {
