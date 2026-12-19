@@ -234,7 +234,25 @@ public class SettingsActivity extends Activity {
     /** 查这个 App 在 GitHub 开源仓库里的新版本，只提示、跳到 Release 页。 */
     private void checkShellUpdate() {
         final String local = ShellUpdater.localVersion(this);
+        // 和菜单入口一致：先给个转圈，否则点了没反应会让人以为没点上
+        final android.app.ProgressDialog spin = new android.app.ProgressDialog(this);
+        spin.setMessage(getString(R.string.shell_checking));
+        spin.setIndeterminate(true);
+        spin.setCancelable(false);
+        final long started = System.currentTimeMillis();
+        try {
+            if (!isFinishing()) {
+                spin.show();
+            }
+        } catch (Throwable ignored) {
+        }
         ShellUpdater.check(this, r -> {
+            try {
+                if (spin.isShowing()) {
+                    spin.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
             if (!r.ok()) {
                 // 只报错误的话用户完全不知道自己有没有落后。
                 // 带上「上次成功检查是多会儿、当时最新是哪个版本」。

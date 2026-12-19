@@ -81,71 +81,117 @@ final class ShellUpdateFlow {
     }
 
     /** 手动检查壳更新（菜单里的「检查 App 更新」）。 */
+    /** 检查中弹窗至少显示这么久：结果来得太快时避免「闪一下」。 */
+    private static final long MIN_SPIN_MS = 400;
+
     static void checkNow(final Activity act, final Style onStyle) {
         final String local = ShellUpdater.localVersion(act);
+
+        // 检查要发好几个网络请求（清单→重定向→镜像→API），慢的时候一两秒
+        // 才有结果。不给任何反馈的话用户不知道点上了没有，会反复点。
+        final android.app.ProgressDialog spin = new android.app.ProgressDialog(act);
+        spin.setMessage(act.getString(R.string.shell_checking));
+        spin.setIndeterminate(true);
+        spin.setCancelable(false);
+        final long started = System.currentTimeMillis();
+        try {
+            if (!act.isFinishing()) {
+                spin.show();
+            }
+        } catch (Throwable ignored) {
+        }
+
         ShellUpdater.check(act, r -> {
-            if (!r.ok()) {
-                AlertDialog dlg = new AlertDialog.Builder(act)
-                        .setTitle(R.string.shell_update_title)
-                        .setMessage(act.getString(R.string.shell_update_failed, r.error)
-                                + "\n可换一个更新源（镜像）后重试。")
-                        .setPositiveButton(android.R.string.ok, null)
-                        .setNeutralButton(R.string.update_change_source,
-                                (d, w) -> UpdateMirror.showPicker(act, null))
-                        .create();
-                if (onStyle != null) {
-                    onStyle.apply(dlg);
-                }
-                            // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
-            // 六个提示都带按钮，不会出现「关不掉」。
-            dlg.setCanceledOnTouchOutside(false);
-            dlg.setCancelable(false);
-            dlg.show();
-                return;
+            // 先收转圈，再弹结果 —— 两个对话框不能叠着
+            long used = System.currentTimeMillis() - started;
+            long wait = Math.max(0L, MIN_SPIN_MS - used);
+            final Runnable showResult = () -> {
+                dismissQuietly(spin);
+                showResultDialog(act, onStyle, local, r);
+            };
+            if (wait <= 0) {
+                showResult.run();
+            } else {
+                new android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed(showResult, wait);
             }
-            if (!ShellUpdater.newer(r.latestTag, local)) {
-                AlertDialog dlg = new AlertDialog.Builder(act)
-                        .setTitle(R.string.shell_update_title)
-                        .setMessage(act.getString(R.string.shell_update_latest, local))
-                        .setPositiveButton(android.R.string.ok, null)
-                        .create();
-                if (onStyle != null) {
-                    onStyle.apply(dlg);
-                }
-                            // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
-            // 六个提示都带按钮，不会出现「关不掉」。
-            dlg.setCanceledOnTouchOutside(false);
-            dlg.setCancelable(false);
-            dlg.show();
-                return;
+        });
+    }
+
+    private static void dismissQuietly(android.app.Dialog d) {
+        try {
+            if (d != null && d.isShowing()) {
+                d.dismiss();
             }
-            final String mirror = Prefs.shellMirror(act);
-            if (!r.hasApk()) {
-                openPage(act, r.page);
-                return;
-            }
-            final String url = ShellUpdater.mirrored(mirror, r.downloadUrl);
-            String mirrorName = mirror == null || mirror.isEmpty()
-                    ? act.getString(R.string.shell_mirror_official) : mirror;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 把结果（有新版 / 已最新 / 检查失败）弹出来。 */
+    private static void showResultDialog(final Activity act, final Style onStyle,
+                                         final String local, final ShellUpdater.Result r) {
+        if (act.isFinishing() || act.isDestroyed()) {
+            return;
+        }
+
+        // ① 检查失败
+        if (!r.ok()) {
             AlertDialog dlg = new AlertDialog.Builder(act)
                     .setTitle(R.string.shell_update_title)
-                    .setMessage(act.getString(R.string.shell_update_available_download,
-                            r.latestTag, mirrorName) + pkgNote(r))
-                    .setPositiveButton(R.string.shell_download_install,
-                            (d, w) -> downloadAndInstall(act, url, onStyle))
-                    .setNeutralButton(R.string.shell_open_page,
-                            (d, w) -> openPage(act, r.page))
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setMessage(act.getString(R.string.shell_update_failed, r.error)
+                            + "\n可换一个更新源（镜像）后重试。")
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.update_change_source,
+                            (d, w) -> UpdateMirror.showPicker(act, null))
                     .create();
-            if (onStyle != null) {
-                onStyle.apply(dlg);
-            }
-                        // 更新提醒要用户明确表态：点外部或返回键不再静默关掉。
-            // 六个提示都带按钮，不会出现「关不掉」。
-            dlg.setCanceledOnTouchOutside(false);
-            dlg.setCancelable(false);
-            dlg.show();
-        });
+            showStrict(dlg, onStyle);
+            return;
+        }
+
+        // ② 已是最新
+        if (!ShellUpdater.newer(r.latestTag, local)) {
+            AlertDialog dlg = new AlertDialog.Builder(act)
+                    .setTitle(R.string.shell_update_title)
+                    .setMessage(act.getString(R.string.shell_update_latest, local))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .create();
+            showStrict(dlg, onStyle);
+            return;
+        }
+
+        // ③ 有新版本：没有可下 APK 就直接开网页
+        final String mirror = Prefs.shellMirror(act);
+        if (!r.hasApk()) {
+            openPage(act, r.page);
+            return;
+        }
+        final String url = ShellUpdater.mirrored(mirror, r.downloadUrl);
+        String mirrorName = mirror == null || mirror.isEmpty()
+                ? act.getString(R.string.shell_mirror_official) : mirror;
+        AlertDialog dlg = new AlertDialog.Builder(act)
+                .setTitle(R.string.shell_update_title)
+                .setMessage(act.getString(R.string.shell_update_available_download,
+                        r.latestTag, mirrorName) + pkgNote(r))
+                .setPositiveButton(R.string.shell_download_install,
+                        (d, w) -> downloadAndInstall(act, url, onStyle))
+                .setNeutralButton(R.string.shell_open_page,
+                        (d, w) -> openPage(act, r.page))
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        showStrict(dlg, onStyle);
+    }
+
+    /**
+     * 弹一个「必须明确表态」的对话框：点外部或返回键不再静默关掉。
+     * 这几类提示都带按钮，不会出现「关不掉」。
+     */
+    private static void showStrict(AlertDialog dlg, final Style onStyle) {
+        if (onStyle != null) {
+            onStyle.apply(dlg);
+        }
+        dlg.setCanceledOnTouchOutside(false);
+        dlg.setCancelable(false);
+        dlg.show();
     }
 
     /** 提示本次下载哪种包：壳子包（不换内核）/ 完整包。没有可下 APK 时返回空串。 */
