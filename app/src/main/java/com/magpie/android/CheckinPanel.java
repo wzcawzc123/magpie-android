@@ -74,6 +74,9 @@ final class CheckinPanel {
             try {
                 listBox.removeAllViews();
                 summaryBox.removeAllViews();
+                // 每次渲染都重读落盘快照：签到成功后磁盘已变，
+                // 不重读的话行上还是「今天未签」+「补签」按钮
+                reloadDisk(host);
                 JSONObject state = stateRef[0];
                 if (state == null) {
                     listBox.addView(ui.text("读不到签到状态。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
@@ -246,6 +249,8 @@ final class CheckinPanel {
                         if (err == null) {
                             stateRef[0] = out[0];
                             errs.remove(pid);
+                            // 签到记录是落盘的，不重读的话下面还是「未签」
+                            reloadDisk(host);
                             android.widget.Toast.makeText(host, "已补签",
                                     android.widget.Toast.LENGTH_SHORT).show();
                         } else {
@@ -323,7 +328,23 @@ final class CheckinPanel {
     }
 
     /** 内核落盘的签到记录（plugin-checkin.json）；做成「今天谁签了」的唯一可信来源 */
+    /**
+     * 签到记录落盘快照。
+     *
+     * <p>这个类整体是静态工具，字段只能是 static。原来的问题是「只在面板
+     * 打开时读一次」—— 签到成功后从不重读，行上仍显示「今天未签」+「补签」，
+     * 可以反复触发同一个签；两个面板同开还会互相串数据。
+     * 现在每次渲染前、以及签到成功后都重读，读到的永远是最新落盘状态。
+     */
     private static JSONObject disk = null;
+
+    /** 重读落盘快照（渲染前 / 签到成功后都调）。 */
+    private static void reloadDisk(android.content.Context ctx) {
+        try {
+            disk = Checkins.diskRecords(ctx);
+        } catch (Throwable ignored) {
+        }
+    }
 
     /** 未签或没记录都允许补一次（记录缺失时给用户自救入口） */
     private static boolean actionable(String st) {

@@ -295,6 +295,7 @@ public class AddProviderActivity extends Activity {
             }
 
             boolean on = false;
+            boolean readOk = false;   // 只有真读到 plugins.mirror 才算成功
             if (r != null && r.ok() && r.body != null) {
                 try {
                     // 用 plugins.mirror 这个布尔值，和插件设置页那个开关同一套口径。
@@ -303,6 +304,7 @@ public class AddProviderActivity extends Activity {
                     // 所以按 url 判断会永远显示「开」，和设置页对不上。
                     org.json.JSONObject o = new org.json.JSONObject(r.body);
                     on = o.optBoolean("mirror", false);
+                    readOk = true;
                     android.util.Log.i("MirrorTgl", "plugins.mirror=" + on);
                 } catch (Throwable t) {
                     android.util.Log.e("MirrorTgl", "解析 mirror 失败", t);
@@ -312,7 +314,25 @@ public class AddProviderActivity extends Activity {
             }
 
             final boolean finalOn = on;
-            runOnUiThread(() -> {
+            final boolean ok = readOk;
+            // 走 onUi（带 destroyed 检查），原来裸 runOnUiThread 在
+            // Activity 已销毁时也会往里塞
+            onUi(() -> {
+                if (!ok) {
+                    // 读失败：不要缓存成「关」，也不要把开关拨到关 ——
+                    // 原来会把 on 保持 false 再 setChecked(false)，
+                    // 首次读取失败一次就永久显示「已关」，而且缓存住不让重读
+                    android.util.Log.w("MirrorTgl", "读取失败：保持开关原状、不写缓存");
+                    return;
+                }
+                // 读期间如果 chinaMirror 已经被别的路径写上了（用户拨开关
+                // 写入成功、或插件设置页那个开关同步过来），说明内存里
+                // 已经是最新值，读回来的旧值不该覆盖它
+                if (chinaMirror != null) {
+                    android.util.Log.i("MirrorTgl",
+                            "读取期间状态已被更新为 " + chinaMirror + "，丢弃本次读回值");
+                    return;
+                }
                 chinaMirror = finalOn;
                 android.util.Log.i("MirrorTgl", "界面 setChecked(" + finalOn + ")");
                 mirrorBusy = true;
@@ -6976,17 +6996,38 @@ public class AddProviderActivity extends Activity {
                 }), null));
         boolean mirror = pluginsState != null && pluginsState.optBoolean("mirror");
         c.addView(SheetKit.divider(this, ui));
-        ToggleSwitch mirrorToggle = new ToggleSwitch(this, ui, mirror);
+        final ToggleSwitch mirrorToggle = new ToggleSwitch(this, ui, mirror);
         mirrorToggle.setContentDescription("国内镜像开关");
+        final boolean[] mirrorToggleBusy = {false};
         mirrorToggle.setOnCheckedChangeListener((btn, checked) -> {
+            // 防重入：快速连拨会乱序，回滚也会错
+            if (mirrorToggleBusy[0]) {
+                return;
+            }
+            mirrorToggleBusy[0] = true;
+            btn.setEnabled(false);
             JSONObject body = new JSONObject();
             try { body.put("on", checked); } catch (Exception ignored) { }
             bg(() -> {
                 MagpieApi.Result r = MagpieApi.post(this, "/api/plugins/mirror",
                         body.toString(), MagpieApi.READ_MS);
                 onUi(() -> {
-                    toast(r.ok() ? (checked ? "镜像已开启" : "镜像已关闭")
-                            : "设置失败：" + human(r));
+                    if (!r.ok()) {
+                        // 失败要真的拨回去：原来只 toast + loadPlugins()，
+                        // 开关视觉停在用户点的位置，和实际状态不一致
+                        mirrorToggleBusy[0] = true;   // 回滚期间挡住自己的监听
+                        btn.setChecked(!checked);
+                        mirrorToggleBusy[0] = false;
+                        btn.setEnabled(true);
+                        toast("设置失败：" + human(r));
+                        return;
+                    }
+                    // 成功：同步顶部那个镜像开关的单一状态源，
+                    // 否则两个开关会显示不同状态（各读各的缓存）
+                    chinaMirror = checked;
+                    mirrorToggleBusy[0] = false;
+                    btn.setEnabled(true);
+                    toast(checked ? "镜像已开启" : "镜像已关闭");
                     loadPlugins();
                 });
             });
