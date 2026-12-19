@@ -178,6 +178,13 @@ public class AddProviderActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 本地插件导入真正结束（拷贝 + 注册 + 回读可能几十秒）后刷新列表。
+        // 不再用 postDelayed 猜时间。
+        PluginTools.setOnImportDone(ok -> {
+            if (!destroyed) {
+                loadPlugins();
+            }
+        });
         super.onCreate(savedInstanceState);
         ui = new Ui(this);
         Ui.setupImmersive(this, ui);
@@ -228,6 +235,8 @@ public class AddProviderActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        // 注销导入完成回调，避免导入还没跑完就回调到已销毁的页面
+        PluginTools.setOnImportDone(null);
         super.onDestroy();
     }
 
@@ -247,8 +256,9 @@ public class AddProviderActivity extends Activity {
         if (requestCode == PluginTools.REQ_PLUGIN_DIR && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             PluginTools.onFolderPicked(this, data.getData(), dlg -> Ui.style(this, dlg));
-            // 导入是异步落盘的，稍后回读插件列表
-            pageList[1].postDelayed(this::loadPlugins, 1500);
+            // 刷新由 PluginTools 的完成回调驱动（见 onCreate 里的 setOnImportDone）：
+            // 原来这里 postDelayed 1.5s 猜时间，而导入可能要几十秒，
+            // 刷新永远落在「用户还在勾选」的那一刻，列表根本不更新
         }
     }
 
@@ -1043,8 +1053,12 @@ public class AddProviderActivity extends Activity {
         Thread t = new Thread(() -> {
             try {
                 r.run();
-            } catch (Throwable ignored) {
-                // 后台任务各自处理错误；这里只兜底不崩
+            } catch (Throwable t2) {
+                // 不能静默：这些任务是「置 busy → bg → onUi 清 busy」的形态，
+                // 后台抛错会让 busy 永不清（catalogLoading / quotasLoading /
+                // 按钮禁用都会永久卡住），而且没有任何痕迹可查。
+                AppTrace.add("ui", "bg !! " + t2.getClass().getSimpleName()
+                        + ": " + t2.getMessage());
             }
         }, "magpie-add-page");
         t.setDaemon(true);
@@ -3051,7 +3065,19 @@ public class AddProviderActivity extends Activity {
         catalogLoading = true;
         renderProviders();
         bg(() -> {
-            MagpieApi.Result r = MagpieApi.providersFull(this);
+            MagpieApi.Result r;
+            try {
+                r = MagpieApi.providersFull(this);
+            } catch (Throwable t) {
+                // 请求本身抛了也要清 busy，否则 catalogLoading 永久 true，
+                // 之后所有 loadCatalog 都被守卫丢弃，整页再也不刷新
+                onUi(() -> {
+                    catalogLoading = false;
+                    catalogError = "读取失败：" + t.getClass().getSimpleName();
+                    renderProviders();
+                });
+                return;
+            }
             onUi(() -> {
                 catalogLoading = false;
                 if (catalogPending) {
@@ -6712,21 +6738,34 @@ public class AddProviderActivity extends Activity {
         }
         npmQuery = q;
         toast("正在 npm 搜索…");
+        final int myGen = ++npmSearchGen;
         bg(() -> {
             MagpieApi.Result r = MagpieApi.get(this,
                     "/api/plugins/search?q=" + Uri.encode(q),
                     MagpieApi.CONNECT_MS, MagpieApi.READ_SLOW_MS);
             onUi(() -> {
+                // 慢的旧查询回来时丢掉：否则连搜两次，先发的慢响应会覆盖
+                // 后发的结果，用户看到的「不是自己刚搜的」
+                if (myGen != npmSearchGen) {
+                    return;
+                }
                 if (r.ok() && r.json() != null) {
                     npmHits = arr(r.json(), "hits");
                 } else {
                     npmHits = new JSONArray();
                     toast("npm 搜索失败：" + human(r));
                 }
+                // 搜索结果区在「发现页」的手动安装卡里（由 renderPlugins 画），
+                // 原来只调 renderInstalledPage —— 点了 npm 搜索当前页毫无变化，
+                // 要等别的刷新才偶然出现
+                renderPlugins();
                 renderInstalledPage();
             });
         });
     }
+
+    /** npm 搜索的请求代次：只有最后一次的结果允许落地。 */
+    private int npmSearchGen;
 
     private void installPlugin(String spec, String key, List<String> providerIds) {
         installPlugin(spec, key, providerIds, null);

@@ -158,6 +158,18 @@ final class PluginTools {
     }
 
     /** 批量导入勾选的插件（文件或目录），后台线程跑。 */
+    /** 导入完成回调（成功/失败都会调，在主线程）。 */
+    interface OnImportDone {
+        void onDone(boolean ok);
+    }
+
+    private static volatile OnImportDone importDone;
+
+    /** 页面注册：导入真正结束（不是「用户点了确定」）后刷新列表。 */
+    static void setOnImportDone(OnImportDone l) {
+        importDone = l;
+    }
+
     private static void importSelected(final Activity act, final Uri tree,
                                        final List<String> ids, final List<String> names,
                                        final List<Boolean> dirs) {
@@ -223,6 +235,17 @@ final class PluginTools {
                 });
             } finally {
                 importing.set(false);
+                // 导入是异步落盘的，页面不能靠「猜 1.5 秒」去刷新 ——
+                // 真正结束（成功或失败）时通知一声
+                final OnImportDone cb = importDone;
+                if (cb != null) {
+                    act.runOnUiThread(() -> {
+                        try {
+                            cb.onDone(true);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
             }
         }, "magpie-plugin-import").start();
     }
