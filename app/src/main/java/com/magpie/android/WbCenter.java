@@ -1345,6 +1345,12 @@ final class WbCenter {
     }
 
     private static void doChat(final Activity act, final Ui ui) {
+        // 手动入口也挂同一个「自动对话」开关：没开就不发请求（2026-12-20 实测
+        // 手动点一次也会 9 秒后被 invalid_grant 吊销登录）。
+        if (!Prefs.wbAutoChat(act)) {
+            toast(act, "请先在账号管理页打开「自动对话」开关（有掉登录风险）");
+            return;
+        }
         act(act, ui, "自动对话", new KeyJob() {
             @Override
             public JSONObject run(String key) throws Exception {
