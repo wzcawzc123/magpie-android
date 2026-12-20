@@ -639,10 +639,20 @@ final class NativePageAccounts extends NativePage {
         Map<String, Boolean> sw = Checkins.switches(checkinState);
         android.widget.ScrollView sc = new android.widget.ScrollView(host);
         LinearLayout list = ui.column();
-        // 顺序：内置四家恒列，然后是 pluginCheckins / checkinPlugins 里出现的插件型
+        // 只列「真的还有账号」的家。
+        //
+        // 原来内置四家是**恒列**的（注释写「开关本来就要有地方放」），结果是
+        // 用户在 magpie 里把 Trae / MiniMax / Qoder 全删了，这个面板照样列出
+        // 三行 —— 点开关还会去写一个不存在的供应商（P2-9 类问题）。
+        // 现在统一按「有没有账号」过滤：内置四家查 quotas 里的 provider，
+        // 插件型同样查（plugin:xxx 会回退到 xxx）。
         java.util.List<String> order = new java.util.ArrayList<>();
         for (int i = 0; i < Checkins.BUILTIN.length; i++) {
-            order.add(Checkins.BUILTIN[i][0]);
+            String vendor = Checkins.BUILTIN[i][0];
+            if (!hasAccounts(vendor)) {
+                continue;
+            }
+            order.add(vendor);
         }
         java.util.List<String> pluginOnly = new java.util.ArrayList<>();
         JSONObject st = checkinState.optJSONObject("settings");
@@ -653,17 +663,28 @@ final class NativePageAccounts extends NativePage {
                 String id = it.next();
                 String key = "plugin:" + id;
                 // 内置四家对应的插件层 id 不重复列（它们已由供应商级那行代表）
-                if (!isInheritedPluginId(id) && !order.contains(key)) {
-                    pluginOnly.add(key);
+                if (isInheritedPluginId(id) || order.contains(key)) {
+                    continue;
                 }
+                if (!hasAccounts(key)) {
+                    continue;   // 没有账号可签，别列
+                }
+                pluginOnly.add(key);
             }
         }
         for (String k : sw.keySet()) {
-            if (k.startsWith("plugin:") && !order.contains(k) && !pluginOnly.contains(k)) {
+            if (k.startsWith("plugin:") && !order.contains(k) && !pluginOnly.contains(k)
+                    && hasAccounts(k)) {
                 pluginOnly.add(k);
             }
         }
         order.addAll(pluginOnly);
+
+        // 全都没有账号时说明这家一个可签的都没有，别弹空面板
+        if (order.isEmpty()) {
+            host.toastPublic("没有可签到的账号");
+            return;
+        }
         final Map<String, Toggle> live = new LinkedHashMap<>();
         for (String vendor : order) {
             Boolean on = sw.get(vendor);
@@ -766,6 +787,12 @@ final class NativePageAccounts extends NativePage {
      * 签到弹窗里的 vendor key（"workbuddy" 或 "plugin:dumate"）→ 对应的额度条目。
      * 找不到返回 null（offAccountCount 会退回按前缀计数）。
      */
+    /** 这个 vendor 现在还有账号吗（quotaByProvider 里有没有对应 provider）。 */
+    private boolean hasAccounts(String vendorKey) {
+        List<JSONObject> l = quotasFor(vendorKey);
+        return l != null && !l.isEmpty();
+    }
+
     private List<JSONObject> quotasFor(String vendorKey) {
         if (vendorKey == null || quotaByProvider.isEmpty()) {
             return null;

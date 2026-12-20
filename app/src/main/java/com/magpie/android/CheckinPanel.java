@@ -92,7 +92,7 @@ final class CheckinPanel {
                         off++;
                     } else if ("done".equals(st)) {
                         done++;
-                    } else if (actionable(st) && Checkins.hasAccounts(state, pid)) {
+                    } else if (actionable(st) && hasAcct(pid)) {
                         due++;
                     }
                 }
@@ -118,7 +118,7 @@ final class CheckinPanel {
                         JSONObject st0 = stateRef[0];
                         for (String pid : collectPids(st0, provRef[0])) {
                             if (!isOff(st0, pid) && actionable(safeStatus(st0, pid))
-                                    && Checkins.hasAccounts(st0, pid)) {
+                                    && hasAcct(pid)) {
                                 duePids.add(pid);
                             }
                         }
@@ -187,6 +187,11 @@ final class CheckinPanel {
                 final JSONObject state = st.json();
                 disk = Checkins.diskRecords(host);
                 final JSONObject prov = pr.ok() ? pr.json() : null;
+                // 真实账号证据：/api/state 里根本没有 checkinAccounts（内核不下发），
+                // 所以 Checkins.hasAccounts 对内四家一律回退成 true —— Trae 在
+                // magpie 里删掉以后这里还列着就是它。改用 quotas 里出现过的
+                // provider 判断（和账号页同一个来源）。
+                PRESENT = providerSet(host);
                 host.post(() -> {
                     stateRef[0] = state;
                     provRef[0] = prov;
@@ -223,7 +228,7 @@ final class CheckinPanel {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         boolean off = isOff(state, pid);
-        boolean noAcct = !Checkins.hasAccounts(state, pid);
+        boolean noAcct = !hasAcct(pid);
         String st = safeStatus(state, pid);
         final String[] statusText = new String[1];
         int role = M3.ON_SURFACE_VARIANT;
@@ -329,6 +334,58 @@ final class CheckinPanel {
             }
         }
         return out;
+    }
+
+    /**
+     * 「这家现在还有账号吗」的证据集合：/api/usage/quotas 里出现过的 provider id。
+     *
+     * <p>为什么不用 state.checkinAccounts：内核现在根本不下发这个字段
+     * （/api/state?last=1 里没有），所以 {@link Checkins#hasAccounts} 会走
+     * 「内置四家照样算有账号」的兜底，删掉供应商以后列表仍不消失。
+     */
+    private static volatile java.util.Set<String> PRESENT;
+
+    /** 现查一次 quotas，把 provider id 变成集合。读不到返回 null（走旧兜底）。 */
+    private static java.util.Set<String> providerSet(NativeHome host) {
+        try {
+            MagpieApi.Result q = MagpieApi.quotas(host, 8000);
+            if (q == null || !q.ok()) {
+                return null;
+            }
+            // 这个端点是顶层数组
+            org.json.JSONArray arr = q.array();
+            if (arr == null) {
+                return null;
+            }
+            java.util.Set<String> set = new java.util.HashSet<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = NativeData.at(arr, i);
+                if (it == null) {
+                    continue;
+                }
+                String pid = NativeData.str(it, "provider", "");
+                if (pid.isEmpty()) {
+                    pid = NativeData.str(it, "by", "");
+                }
+                if (!pid.isEmpty()) {
+                    set.add(pid);
+                }
+            }
+            return set;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 这家还有账号吗：有证据就按证据，没证据就别拦（保持旧行为）。 */
+    private static boolean hasAcct(String pid) {
+        java.util.Set<String> present = PRESENT;
+        if (present == null || present.isEmpty()) {
+            return true;
+        }
+        String vendor = Checkins.vendorOf(pid);
+        String bare = vendor.startsWith("plugin:") ? vendor.substring("plugin:".length()) : vendor;
+        return present.contains(bare) || present.contains(pid) || present.contains(vendor);
     }
 
     private static String displayName(String pid, JSONObject prov) {
