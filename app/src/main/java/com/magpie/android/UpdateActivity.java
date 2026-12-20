@@ -151,7 +151,9 @@ public class UpdateActivity extends Activity {
             ((TextView) findViewById(pair[0])).setTextColor(c[pair[1]]);
         }
 
-        filled(check, c);
+        // 检查更新：白底次按钮，但文字用主色（区别于其余纯次要动作）
+        outlined(check, c);
+        check.setTextColor(c[M3.PRIMARY]);
         filled(updateNow, c);
         outlined(openPage, c);
         outlined(rollback, c);
@@ -176,20 +178,52 @@ public class UpdateActivity extends Activity {
      * 这里对齐过来。
      */
     private void filled(Button b, int[] c) {
-        b.setBackground(round(mix(c[M3.PRIMARY_CONTAINER], c[M3.SURFACE], 0.5f), 16));
+        // 主动作：柔和主色底 + 1dp 主色细边 + 主色粗体。
+        // 只把底色调到页面底色附近（上一版）就"有字没有底"，看不出是按钮；
+        // 加一圈细边把形状找回来，又不至于像原来的实心蓝块那么重。
+        GradientDrawable bg = round(mix(c[M3.PRIMARY_CONTAINER], c[M3.SURFACE], 0.55f), 14);
+        bg.setStroke(dp(1), mix(c[M3.PRIMARY], c[M3.SURFACE], 0.35f));
+        b.setBackground(bg);
         b.setTextColor(c[M3.PRIMARY]);
         b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
         b.setAlpha(b.isEnabled() ? 1f : 0.45f);
+        sizeButton(b);
     }
 
     /** 次要动作：和页面里其它可点区域一致（浅容器底 + 次要文字），不再画蓝描边。 */
+    /**
+     * 次动作：白底 + 1dp 发丝边（和全站卡片同一套），文字用正文色。
+     *
+     * <p>上一版把底色换成 {@code SURFACE_CONTAINER_HIGH}，它和页面底色几乎一样，
+     * 结果六个按钮全变成"飘着的字"。
+     */
     private void outlined(Button b, int[] c) {
-        b.setBackground(round(c[M3.SURFACE_CONTAINER_HIGH], 16));
-        b.setTextColor(c[M3.ON_SURFACE_VARIANT]);
+        GradientDrawable bg = round(c[M3.SURFACE], 14);
+        bg.setStroke(dp(1), c[M3.OUTLINE_VARIANT]);
+        b.setBackground(bg);
+        b.setTextColor(c[M3.ON_SURFACE]);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
+        sizeButton(b);
+    }
+
+    /** 统一成 48dp 高的实心按钮：XML 里的 wrap_content 会被 Button 样式拉成一整行。 */
+    private void sizeButton(Button b) {
+        ViewGroup.LayoutParams lp = b.getLayoutParams();
+        if (lp != null) {
+            lp.height = dp(48);
+            b.setLayoutParams(lp);
+        }
+        b.setPadding(0, 0, 0, 0);
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                theme.spPx(Ui.SP_BODY_LG));
     }
 
     private GradientDrawable round(int color, float radiusDp) {
