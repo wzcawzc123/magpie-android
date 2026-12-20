@@ -315,13 +315,30 @@ final class TopBarView extends ViewGroup {
         return v.getMeasuredWidth();
     }
 
+    /**
+     * 量一个子项，尊重它自己的 LayoutParams。
+     *
+     * <p>**必须尊重**：头像声明的是 34dp、⋮ 是 44dp，如果一律按「内容固有大小」
+     * 量，头像会按 PNG 原图尺寸撑成一坨（实测把整条顶栏宽度吃掉），⋮ 也会
+     * 变形。只有 children 标了固定宽高时用 EXACTLY，其余才按 AT_MOST 量内容。
+     */
     private int measureWrapped(View v, int maxW) {
         if (v == null || v.getVisibility() == View.GONE) {
             return 0;
         }
-        int wSpec = maxW <= 0 ? MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                : MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST);
-        v.measure(wSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        int wSpec;
+        if (lp != null && lp.width > 0) {
+            wSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
+        } else if (maxW <= 0) {
+            wSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        } else {
+            wSpec = MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST);
+        }
+        int hSpec = (lp != null && lp.height > 0)
+                ? MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
+                : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        v.measure(wSpec, hSpec);
         return v.getMeasuredWidth();
     }
 
