@@ -225,36 +225,52 @@ final class FloatingBall {
     private static View buildBall(final Context ctx, int sizeDp) {
         ImageView iv = new ImageView(ctx);
         int mode = Prefs.ballIconMode(ctx);
+        // 自身图标只要喜鹊本体，四周全透明（不再画白色圆底）：以前是白圆 + PNG，
+        // 在壁纸上像贴了一块膏药。相册图片仍按圆形裁切，透明模式仍是空热区。
+        boolean birdOnly = mode == Prefs.BALL_ICON_DEFAULT;
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        if (mode == Prefs.BALL_ICON_TRANSPARENT) {
-            // 完全透明：只剩热区，视觉上不可见
+        if (birdOnly || mode == Prefs.BALL_ICON_TRANSPARENT) {
             bg.setColor(Color.TRANSPARENT);
         } else {
             bg.setColor(ctx.getResources().getColor(android.R.color.white));
             bg.setAlpha(230);
         }
         iv.setBackground(bg);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        iv.setClipToOutline(true);
-        iv.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, android.graphics.Outline o) {
-                o.setOval(0, 0, v.getWidth(), v.getHeight());
-            }
-        });
+        iv.setScaleType(birdOnly ? ImageView.ScaleType.FIT_CENTER
+                : ImageView.ScaleType.CENTER_CROP);
+        if (!birdOnly) {
+            // 只有需要圆形裁切（相册图片）时才设 outline；喜鹊要完整露出来
+            iv.setClipToOutline(true);
+            iv.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, android.graphics.Outline o) {
+                    o.setOval(0, 0, v.getWidth(), v.getHeight());
+                }
+            });
+        }
 
         if (mode == Prefs.BALL_ICON_CUSTOM) {
             String path = Prefs.ballIconPath(ctx);
             try {
                 iv.setImageURI(Uri.parse(path));
             } catch (Exception e) {
-                iv.setImageResource(R.drawable.ic_magpie_bird);
+                iv.setImageResource(R.drawable.ic_magpie_mark);
             }
         } else if (mode == Prefs.BALL_ICON_TRANSPARENT) {
             iv.setImageDrawable(null);
         } else {
-            iv.setImageResource(R.drawable.ic_magpie_bird);
+            iv.setImageResource(R.drawable.ic_magpie_mark);
+            // 矢量是纯黑剪影，按主题前景色染色：深色壁纸/深色主题下才看得见
+            try {
+                iv.setColorFilter(M3.current(ctx)[M3.ON_SURFACE],
+                        android.graphics.PorterDuff.Mode.SRC_IN);
+            } catch (Throwable ignored) {
+            }
+            // 留一圈内边距，鸟不贴边；尺寸按热区大小比例算
+            int pad = Math.round(ctx.getResources().getDisplayMetrics().density
+                    * sizeDp * 0.12f);
+            iv.setPadding(pad, pad, pad, pad);
         }
 
         // 拖动 + 点击
