@@ -891,21 +891,39 @@ final class WbCenter {
             return;
         }
 
-        // ③ 本地有失败 → 只请求失败的那个账号；失败已满 2 次 → 今日不再请求
-        java.util.List<String> todo = keys;
-        boolean failedOnly = false;
+        // ③ 本地有失败 → 按失败「项目」只请求对应的那个数据（不按账号整包重查）；
+        //    失败已满 2 次 → 今日不再请求
+        java.util.LinkedHashMap<String, Integer> fieldTodo = null;   // key -> 要刷的字段 bit
         if (cached != null) {
-            java.util.Set<String> failed = WbLog.retryableFailedAccountsToday(act);
-            if (!failed.isEmpty()) {
-                java.util.ArrayList<String> one = new java.util.ArrayList<String>();
-                for (String k : keys) {
-                    if (failed.contains(WbApi.nameFor(act, k))) {
-                        one.add(k);
+            java.util.List<String[]> fails = WbLog.retryableFailuresToday(act);
+            if (!fails.isEmpty()) {
+                java.util.LinkedHashMap<String, Integer> m =
+                        new java.util.LinkedHashMap<String, Integer>();
+                for (String[] f : fails) {
+                    String key = null;
+                    for (String k : keys) {
+                        if (WbApi.nameFor(act, k).equals(f[0])) {
+                            key = k;
+                            break;
+                        }
                     }
+                    if (key == null) {
+                        continue;
+                    }
+                    int fld = fieldsForTask(f[1]);
+                    if (fld == 0) {
+                        continue;
+                    }
+                    Integer old = m.get(key);
+                    m.put(key, old == null ? fld : (old | fld));
                 }
-                if (!one.isEmpty()) {
-                    todo = one;
-                    failedOnly = true;
+                if (!m.isEmpty()) {
+                    fieldTodo = m;
+                } else {
+                    // 失败的只是「自动对话」这种没有数据字段的 → 不请求
+                    loading = false;
+                    btnRefresh.setText("刷新状态");
+                    return;
                 }
             } else if (WbLog.hasExhaustedToday(act)) {
                 loading = false;
@@ -919,43 +937,81 @@ final class WbCenter {
         }
         btnRefresh.setText("刷新中…");
 
-        final java.util.List<String> loadKeys = todo;
-        final boolean onlyFailed = failedOnly;
+        final java.util.LinkedHashMap<String, Integer> fieldMask = fieldTodo;
         final Handler h = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final java.util.ArrayList<Snap> out = new java.util.ArrayList<Snap>();
-                for (String k : loadKeys) {
-                    Snap sp = new Snap();
-                    sp.key = k;
-                    sp.name = WbApi.nameFor(act, k);
-                    sp.credits = WbApi.postFor(act, k,
-                            "/billing/meter/get-user-resource-summary", new JSONObject());
-                    sp.sign = WbApi.postFor(act, k,
-                            "/v2/billing/meter/checkin-activity-status", new JSONObject());
-                    sp.travel = WbApi.getFor(act, k,
-                            "/v2/activity/growth/buddy/travel/status");
-                    sp.quota = WbApi.getFor(act, k, "/v2/activity/growth/buddy/quota");
-                    sp.lottery = WbApi.getFor(act, k, "/v2/activity/growth/lottery/chances");
-                    sp.streak = WbApi.getFor(act, k, "/v2/activity/growth/streak");
-                    out.add(sp);
-                    AppTrace.add("wb", sp.name + " credits=" + brief(sp.credits)
-                            + " sign=" + brief(sp.sign));
-                }
-                // 只补失败账号时：和缓存里其它账号的快照合并，别把整页清空
-                final java.util.ArrayList<Snap> merged = new java.util.ArrayList<Snap>();
-                if (onlyFailed && cached != null) {
-                    for (Snap old : cached) {
-                        Snap got = null;
-                        for (Snap n : out) {
-                            if (n.key.equals(old.key)) {
-                                got = n;
+                if (fieldMask == null) {
+                    // 没有缓存 / 没有失败 → 全量读（原样）
+                    for (String k : keys) {
+                        Snap sp = new Snap();
+                        sp.key = k;
+                        sp.name = WbApi.nameFor(act, k);
+                        sp.credits = WbApi.postFor(act, k,
+                                "/billing/meter/get-user-resource-summary", new JSONObject());
+                        sp.sign = WbApi.postFor(act, k,
+                                "/v2/billing/meter/checkin-activity-status", new JSONObject());
+                        sp.travel = WbApi.getFor(act, k,
+                                "/v2/activity/growth/buddy/travel/status");
+                        sp.quota = WbApi.getFor(act, k, "/v2/activity/growth/buddy/quota");
+                        sp.lottery = WbApi.getFor(act, k, "/v2/activity/growth/lottery/chances");
+                        sp.streak = WbApi.getFor(act, k, "/v2/activity/growth/streak");
+                        out.add(sp);
+                        AppTrace.add("wb", sp.name + " credits=" + brief(sp.credits)
+                                + " sign=" + brief(sp.sign));
+                    }
+                } else {
+                    // 按失败项目只重查对应字段（其余字段沿用缓存）
+                    for (java.util.Map.Entry<String, Integer> en : fieldMask.entrySet()) {
+                        String k = en.getKey();
+                        int mask = en.getValue();
+                        Snap sp = null;
+                        for (Snap c : cached) {
+                            if (c.key.equals(k)) {
+                                sp = c;
                                 break;
                             }
                         }
-                        merged.add(got != null ? got : old);
+                        if (sp == null) {
+                            sp = new Snap();
+                            sp.key = k;
+                            sp.name = WbApi.nameFor(act, k);
+                        }
+                        if ((mask & F_SIGN) != 0) {
+                            sp.sign = WbApi.postFor(act, k,
+                                    "/v2/billing/meter/checkin-activity-status",
+                                    new JSONObject());
+                        }
+                        if ((mask & F_TRAVEL) != 0) {
+                            sp.travel = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/buddy/travel/status");
+                        }
+                        if ((mask & F_QUOTA) != 0) {
+                            sp.quota = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/buddy/quota");
+                        }
+                        if ((mask & F_LOTTERY) != 0) {
+                            sp.lottery = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/lottery/chances");
+                        }
+                        if ((mask & F_STREAK) != 0) {
+                            sp.streak = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/streak");
+                        }
+                        if ((mask & F_CREDITS) != 0) {
+                            sp.credits = WbApi.postFor(act, k,
+                                    "/billing/meter/get-user-resource-summary",
+                                    new JSONObject());
+                        }
+                        out.add(sp);
                     }
+                }
+                // 合并：cached 里的其它账号/其它字段原样保留
+                final java.util.ArrayList<Snap> merged = new java.util.ArrayList<Snap>();
+                if (fieldMask != null && cached != null) {
+                    merged.addAll(cached);   // 已就地更新同一对象
                 } else {
                     merged.addAll(out);
                 }
@@ -982,6 +1038,20 @@ final class WbCenter {
                 });
             }
         }, "wb-load").start();
+    }
+
+    // 失败项目 → 要重查的字段位（页面六项各对应一个数据块）
+    private static final int F_SIGN = 1, F_TRAVEL = 2, F_QUOTA = 4,
+            F_LOTTERY = 8, F_STREAK = 16, F_CREDITS = 32;
+
+    /** WbLog 的 task 名 → 要重查的字段（0 = 无数据字段可查，比如「自动对话」）。 */
+    private static int fieldsForTask(String task) {
+        if ("每日签到".equals(task)) return F_SIGN | F_CREDITS;
+        if ("领取旅行礼物".equals(task) || "派遣猫猫旅行".equals(task)) return F_TRAVEL;
+        if ("开启能量盲盒".equals(task)) return F_QUOTA;
+        if ("限时抽奖".equals(task)) return F_LOTTERY;
+        if ("连登兑换".equals(task)) return F_STREAK;
+        return 0;
     }
 
     /** 全部账号：数字求和，状态汇总。 */

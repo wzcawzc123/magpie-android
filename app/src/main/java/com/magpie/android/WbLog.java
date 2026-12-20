@@ -175,6 +175,36 @@ final class WbLog {
         return out;
     }
 
+    /** 今天「还可以再试」的失败项列表：每项 {account, task}（去重，失败已满 2 次的不算）。 */
+    static java.util.List<String[]> retryableFailuresToday(Context ctx) {
+        java.util.List<String[]> out = new java.util.ArrayList<String[]>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        String d = today();
+        JSONArray arr = read(ctx);
+        for (int i = 0; i < arr.length(); i++) {
+            try {
+                JSONObject o = arr.getJSONObject(i);
+                if (!d.equals(o.optString("day", "")) || o.optBoolean("ok", false)) {
+                    continue;
+                }
+                String acct = o.optString("account", "");
+                String task = o.optString("task", "");
+                if (acct.isEmpty() || task.isEmpty()) {
+                    continue;
+                }
+                if (doneToday(ctx, acct, task) || failCountToday(ctx, acct, task) >= 2) {
+                    continue;
+                }
+                String k = acct + "\n" + task;
+                if (seen.add(k)) {
+                    out.add(new String[]{acct, task});
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
     /** 今天是否有失败已到上限的记录（有的话：今天不再请求）。 */
     static boolean hasExhaustedToday(Context ctx) {
         String d = today();
