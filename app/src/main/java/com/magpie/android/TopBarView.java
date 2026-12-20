@@ -293,12 +293,6 @@ final class TopBarView extends ViewGroup {
                 if (tv.getPaddingLeft() != l || tv.getPaddingRight() != l) {
                     tv.setPadding(l, dp(5), l, dp(5));
                 }
-                if (iconOnly) {
-                    // 只图标时给对称内边距，圆底看着像一颗图标按钮，不是瘪掉的点
-                    if (tv.getPaddingTop() != dp(8)) {
-                        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
-                    }
-                }
                 boolean textVisible = !iconOnly;
                 if (p.tagTextVisible == null || p.tagTextVisible != textVisible) {
                     p.tagTextVisible = textVisible;
