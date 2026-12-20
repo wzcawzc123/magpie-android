@@ -81,7 +81,10 @@ final class WbKeepalive {
         log(ctx, "开始检查，账号 " + keys.size() + " 个，阈值 "
                 + (minLeft / 86400000L) + " 天");
         long now = System.currentTimeMillis();
-        boolean touched = false;
+        // 本次真正续期成功的账号。失败的不再连累其他账号：
+        // 前面的账号已经被服务端发过新 refresh（旧的作废），不写回就必掉登录。
+        // 重读文件后只覆盖这些 key，避免用开头那份旧快照盖掉内核刚写入的内容。
+        java.util.LinkedHashSet<String> done = new java.util.LinkedHashSet<>();
         for (String key : keys) {
             JSONObject a = all.optJSONObject(key);
             if (a == null) {
@@ -104,29 +107,38 @@ final class WbKeepalive {
                 log(ctx, "  " + key + "：还剩 " + (left / 86400000L) + " 天，跳过");
                 continue;
             }
-            if (false) {
-                // 还有 20 天以上，或已经过期（过期了刷新也没意义，让用户重登）
-                continue;
-            }
             log(ctx, "  " + key + "：剩 " + (left / 86400000L) + " 天，开始刷新");
             JSONObject got = WbApi.refreshTokens(ctx, key);
             if (got == null || got.optString("accessToken", "").isEmpty()) {
-                // 任一失败就整体放弃：可能 refresh token 已被消耗，
-                // 写回半新半旧的状态比不写更糟
-                log(ctx, "  " + key + "：刷新失败，整体放弃（不写回）");
-                return;
+                // 只记录并跳过：这条 refresh 可能已被消耗，但别的账号没受影响，
+                // 不能因为一个账号失败就让全部账号一起掉登录。
+                log(ctx, "  " + key + "：刷新失败，跳过（其它账号继续）");
+                continue;
             }
             apply(a, got, now);
-            touched = true;
+            done.add(key);
         }
-        if (!touched) {
+        if (done.isEmpty()) {
             return;
         }
-        if (!WbApi.saveAuth(ctx, all)) {
-            log(ctx, "续期成功但写回失败");
+        // 重读文件再合并：续期这几秒里内核可能自己写过 plugin-auth.json，
+        // 直接写开头那份快照等于把那几笔改动擦掉。
+        JSONObject latest = WbApi.allAuth(ctx);
+        JSONObject target = latest != null ? latest : all;
+        for (String k : done) {
+            JSONObject mine = all.optJSONObject(k);
+            if (mine != null) {
+                try {
+                    target.put(k, mine);
+                } catch (org.json.JSONException ignored) {
+                }
+            }
+        }
+        if (!WbApi.saveAuth(ctx, target)) {
+            log(ctx, "续期成功但写回失败（" + done.size() + " 个账号）");
             return;
         }
-        log(ctx, "保活完成：已写回");
+        log(ctx, "保活完成：已写回 " + done.size() + " 个账号");
         // ★ 关键：magpie 内核（Go + bun）是独立子进程，启动时把 auth 读进了内存，
         // 之后不会再看文件。只写文件它们仍用旧 token（旧 refresh 已被服务端消耗），
         // 下次要刷新时会 invalid_grant → 掉登录。

@@ -709,7 +709,14 @@ final class NativePageAccounts extends NativePage {
             swv.setLineSpacing(ui.dp(1), 1f);
             swv.setTag(offN);
             live.put(vendor, swv);
+            // 失败回拨 setChecked(!checked) 会再次触发本监听器，
+            // 网关不通时就会「开→失败→拨回→再开」无限跳。用一个一次性标记挡住回拨。
+            final boolean[] rollingBack = {false};
             swv.setOnCheckedChangeListener((b, checked) -> {
+                if (rollingBack[0]) {
+                    rollingBack[0] = false;
+                    return;
+                }
                 swv.setEnabled(false);
                 host.bg(() -> {
                     JSONObject[] out = {checkinState};
@@ -717,6 +724,7 @@ final class NativePageAccounts extends NativePage {
                     host.post(() -> {
                         swv.setEnabled(true);
                         if (err != null) {
+                            rollingBack[0] = true;
                             swv.setChecked(!checked);
                             host.toastPublic("设不上：" + err);
                         } else {

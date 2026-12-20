@@ -34,7 +34,11 @@ final class WbLog {
         return "day";
     }
 
+    /** 手动与自动任务会并发写同一份记录：整段读改写必须串行，否则后写覆盖先写。 */
+    private static final Object LOCK = new Object();
+
     static void add(Context ctx, String account, String task, boolean ok, int reward) {
+        synchronized (LOCK) {
         try {
             JSONArray old = read(ctx);
             JSONObject o = new JSONObject();
@@ -46,12 +50,36 @@ final class WbLog {
             o.put("reward", reward);
             JSONArray arr = new JSONArray();
             arr.put(o);
-            for (int i = 0; i < old.length() && i < 400; i++) {
-                arr.put(old.get(i));
+            java.util.Set<String> keep = recentDays();
+            for (int i = 0; i < old.length() && arr.length() < 400; i++) {
+                JSONObject it = old.optJSONObject(i);
+                if (it == null || !keep.contains(it.optString("day", ""))) {
+                    continue;      // 早于「今天 - 2 天」的直接丢掉，不留死数据
+                }
+                arr.put(it);
             }
             Prefs.setWbLog(ctx, arr.toString());
         } catch (Throwable ignored) {
         }
+        }
+    }
+
+    /**
+     * 「今天」「昨天」「前天」三个 day 值，用来过滤记录。
+     *
+     * <p>格式必须和 {@link #today()} 完全一致（yyyyMMdd，没有横线）——
+     * 用错格式会把所有历史记录都判成过期，直接清空。
+     */
+    private static java.util.Set<String> recentDays() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        java.text.SimpleDateFormat f =
+                new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US);
+        for (int i = 0; i < KEEP_DAYS; i++) {
+            out.add(f.format(new java.util.Date(
+                    System.currentTimeMillis() - i * 24L * 3600 * 1000)));
+        }
+        out.add(today());   // 兜底：时钟跨天抖动时今天这条不能被丢
+        return out;
     }
 
     static List<Item> today(Context ctx) {
