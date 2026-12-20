@@ -146,6 +146,14 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     /** 当前顶栏组件引用（更新胶囊文案时要问它「现在是只显示图标吗」）。 */
     private TopBarView topBar;
 
+    /**
+     * 顶栏放不下时，组件让网关胶囊自动精简成「网关」两个字。
+     *
+     * <p>只是**顶栏内的临时让步**，不改用户自己的「精简网关」设置：
+     * 宽度够了会自动恢复完整地址。
+     */
+    private boolean gwAutoCompact;
+
     private FrameLayout pageHost;
     private LinearLayout tabBar;
 
@@ -1272,6 +1280,23 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         bar.setTrailing(menu);
         excludeFromGestures(menu);
         bar.setLeading(avatar, titles);
+        // 第 2 级：让 Magpie 文字让位（用户自己关掉的情况也要尊重）
+        bar.setTitleToggle(hidden -> {
+            boolean show = !hidden && Prefs.topbarTitleOn(this);
+            int want = show ? View.VISIBLE : View.GONE;
+            if (title.getVisibility() != want) {
+                title.setVisibility(want);
+            }
+        });
+        // 第 1 级：先把完整地址精简成「网关」，别一上来就藏胶囊
+        bar.setAddressCompactor(compacted -> {
+            if (compacted == gwAutoCompact) {
+                return;
+            }
+            gwAutoCompact = compacted;
+            pillText(gwPill, effectiveGwText(),
+                    topBar == null || topBar.pillsShowText());
+        });
         // 顶栏整条不参与左右滑切页：胶囊区在极窄时会变成可横滚的，
         // 交给页面手势的话两边会互相抢。
         excludeFromGestures(bar);
@@ -1305,6 +1330,19 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             pill.setText("");
             pill.setContentDescription(text);
         }
+    }
+
+    /**
+     * 网关胶囊此刻该显示什么。
+     *
+     * <p>三种情况：用户自己选了「精简网关」；或者顶栏放不下、组件要求自动精简；
+     * 否则显示完整地址。自动精简只在顶栏内部生效，不改用户的设置。
+     */
+    private String effectiveGwText() {
+        if (gwAutoCompact || Prefs.topbarOn(this, Prefs.TOP_COMPACT)) {
+            return "网关";
+        }
+        return Prefs.browserHost(this) + ":" + GatewayService.gatewayPort(this);
     }
 
     private int selectableItemBackground() {
@@ -1717,9 +1755,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             pollGateway();
         }
 
-        String gw = Prefs.browserHost(this) + ":" + GatewayService.gatewayPort(this);
-        // 精简模式只显示「网关」两个字；否则显示完整地址（窄屏靠 autoSize 缩字号）
-        String gwShow = Prefs.topbarOn(this, Prefs.TOP_COMPACT) ? "网关" : gw;
+        // 显示什么地址由设置 + 组件让步（gwAutoCompact）共同决定
+        String gwShow = effectiveGwText();
         if (force || !gwShow.equals(headerGw)) {
             headerGw = gwShow;
             // 组件降级到「只图标」时这里要跟着不写字，否则文字会回来把 ⋮ 再挤走

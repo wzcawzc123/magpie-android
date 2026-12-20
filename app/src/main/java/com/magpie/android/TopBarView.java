@@ -7,7 +7,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -66,13 +65,20 @@ final class TopBarView extends ViewGroup {
     private View titleBox;
     private View trailing;
 
+    /** 标题让位的通知口（第 2 级）：页面负责真正藏/显示标题文字。 */
+    private TitleToggle titleToggle;
+
+    /** 网关地址自动精简的通知口（第 1 级）。 */
+    private Compactor compactor;
+
     private final LinearLayout pillRow;
-    private final HorizontalScrollView scroller;
 
     private final List<Pill> pills = new ArrayList<>();
 
-    /** 当前降级阶梯（-1 = 还没量过）。每次 onMeasure 都重新算。 */
+    /** 当前降级阶梯（-1 = 还没量过）。 */
     private int lastLevel = -1;
+    /** 上次测量的可用宽度：宽度变了才允许把降级「往回退」。 */
+    private int lastAvailW = -1;
 
     static final class Pill {
         final View view;
@@ -96,13 +102,10 @@ final class TopBarView extends ViewGroup {
         pillRow.setOrientation(LinearLayout.HORIZONTAL);
         pillRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        scroller = new HorizontalScrollView(ctx);
-        scroller.setHorizontalScrollBarEnabled(false);
-        scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroller.setClipToPadding(false);
-        scroller.addView(pillRow, new LayoutParams(
+        // 不做横滚：按用户要求，胶囊放不下时靠「精简地址 / 藏标题 / 藏胶囊」
+        // 解决，绝不横向滚动。这里就是一个普通容器。
+        addView(pillRow, new LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-        addView(scroller);
 
         int ph = dp(PAD_H);
         int pv = dp(PAD_V);
@@ -133,6 +136,35 @@ final class TopBarView extends ViewGroup {
         }
     }
 
+    /**
+     * 标题让位通知。
+     *
+     * <p>为什么不让组件直接 setVisibility：标题的可见性还有用户自己的
+     * 「Magpie 文字」开关在管，组件强制 VISIBLE 会把用户的选择覆盖掉。
+     * 这里只说「现在需要让位 / 现在不用了」，最终显隐页面定。
+     */
+    interface TitleToggle {
+        void setHidden(boolean hidden);
+    }
+
+    void setTitleToggle(TitleToggle t) {
+        this.titleToggle = t;
+    }
+
+    /**
+     * 地址精简通知：组件发现放不下时先让页面把 127.0.0.1:3425 换成「网关」。
+     *
+     * <p>为什么交给页面：文案归页面管（用户可能自己选了「精简网关」），
+     * 组件只负责说「现在需要精简 / 现在不用了」。
+     */
+    interface Compactor {
+        void set(boolean compacted);
+    }
+
+    void setAddressCompactor(Compactor c) {
+        this.compactor = c;
+    }
+
     /** 中区：加一个胶囊。 */
     void addPill(View pill, Priority priority, PillContent content) {
         if (pill == null) {
@@ -142,9 +174,13 @@ final class TopBarView extends ViewGroup {
         pillRow.addView(pill);
     }
 
-    /** 胶囊当前是否显示文字（降级到「只图标」时是 false）。首次测量前按 true。 */
+    /**
+     * 胶囊当前是否显示文字（降级到第 6 级「只图标」起是 false）。
+     *
+     * <p>阈值跟着阶梯走：阶梯 6 才图标化，之前一直是带文字的。
+     */
     boolean pillsShowText() {
-        return lastLevel < 2;
+        return lastLevel < 6;
     }
 
     /** 当前有内容吗（三区都没配也别白占高度）。 */
@@ -184,23 +220,16 @@ final class TopBarView extends ViewGroup {
                 + (trailingW > 0 ? dp(2) : 0);
         int pillAvail = Math.max(0, availW - trailingW - leadingW - titleW - gaps);
 
-        // 每次都重算降级（最多 7 次子测量，成本可忽略）。
-        // 不能只按「宽度变了才重算」：网关文案从「网关」换成 127.0.0.1:3425 时
-        // 宽度没变但内容变长，沿用旧结论就会溢出。
-        lastLevel = chooseLevel(pillAvail);
+        // 宽度变了从 0 重算；没变就从当前阶梯往上加（只升不降，见 chooseLevel）。
+        int start = (availW == lastAvailW) ? lastLevel : 0;
+        lastLevel = chooseLevel(pillAvail, start);
+        lastAvailW = availW;
         applyLevel(lastLevel);
 
         // 按最终状态量中区
         int pillsContentW = measurePills();
-        int pillW;
-        if (lastLevel >= STEP_SCROLL) {
-            pillW = Math.min(pillAvail, pillsContentW);   // 超出 → 自己滚
-            scroller.setEnabled(true);
-        } else {
-            pillW = pillsContentW;                        // 放得下 → 不滚
-            // 关掉：不可用的 HorizontalScrollView 不拦触摸，左右滑切页不受影响
-            scroller.setEnabled(false);
-        }
+        // 不做横滚：按阶梯走完后一定放得下，这里只做兜底夹紧（防极端情况溢出）
+        int pillW = Math.min(pillsContentW, pillAvail);
 
         int contentH = Math.max(Math.max(heightOf(leading), heightOf(titleBox)),
                 Math.max(heightOf(trailing), pillRow.getMeasuredHeight()));
@@ -208,74 +237,74 @@ final class TopBarView extends ViewGroup {
         setMeasuredDimension(w, h);
     }
 
-    /** 降级阶梯：0=正常 1=收紧 2=只图标 3=藏1 4=藏2 5=藏3 6=横滚。 */
-    private static final int STEP_SCROLL = 6;
+    /**
+     * 降级阶梯（按 Muse 2026-12-20 的方案 + 用户「不要横滚」）：
+     *
+     * <pre>
+     * 0 正常
+     * 1 网关地址自动精简：127.0.0.1:3425 → 「网关」（省约 66dp）
+     * 2 标题让位：藏掉「Magpie」文字（装饰让功能，状态行保留）
+     * 3 收紧内边距 / 间距
+     * 4 藏 LOWEST（控制后台）
+     * 5 藏 LOW（局域网）
+     * 6 剩下的只显示图标
+     * 7 藏 MEDIUM（插件）
+     * </pre>
+     *
+     * 没有横滚这一级：走完 7 级只剩网关一颗（图标形态），一定放得下。
+     */
+    private static final int STEP_MAX = 7;
 
     /**
-     * 从「正常」一路降级，返回第一个放得下的阶梯。
+     * 从 {@code start} 一路往上降级，返回第一个放得下的阶梯。
      *
-     * <p>藏胶囊是逐级尝试的：先藏 LOWEST，不够再藏 LOW，再不够藏 MEDIUM。
-     * HIGH（网关）永不隐藏 —— 它是最常用的一项。
+     * <p><b>为什么要有 start（只升不降）</b>：第 1、2 级会改页面上的文案/可见性
+     * （网关地址、标题），这些改动会触发 requestLayout。如果每次都从 0 重新
+     * 算，同一帧里会「恢复完整地址 → 放不下 → 再精简」来回切，setText 与
+     * 重排互相触发，可能一直抖动。所以宽度没变时只往上加，不往回降；
+     * 宽度真的变了（旋转、折叠、分屏）再从 0 重算。
      */
-    private int chooseLevel(int pillAvail) {
-        if (pills.isEmpty()) {
-            return 0;
-        }
-        for (int step = 0; step <= STEP_SCROLL; step++) {
+    private int chooseLevel(int pillAvail, int start) {
+        int from = Math.max(0, Math.min(start, STEP_MAX));
+        for (int step = from; step <= STEP_MAX; step++) {
             applyLevel(step);
-            if (step >= STEP_SCROLL) {
-                return STEP_SCROLL;      // 前面都不行，只能横滚
-            }
             if (measurePills() <= pillAvail) {
                 return step;
             }
         }
-        return STEP_SCROLL;
+        return STEP_MAX;
     }
 
     /**
-     * 把某一阶梯的降级实际作用到胶囊上（幂等：状态没变就不动，避免无谓重排）。
+     * 把某一阶梯作用到界面上（幂等）。
      *
-     * <p>顺序按用户的观感调的：**先按优先级藏，藏到只剩重要的两个还放不下，
-     * 才让剩下的变纯图标**。原来照规格先图标化再藏，结果是「网关地址显全
-     * 长度」时三个胶囊一起变成三个光秃秃的小圆圈，很难看；而先藏掉局域网/
-     * 控制后台，同样宽度下「网关 + 插件」还能带着文字排下来。
+     * <p>第 1 级 / 第 2 级动的是「页面提供的两件东西」：网关地址文案、标题文字。
+     * 组件不直接改文案，通过 {@link Compactor} 和 {@link #setTitleLabel} 通知
+     * 页面自己处理，避免组件和页面各写一份状态。
      */
     private void applyLevel(int step) {
-        boolean tight = step >= 1;
-        boolean iconOnly;
+        boolean tight = step >= 3;
+        boolean iconOnly = step >= 6;
         int hideN;
-        switch (step) {
-            case 0:
-                hideN = 0;
-                iconOnly = false;
-                break;
-            case 1:              // 收紧内边距
-                hideN = 0;
-                iconOnly = false;
-                break;
-            case 2:              // 藏 LOWEST（控制后台）
-                hideN = 1;
-                iconOnly = false;
-                break;
-            case 3:              // 藏 LOW（局域网）
-                hideN = 2;
-                iconOnly = false;
-                break;
-            case 4:              // 剩下的只显示图标
-                hideN = 2;
-                iconOnly = true;
-                break;
-            case 5:              // 再藏 MEDIUM（插件）
-                hideN = 3;
-                iconOnly = true;
-                break;
-            default:             // 6：横滚
-                hideN = 3;
-                iconOnly = true;
-                break;
+        if (step >= 7) {
+            hideN = 3;          // 连 MEDIUM 也藏
+        } else if (step >= 5) {
+            hideN = 2;          // 藏 LOWEST + LOW
+        } else if (step >= 4) {
+            hideN = 1;          // 只藏 LOWEST
+        } else {
+            hideN = 0;
         }
         int gap = tight ? dp(6) : dp(10);
+
+        // 1 级：自动精简地址
+        if (compactor != null) {
+            compactor.set(step >= 1);
+        }
+        // 2 级：标题让位（装饰让功能）
+        if (titleToggle != null) {
+            titleToggle.setHidden(step >= 2);
+        }
 
         for (Pill p : pills) {
             View v = p.view;
@@ -305,7 +334,6 @@ final class TopBarView extends ViewGroup {
         if (pillRow.getGravity() != Gravity.END) {
             pillRow.setGravity(Gravity.END);
         }
-        // 胶囊间距跟着阶梯变
         for (int i = 0; i < pillRow.getChildCount(); i++) {
             View c = pillRow.getChildAt(i);
             ViewGroup.LayoutParams lp = c.getLayoutParams();
@@ -416,15 +444,9 @@ final class TopBarView extends ViewGroup {
         int pillRight = padL + innerW - trailingW - (trailingW > 0 ? dp(2) : 0);
         int pillW = Math.max(0, pillRight - x);
         int pillH = pillRow.getMeasuredHeight();
-        scroller.measure(MeasureSpec.makeMeasureSpec(pillW, MeasureSpec.EXACTLY),
+        pillRow.measure(MeasureSpec.makeMeasureSpec(pillW, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(pillH, MeasureSpec.EXACTLY));
-        scroller.layout(x, cy - pillH / 2, x + pillW, cy + pillH / 2);
-        // 降到「横滚」这一级时，初始停在最末尾：用户最先看到的是最右边的胶囊，
-        // 和「胶囊靠右排」的观感一致。必须在 layout 之后调，布局前尺寸还没定。
-        if (lastLevel >= STEP_SCROLL) {
-            int contentW = pillRow.getMeasuredWidth();
-            scroller.scrollTo(Math.max(0, contentW - pillW), 0);
-        }
+        pillRow.layout(x, cy - pillH / 2, x + pillW, cy + pillH / 2);
 
         if (trailing != null && trailing.getVisibility() != View.GONE) {
             int tw = trailing.getMeasuredWidth();
