@@ -712,6 +712,28 @@ public final class WebLoginActivity extends Activity {
         }
     }
 
+    /**
+     * 返回键先在网页里后退，退到栈底才关掉整个登录页。
+     *
+     * <p>原来是按一下直接把登录页关掉：用户点错了要重新走一遍授权，
+     * 而且关窗时正抓到的 token 也白丢。网页能后退就交给网页。
+     * 控制后台（MainActivity）一直是这么做的，这里补上同一套。
+     */
+    @Override
+    public void onBackPressed() {
+        WebView w = web;
+        if (w != null) {
+            try {
+                if (w.canGoBack()) {
+                    w.goBack();
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        super.onBackPressed();
+    }
+
     @Override
     protected void onDestroy() {
         ui.removeCallbacks(poll);

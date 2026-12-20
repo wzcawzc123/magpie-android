@@ -902,26 +902,31 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
-                new AlertDialog.Builder(MainActivity.this)
+                AlertDialog alert = new AlertDialog.Builder(MainActivity.this)
                         .setTitle(view.getTitle())
                         .setMessage(message)
                         .setCancelable(false)
                         .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
                         .setOnCancelListener(d -> result.cancel())
-                        .show();
+                        .create();
+                // 和 onJsPrompt 一致：白底 + 发丝边 + 大圆角，不用系统默认直角框
+                Ui.style(MainActivity.this, alert);
+                alert.show();
                 return true;
             }
 
             @Override
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
-                new AlertDialog.Builder(MainActivity.this)
+                AlertDialog confirm = new AlertDialog.Builder(MainActivity.this)
                         .setTitle(view.getTitle())
                         .setMessage(message)
                         .setCancelable(false)
                         .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
                         .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
                         .setOnCancelListener(d -> result.cancel())
-                        .show();
+                        .create();
+                Ui.style(MainActivity.this, confirm);
+                confirm.show();
                 return true;
             }
 
