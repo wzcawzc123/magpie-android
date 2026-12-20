@@ -551,6 +551,41 @@ public final class Prefs {
     // 运行健康（被杀 / 冻结检测）
     // ------------------------------------------------------------------
 
+    /**
+     * 网关掉线弹层（被系统清掉 / 回到前台没在运行）。
+     *
+     * <p>{@link #keepAliveTipOn} 是保活中心里的总开关；
+     * 「今天点过知道了」记在 {@code keepalive_tip_day}（yyyyMMdd）。两者任一命中就不弹。
+     */
+    public static boolean keepAliveTipOn(Context ctx) {
+        return sp(ctx).getBoolean("keepalive_tip_on", true);
+    }
+
+    public static void setKeepAliveTipOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("keepalive_tip_on", on).apply();
+    }
+
+    public static String keepAliveTipDismissDay(Context ctx) {
+        return sp(ctx).getString("keepalive_tip_day", "");
+    }
+
+    public static void setKeepAliveTipDismissDay(Context ctx, String day) {
+        sp(ctx).edit().putString("keepalive_tip_day", day).apply();
+    }
+
+    /** 今天还弹不弹：总开关关掉、或今天已点过「知道了」，都算不弹。 */
+    public static boolean keepAliveTipMutedToday(Context ctx) {
+        if (!keepAliveTipOn(ctx)) {
+            return true;
+        }
+        return keepAliveTipDay().equals(keepAliveTipDismissDay(ctx));
+    }
+
+    public static String keepAliveTipDay() {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
     /** 上一次会话是否「正常结束」（onDestroy 走过）。false = 上次多半被系统回收了。 */
     public static boolean runCleanExit(Context ctx) {
         return sp(ctx).getBoolean("run_clean_exit", true);

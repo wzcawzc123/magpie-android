@@ -150,6 +150,11 @@ final class RunHealth {
     private static void show(final NativeHome host, String title, String body,
                              boolean withGuide) {
         final Activity act = host;
+        // 总开关关掉、或今天已经点过「知道了」→ 直接不弹，不再打扰
+        if (Prefs.keepAliveTipMutedToday(act)) {
+            AppTrace.add("runhealth", "跳过掉线提示（已关闭或今天已确认）：" + title);
+            return;
+        }
         final Ui ui = host.ui;
         final android.app.Dialog dlg = new android.app.Dialog(act, R.style.Theme_Magpie_Sheet);
         LinearLayout root = ui.column();
@@ -188,7 +193,11 @@ final class RunHealth {
 
         TextView later = ui.text("知道了", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         later.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
-        later.setOnClickListener(v -> dlg.dismiss());
+        later.setOnClickListener(v -> {
+            // 「知道了」= 今天别再弹（两种提示共用同一天记录）
+            Prefs.setKeepAliveTipDismissDay(act, Prefs.keepAliveTipDay());
+            dlg.dismiss();
+        });
         row.addView(later);
 
         row.addView(new android.view.View(act),

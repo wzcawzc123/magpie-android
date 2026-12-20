@@ -132,6 +132,16 @@ final class KeepAliveCenter {
                 }));
         addFull(list, ch);
 
+        // ---- 掉线提示 ----
+        list.addView(sectionTitle(act, ui, "掉线提示", "可关"));
+        LinearLayout tipCard = card(act, ui);
+        tipCard.addView(switchRow(act, ui,
+                "网关掉线时弹窗提醒",
+                "网关被系统清掉、或回到前台发现没在运行时会弹一次。关掉后不再提醒；开着时点「知道了」也会当天不再弹",
+                Prefs.keepAliveTipOn(act),
+                on -> Prefs.setKeepAliveTipOn(act, on)));
+        addFull(list, tipCard);
+
         // ---- Root 完全保活 ----
         list.addView(sectionTitle(act, ui, "Root 完全保活", "可选 · 需 root"));
         LinearLayout rc = card(act, ui);
