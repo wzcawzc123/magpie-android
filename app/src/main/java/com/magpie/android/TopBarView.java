@@ -334,9 +334,9 @@ final class TopBarView extends ViewGroup {
                 }
             }
         }
-        // 让位（藏掉标题）之后，胶囊要**贴到左边**来，否则中间留一大片空白。
-        // 标题还在时仍然靠右排 —— 那是原来的观感，别动。
-        int wantGravity = step >= 2 ? Gravity.START : Gravity.END;
+        // 让位（藏掉标题）之后胶囊**居中**：贴左或贴右都会剩一大段空白，
+        // 居中两边留白均匀。标题还在时仍然靠右排 —— 那是原来的观感。
+        int wantGravity = step >= 2 ? Gravity.CENTER_HORIZONTAL : Gravity.END;
         if (pillRow.getGravity() != wantGravity) {
             pillRow.setGravity(wantGravity);
         }
@@ -450,9 +450,12 @@ final class TopBarView extends ViewGroup {
         int pillRight = padL + innerW - trailingW - (trailingW > 0 ? dp(2) : 0);
         int space = Math.max(0, pillRight - x);
         int contentW = pillRow.getMeasuredWidth();
-        // 让位后按内容宽摆放（胶囊立刻跟到左边）；标题还在时占满剩余宽度、
-        // 靠右排（保持原来的观感）。
-        int pillW = lastLevel >= 2 ? Math.min(contentW, space) : space;
+        // 一直占满剩余宽度：靠右/居中由 pillRow 的 gravity 决定。
+        // 让位时居中，两边留白均匀；平时靠右，保持原来的观感。
+        int pillW = space;
+        if (lastLevel < 2 && contentW > space) {
+            pillW = space;      // 兜底：极端情况夹紧，不溢出
+        }
         int pillH = pillRow.getMeasuredHeight();
         pillRow.measure(MeasureSpec.makeMeasureSpec(pillW, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(pillH, MeasureSpec.EXACTLY));

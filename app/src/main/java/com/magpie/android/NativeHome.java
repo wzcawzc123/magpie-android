@@ -1178,7 +1178,14 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         titles.addView(title);
 
         LinearLayout stateRow = ui.row();
-        stateRow.setLayoutParams(ui.matchWrap(2));
+        // 宽度必须是 WRAP（不能带 weight）：用 match_parent 会把「标题列」撑到
+        // 整条可用宽度的 42% 上限，而且标题藏掉以后这块宽度还在，组件就永远
+        // 觉得放不下 —— 表现为「明明还有空位，文字却被隐藏了」。
+        LinearLayout.LayoutParams slrp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        slrp.topMargin = ui.dp(2);
+        stateRow.setLayoutParams(slrp);
         stateDot = new View(this);
         stateDot.setBackgroundResource(R.drawable.dot_off);
         // 绿点 6dp：原来 8dp 配上 12sp 的「运行中」显得头重脚轻
