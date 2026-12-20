@@ -9,6 +9,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Switch;
@@ -44,6 +46,11 @@ public class UpdateActivity extends Activity {
     private Button testSource;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
+
+    /** 主题计算用；按钮和 markdown 都从它取令牌。 */
+    private Ui theme;
+    /** 渲染出来的更新说明（markdown），替换掉 XML 里那个纯文本 TextView。 */
+    private View notesView;
     private volatile boolean busy;
 
     private final Runnable tick = new Runnable() {
@@ -112,6 +119,7 @@ public class UpdateActivity extends Activity {
             UpdateMirror.testCurrentAsync(this, this::showTestResult);
         });
 
+        theme = new Ui(this);
         applyTheme();
         showLocalVersion();
         Updater.Release known = Updater.lastChecked();
@@ -160,26 +168,45 @@ public class UpdateActivity extends Activity {
                 ColorStateList.valueOf(c[M3.SURFACE_CONTAINER_HIGHEST]));
     }
 
+    /**
+     * 主要动作：柔和主色底 + 主色文字。
+     *
+     * <p>原来是实心 {@code PRIMARY} 蓝块，整页看下来和别的页面（白卡 + 发丝边 +
+     * 近黑字）不像同一套设计。全站主按钮本来就是「主色容器与底色各半」的浅底，
+     * 这里对齐过来。
+     */
     private void filled(Button b, int[] c) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(c[M3.PRIMARY]);
-        bg.setCornerRadius(dp(20));
-        b.setBackground(bg);
-        b.setTextColor(c[M3.ON_PRIMARY]);
+        b.setBackground(round(mix(c[M3.PRIMARY_CONTAINER], c[M3.SURFACE], 0.5f), 16));
+        b.setTextColor(c[M3.PRIMARY]);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
         b.setAlpha(b.isEnabled() ? 1f : 0.45f);
     }
 
+    /** 次要动作：和页面里其它可点区域一致（浅容器底 + 次要文字），不再画蓝描边。 */
     private void outlined(Button b, int[] c) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(android.graphics.Color.TRANSPARENT);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), c[M3.OUTLINE]);
-        b.setBackground(bg);
-        b.setTextColor(c[M3.PRIMARY]);
+        b.setBackground(round(c[M3.SURFACE_CONTAINER_HIGH], 16));
+        b.setTextColor(c[M3.ON_SURFACE_VARIANT]);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
+    }
+
+    private GradientDrawable round(int color, float radiusDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(Math.round(radiusDp)));
+        return bg;
+    }
+
+    /** 两个颜色按比例混（t=0 取 a，t=1 取 b）。 */
+    private static int mix(int a, int b, float t) {
+        float k = Math.max(0f, Math.min(1f, t));
+        int aa = (int) (((a >>> 24) & 0xFF) * (1 - k) + ((b >>> 24) & 0xFF) * k);
+        int rr = (int) (((a >>> 16) & 0xFF) * (1 - k) + ((b >>> 16) & 0xFF) * k);
+        int gg = (int) (((a >>> 8) & 0xFF) * (1 - k) + ((b >>> 8) & 0xFF) * k);
+        int bb = (int) ((a & 0xFF) * (1 - k) + (b & 0xFF) * k);
+        return (aa << 24) | (rr << 16) | (gg << 8) | bb;
     }
 
     /** 「下载并安装」启用态 + alpha 一起改：只 setEnabled 不改 alpha 会一直半灰。 */
@@ -291,9 +318,43 @@ public class UpdateActivity extends Activity {
     private void showRelease(Updater.Release rel) {
         latestVersion.setText(rel.version);
         if (rel.notes != null && rel.notes.trim().length() > 0) {
-            notes.setText(rel.notes.trim());
+            setNotes(rel.notes.trim());
         } else {
-            notes.setText("（这一版没有说明）");
+            setNotes("（这一版没有说明）");
+        }
+    }
+
+    /**
+     * 更新说明按 markdown 渲染。
+     *
+     * <p>发布说明是 markdown（{@code ##} 标题、列表、链接、行内代码）。原来直接
+     * 塞进一个 monospace TextView，页面上就出现一堆 {@code ##} 和反引号。
+     * 换成 {@link PluginMarkdown}：标题、列表、链接、代码块都按全站风格画，
+     * 解析失败它会自己退回纯文本，不会白屏。
+     */
+    private void setNotes(String md) {
+        try {
+            if (notesView == null) {
+                notesView = PluginMarkdown.renderView(this, theme, md);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = dp(6);
+                ViewGroup parent = (ViewGroup) notes.getParent();
+                parent.addView(notesView, parent.indexOfChild(notes) + 1, lp);
+                // 原 TextView 只保留 id，不再显示
+                notes.setVisibility(View.GONE);
+            } else {
+                ViewGroup parent = (ViewGroup) notesView.getParent();
+                int idx = parent.indexOfChild(notesView);
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) notesView.getLayoutParams();
+                parent.removeView(notesView);
+                notesView = PluginMarkdown.renderView(this, theme, md);
+                parent.addView(notesView, idx, lp);
+            }
+        } catch (Throwable t) {
+            // 兜底：渲染崩了就退回纯文本，别让更新页打不开
+            notes.setVisibility(View.VISIBLE);
+            notes.setText(md);
         }
     }
 
