@@ -551,14 +551,64 @@ public final class Updater {
         Prefs.noteInstalled(ctx, v, cur.length());
     }
 
-    /** GET asset 到 part，支持断点续传；边下边报进度。 */
+    /** 最多自动重试几次（每次都是断点续传，不是从头下）。 */
+    private static final int DOWNLOAD_RETRIES = 5;
+
+    /**
+     * GET asset 到 part，支持断点续传；边下边报进度。
+     *
+     * <p>网络抖一下就整包失败，用户看到的是「下载不动了，然后失败」——
+     * 100MB 的包在移动网络/VPN 下几乎必然遇到一次 60 秒读超时。
+     * 这里对「超时/连接断开/对方断流」这几类失败自动续传重试，
+     * 每次从已下载的字节数继续（Range），最多 5 次。
+     */
     private static void download(Context ctx, Release rel, File part, Step step) throws IOException {
-        download(ctx, rel, part, step, false);
+        IOException last = null;
+        for (int attempt = 1; attempt <= DOWNLOAD_RETRIES; attempt++) {
+            try {
+                downloadOnce(ctx, rel, part, step, false);
+                return;
+            } catch (IOException e) {
+                last = e;
+                if (attempt >= DOWNLOAD_RETRIES || !retryable(e)) {
+                    throw e;
+                }
+                long have = part != null && part.exists() ? part.length() : 0;
+                long total = rel != null && rel.size > 0 ? rel.size : 0;
+                step.status("网络中断，正在续传重试（第 " + (attempt + 1) + "/"
+                        + DOWNLOAD_RETRIES + " 次）");
+                step.progress(have, total);
+                AppTrace.add("update", "下载重试 " + attempt + "：" + e.getMessage()
+                        + "（已存 " + have + " 字节）");
+                try {
+                    // 退避一下：立刻重连多半还是同一条烂路由
+                    Thread.sleep(Math.min(6000L, 1200L * attempt));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+        throw last == null ? new IOException("下载失败") : last;
+    }
+
+    /** 这些失败值得重试（网络类）；416/404/磁盘满之类的直接抛。 */
+    private static boolean retryable(IOException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.SocketTimeoutException
+                    || t instanceof java.net.ConnectException
+                    || t instanceof java.net.UnknownHostException
+                    || t instanceof java.net.SocketException) {
+                return true;
+            }
+        }
+        String m = e.getMessage();
+        return m != null && (m.contains("下载中断") || m.contains("连不上下载地址"));
     }
 
     /** @param retried416 已经因为 416 从头下过一次了，再 416 直接报错，不递归 */
-    private static void download(Context ctx, Release rel, File part, Step step,
-                                 boolean retried416) throws IOException {
+    private static void downloadOnce(Context ctx, Release rel, File part, Step step,
+                                     boolean retried416) throws IOException {
         long have = part.exists() ? part.length() : 0;
         if (rel.size > 0 && have > rel.size) {
             part.delete();
@@ -587,7 +637,7 @@ public final class Updater {
             if (retried416) {
                 throw new IOException("下载地址一直返回 416（续传位置无效），换一个更新源再试");
             }
-            download(ctx, rel, part, step, true);
+            downloadOnce(ctx, rel, part, step, true);
             return;
         }
         if (code != 200 && code != 206) {

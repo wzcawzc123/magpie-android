@@ -43,11 +43,19 @@ final class Dlg {
     }
 
     /** 主操作渐变：PRIMARY → TERTIARY，和菜单主卡同一条渐变。 */
+    /**
+     * 弹层主按钮的底：柔和主色 + 1dp 细边（不再是蓝→青渐变）。
+     *
+     * <p>方法名保留（调用点和语义都是"主按钮底"），但改成和全站按钮同一套语言：
+     * 浅底 + 主色文字。渐变是旧主题的残留，在现在的浅色卡片界面里很跳。
+     */
     static GradientDrawable primaryGradient(Ui ui, float radiusDp) {
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{ui.col(M3.PRIMARY), ui.col(M3.TERTIARY)});
+        int soft = ui.blend(ui.col(M3.PRIMARY_CONTAINER), ui.col(M3.SURFACE), 0.55f);
+        int edge = ui.blend(ui.col(M3.PRIMARY), ui.col(M3.SURFACE), 0.35f);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(soft);
         bg.setCornerRadius(ui.dp(radiusDp));
+        bg.setStroke(ui.dp(1), edge);
         return bg;
     }
 
@@ -102,7 +110,7 @@ final class Dlg {
 
         if (primaryLabel != null && !primaryLabel.isEmpty()) {
             TextView primary = ui.textColor(primaryLabel, Ui.SP_TITLE,
-                    ui.col(M3.ON_PRIMARY), true);
+                    ui.col(M3.PRIMARY), true);
             primary.setBackground(primaryGradient(ui, 14));
             primary.setGravity(Gravity.CENTER);
             primary.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
