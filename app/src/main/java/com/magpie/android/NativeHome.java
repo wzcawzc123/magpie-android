@@ -1162,7 +1162,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
 
-        TextView title = ui.textFixed("Magpie", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
+        // 字号 16sp：原来用的 SP_SUBTITLE(21sp) 比 30dp 的喜鹊还显眼，
+        // 文字把图标压住了。网页里品牌文字也只有 logo 的 3/4 左右，照这个比例来。
+        TextView title = ui.textFixed("Magpie", 16f, M3.ON_SURFACE, true);
         // 「自定义顶栏」里的 Magpie 文字开关：关掉只留喜鹊图标和运行状态
         title.setVisibility(Prefs.topbarTitleOn(this) ? View.VISIBLE : View.GONE);
         // 大字体/窄屏时宁可省略号，也不逐字换行
