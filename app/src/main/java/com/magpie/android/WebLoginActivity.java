@@ -72,7 +72,16 @@ public final class WebLoginActivity extends Activity {
     private String baselineToken;
     private String provider = "e2sci";
     private String url = URL_E2SCI;
-    private long mclawExpiresMs;
+    /**
+     * MClaw Cookie 的过期时间戳（毫秒，0 = 不知道）。
+     *
+     * <p>现在由后台线程在 {@link #readMclawCookie} 里写、主线程读，必须 volatile：
+     * 否则主线程可能拿到 0 或者读不到新值（缓存值驻留）。
+     */
+    private volatile long mclawExpiresMs;
+
+    /** 上一次读 Cookie 还没回来：防止每秒叠一个新线程。 */
+    private volatile boolean cookieBusy;
 
     /** localStorage token 抓取（e2sci/chatexcel 用）。 */
     /** 顶栏显示当前域名（用户能核对是不是自己在登的那个站）。 */
@@ -155,7 +164,12 @@ public final class WebLoginActivity extends Activity {
     private void captureBaseline() {
         try {
             if ("mclaw".equals(provider)) {
+                // 进入页面时的一次性基线读取仍在主线程（只一次）；
+                // 记下耗时，方便判断它有没有成为开页卡顿的来源。
+                long t0 = android.os.SystemClock.elapsedRealtime();
                 baselineToken = readMclawCookie(url);
+                AppTrace.add("login", "基线 cookie 读取 "
+                        + (android.os.SystemClock.elapsedRealtime() - t0) + "ms");
             } else {
                 // localStorage 那条路只能异步 evaluateJavascript 读，
                 // 这里拿不到同步值。留 null 表示「首次读到的就接受」——
@@ -174,11 +188,44 @@ public final class WebLoginActivity extends Activity {
                 return;
             }
             if ("mclaw".equals(provider)) {
-                String cookie = readMclawCookie(url);
-                if (cookie != null && !cookie.isEmpty()
-                        && !cookie.equals(baselineToken)) {
-                    success(cookie, mclawExpiresMs);
-                    return;
+                // readMclawCookie 在 CookieManager 拿不到 httpOnly cookie 时
+                // 会直读 app_webview/.../Cookies（SQLite）。原来这段跑在主线程、
+                // 每秒一次，登录页会一顿一顿的。挪到后台线程，结果回主线程处理。
+                if (!cookieBusy) {
+                    cookieBusy = true;
+                    final String u = url;
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            long t0 = android.os.SystemClock.elapsedRealtime();
+                            String c = null;
+                            try {
+                                c = readMclawCookie(u);
+                            } catch (Throwable t) {
+                                AppTrace.add("login", "cookie 读取异常 "
+                                        + t.getClass().getSimpleName());
+                            }
+                            long cost = android.os.SystemClock.elapsedRealtime() - t0;
+                            // 埋点：诊断里能直接看到「读库耗时 + 线程名」，
+                            // 用来确认确实不在主线程（main 会显示成 main）
+                            AppTrace.add("login", "cookie 读取 " + cost + "ms 线程="
+                                    + Thread.currentThread().getName());
+                            final String got = c;
+                            ui.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    cookieBusy = false;
+                                    if (grabbed) {
+                                        return;
+                                    }
+                                    if (got != null && !got.isEmpty()
+                                            && !got.equals(baselineToken)) {
+                                        success(got, mclawExpiresMs);
+                                    }
+                                }
+                            });
+                        }
+                    }, "mclaw-cookie").start();
                 }
             } else {
                 WebView w = web;
