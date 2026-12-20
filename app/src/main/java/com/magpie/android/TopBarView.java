@@ -215,7 +215,7 @@ final class TopBarView extends ViewGroup {
                     : measureExact(titleBox, titleMax);
         }
 
-        int gap = dp(6);
+        int gap = dp(4);
         int gaps = (leadingW > 0 ? gap : 0) + (titleW > 0 ? gap : 0)
                 + (trailingW > 0 ? dp(2) : 0);
         int pillAvail = Math.max(0, availW - trailingW - leadingW - titleW - gaps);
@@ -295,7 +295,10 @@ final class TopBarView extends ViewGroup {
         } else {
             hideN = 0;
         }
-        int gap = tight ? dp(6) : dp(10);
+        // 胶囊之间的间距。旧版手写顶栏就是 2~4dp（glp 4 / plp 4 / llp 2 / clp 2），
+        // 我一开始按 10dp 给，白白多出 20~30dp，结果三个胶囊 + 标题居然放不下、
+        // 触发「标题让位」——用户看到的「以前三个按钮根本不会这样」就是这个。
+        int gap = tight ? dp(2) : dp(4);
 
         // 1 级：自动精简地址
         if (compactor != null) {
@@ -425,7 +428,7 @@ final class TopBarView extends ViewGroup {
         int cy = (b - t) / 2;
 
         int x = padL;
-        int gap = dp(6);
+        int gap = dp(4);
         if (leading != null && leading.getVisibility() != View.GONE) {
             int lw = leading.getMeasuredWidth();
             int lh = leading.getMeasuredHeight();
