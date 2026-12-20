@@ -1289,6 +1289,14 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             if (title.getVisibility() != want) {
                 title.setVisibility(want);
             }
+            // 让位时「运行中」三个字也一起藏掉，但**绿点保留**：
+            // 状态本来就是靠颜色一眼看出来的，留着点比留字更省地方。
+            // 注意这里只看组件是否要求让位，不受「Magpie 文字」开关影响 ——
+            // 用户只关 Magpie 文字时，运行状态还是该显示。
+            int sw = hidden ? View.GONE : View.VISIBLE;
+            if (stateText.getVisibility() != sw) {
+                stateText.setVisibility(sw);
+            }
         });
         // 第 1 级：先把完整地址精简成「网关」，别一上来就藏胶囊
         bar.setAddressCompactor(compacted -> {
