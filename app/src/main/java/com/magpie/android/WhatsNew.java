@@ -301,6 +301,10 @@ final class WhatsNew {
         });
 
         // 18283 / 1.8.283
+        NOTES.put(18401, new String[]{
+                "修复",
+                "• MClaw 登录改由 App 接管：以前插件要求本机装 Chrome/Chromium（Android 上没有，点了就报「找不到浏览器」）。现在检测不到浏览器时，自动改成在 App 内打开网页登录、登录完把登录态交回插件",
+        });
         NOTES.put(18400, new String[]{
                 "修复",
                 "• 网页登录页（MClaw）Cookie 读取的耗时和线程会写进系统日志，方便确认它已经不在主线程跑（普通使用感觉不到差别，登录页不再卡顿就是效果）",

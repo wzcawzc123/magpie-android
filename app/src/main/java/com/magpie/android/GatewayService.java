@@ -2528,10 +2528,6 @@ public class GatewayService extends Service {
                     MARVIS_ANCHOR, MARVIS_REPLACEMENT, MARVIS_HELPER),
             new Patch("magpie-yuankongai", YK_FILE, YK_MARK, YK_HELPER_MARK,
                     YK_ANCHOR, YK_REPLACEMENT, YK_HELPER),
-            new Patch("magpie-mclaw-weblogin", MC_FILE, MC_MARK, MC_HELPER_MARK,
-                    MC_ANCHOR, MC_REPLACEMENT, MC_HELPER),
-            new Patch("magpie-mclaw-weblogin-start", MC_FILE, MC_START_MARK, MC_START_HELPER_MARK,
-                    MC_START_ANCHOR, MC_START_REPLACEMENT, ""),
     };
 
     /** 补丁出问题时留给 UI 的一句话（一次性，读完即清）。 */
@@ -2551,6 +2547,8 @@ public class GatewayService extends Service {
         for (Patch p : PATCHES) {
             applyPatch(ctx, p);
         }
+        // MClaw 单独走：它的补丁要按函数名/调用点定位，不能靠整段原文锚点
+        patchMclaw(ctx);
         // Antigravity 桥接插件的 install.mjs 装在版本化目录里，路径不固定，单独扫描补。
         patchAntigravityPlugin(ctx);
     }
@@ -2585,6 +2583,59 @@ public class GatewayService extends Service {
                 appendLog("插件补丁升级：magpie-yuankongai v1 → 已还原，准备重打 v2（带请求文件）");
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * MClaw 插件的 Android 接管补丁（按结构定位，见 {@link McLawPatch}）。
+     *
+     * <p>老实现把插件源码整段当锚点抄下来，插件一改版就失效：2026-12-20 实测
+     * 两个 MClaw 补丁一个都没打上，用户点登录仍然报「找不到 Chrome」。
+     * 现在改成按函数名定位，结构没大改就能命中；命中不了会留一句话给 UI。
+     */
+    private static void patchMclaw(Context ctx) {
+        File f = new File(rootDir(ctx), MC_FILE);
+        if (!f.isFile()) {
+            return;   // 没装这个插件
+        }
+        String src;
+        try {
+            src = readText(f);
+        } catch (IOException e) {
+            appendLog("插件补丁：读不到 magpie-mclaw-weblogin（" + e.getMessage() + "）");
+            return;
+        }
+        if (McLawPatch.looksPatched(src)) {
+            return;
+        }
+        String out = McLawPatch.apply(src);
+        if (out == null || out.equals(src) || !McLawPatch.looksPatched(out)) {
+            patchNote = "MClaw 的 Android 接管补丁没生效：插件已改版，需要更新这个 App";
+            appendLog("插件补丁跳过：magpie-mclaw-weblogin 结构变了，定位不到改造点");
+            return;
+        }
+        writePatched(f, src, out, "magpie-mclaw-weblogin");
+    }
+
+    /** 写补丁：先留 .bak，再写临时文件、原子替换，任何一步失败都不留半截文件。 */
+    private static void writePatched(File f, String src, String out, String id) {
+        try {
+            File parent = f.getParentFile();
+            File bak = new File(parent, f.getName() + ".bak");
+            try (FileOutputStream bo = new FileOutputStream(bak)) {
+                bo.write(src.getBytes(StandardCharsets.UTF_8));
+            }
+            File tmp = new File(parent, f.getName() + ".magpie-tmp");
+            try (FileOutputStream o = new FileOutputStream(tmp)) {
+                o.write(out.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+                throw new IOException("临时文件 rename 失败");
+            }
+            appendLog("插件补丁已写入：" + id);
+        } catch (IOException e) {
+            appendLog("插件补丁写入失败：" + id + "（" + e.getMessage() + "）");
         }
     }
 
