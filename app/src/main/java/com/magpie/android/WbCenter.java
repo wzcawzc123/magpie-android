@@ -161,6 +161,14 @@ final class WbCenter {
         secRow.addView(ui.text("签到中心", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         secRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
         final TextView acctSwitch = ui.text("全部账号 ⌄", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        // 账号名可能很长：单行 + 省略号 + 限宽，别把整行顶开
+        acctSwitch.setSingleLine(true);
+        acctSwitch.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        try {
+            acctSwitch.setMaxWidth(Math.round(
+                    act.getResources().getDisplayMetrics().widthPixels * 0.42f));
+        } catch (Throwable ignored) {
+        }
         acctSwitch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -896,9 +904,12 @@ final class WbCenter {
         }
         tvCredits.setText(total.isEmpty() ? "—" : total);
         tvCreditsSub.setText(WbApi.accountName(act) + " · 积分明细 ›");
+        // 单账号模式：右上角标签显示当前账号名。原来这里也写死「全部账号 N」，
+        // 切到某个账号后标签还写着"全部"，看着自相矛盾。
         if (acctSwitchRef != null) {
-            int n = WbApi.accountKeys(act).size();
-            acctSwitchRef.setText("全部账号 " + n + " ⌄");
+            String one = WbApi.accountName(act);
+            acctSwitchRef.setText((one == null || one.trim().isEmpty()
+                    ? "当前账号" : one.trim()) + " ⌄");
         }
         tvCreditsSide.setText("");
 
