@@ -896,6 +896,16 @@ public final class Prefs {
         sp(ctx).edit().putBoolean("wbAutoChat", v).apply();
     }
 
+    /** 签到站快照缓存（JSON：{day, snaps:[...]}，当天有效）。 */
+    public static String wbCenterCache(Context ctx) {
+        String v = sp(ctx).getString("wbCenterCache", "");
+        return v == null ? "" : v;
+    }
+
+    public static void setWbCenterCache(Context ctx, String s) {
+        sp(ctx).edit().putString("wbCenterCache", s == null ? "" : s).apply();
+    }
+
     /** 自动任务「首次见到该账号」的日期表（JSON 对象：key -> yyyyMMdd）。 */
     public static String wbAutoFirstSeen(Context ctx) {
         String v = sp(ctx).getString("wbAutoFirstSeen", "");

@@ -772,6 +772,82 @@ final class WbCenter {
     /** 自动模式下每次进入页面只跑一轮，避免刷新触发的连环执行。 */
     private static boolean autoRan = false;
 
+    static String dayStr() {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
+    /** 签到站快照缓存：上次 load 的 6 个接口数据（当天有效）。 */
+    private static java.util.List<Snap> readSnapCache(Activity act) {
+        try {
+            String str = Prefs.wbCenterCache(act);
+            if (str == null || str.isEmpty()) {
+                return null;
+            }
+            JSONObject o = new JSONObject(str);
+            if (!dayStr().equals(o.optString("day", ""))) {
+                return null;
+            }
+            org.json.JSONArray a = o.optJSONArray("snaps");
+            if (a == null || a.length() == 0) {
+                return null;
+            }
+            java.util.ArrayList<Snap> out = new java.util.ArrayList<Snap>();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject e = a.optJSONObject(i);
+                if (e == null) {
+                    continue;
+                }
+                Snap sp = new Snap();
+                sp.key = e.optString("key", "");
+                sp.name = e.optString("name", "");
+                sp.credits = e.optJSONObject("credits");
+                sp.sign = e.optJSONObject("sign");
+                sp.travel = e.optJSONObject("travel");
+                sp.quota = e.optJSONObject("quota");
+                sp.lottery = e.optJSONObject("lottery");
+                sp.streak = e.optJSONObject("streak");
+                out.add(sp);
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void saveSnapCache(Activity act, java.util.List<Snap> list) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("day", dayStr());
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (Snap sp : list) {
+                JSONObject e = new JSONObject();
+                e.put("key", sp.key);
+                e.put("name", sp.name);
+                e.put("credits", sp.credits == null ? JSONObject.NULL : sp.credits);
+                e.put("sign", sp.sign == null ? JSONObject.NULL : sp.sign);
+                e.put("travel", sp.travel == null ? JSONObject.NULL : sp.travel);
+                e.put("quota", sp.quota == null ? JSONObject.NULL : sp.quota);
+                e.put("lottery", sp.lottery == null ? JSONObject.NULL : sp.lottery);
+                e.put("streak", sp.streak == null ? JSONObject.NULL : sp.streak);
+                a.put(e);
+            }
+            o.put("snaps", a);
+            Prefs.setWbCenterCache(act, o.toString());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Snap snapFor(Activity act, java.util.List<Snap> list) {
+        String key = WbApi.activeKey(act);
+        for (Snap sp : list) {
+            if (key.equals(sp.key)) {
+                return sp;
+            }
+        }
+        return list.isEmpty() ? null : list.get(0);
+    }
+
     private static void load(final Activity act, final Ui ui) {
         if (loading) {
             return;   // 上一轮还没回来，别叠着发
@@ -793,15 +869,64 @@ final class WbCenter {
             return;
         }
         final boolean all = WbApi.isAll(act);
-        tvCreditsSub.setText(all ? ("汇总 " + keys.size() + " 个账号，读取中…") : "读取中…");
+
+        // ① 本地缓存优先：当天有快照就先画出来，不再「读取中…」干等
+        final java.util.List<Snap> cached = readSnapCache(act);
+        if (cached != null) {
+            if (all) {
+                applyAll(act, cached);
+            } else {
+                Snap cs = snapFor(act, cached);
+                if (cs != null) {
+                    apply(act, cs.credits, cs.sign, cs.travel,
+                            cs.quota, cs.lottery, cs.streak);
+                }
+            }
+        }
+
+        // ② 当天缓存 + 今天自动任务全部成功 → 不再发云端请求
+        if (cached != null && dayStr().equals(Prefs.wbAutoDay(act))) {
+            loading = false;
+            btnRefresh.setText("刷新状态");
+            return;
+        }
+
+        // ③ 本地有失败 → 只请求失败的那个账号；失败已满 2 次 → 今日不再请求
+        java.util.List<String> todo = keys;
+        boolean failedOnly = false;
+        if (cached != null) {
+            java.util.Set<String> failed = WbLog.retryableFailedAccountsToday(act);
+            if (!failed.isEmpty()) {
+                java.util.ArrayList<String> one = new java.util.ArrayList<String>();
+                for (String k : keys) {
+                    if (failed.contains(WbApi.nameFor(act, k))) {
+                        one.add(k);
+                    }
+                }
+                if (!one.isEmpty()) {
+                    todo = one;
+                    failedOnly = true;
+                }
+            } else if (WbLog.hasExhaustedToday(act)) {
+                loading = false;
+                btnRefresh.setText("刷新状态");
+                return;
+            }
+        }
+
+        if (cached == null) {
+            tvCreditsSub.setText(all ? ("汇总 " + keys.size() + " 个账号，读取中…") : "读取中…");
+        }
         btnRefresh.setText("刷新中…");
 
+        final java.util.List<String> loadKeys = todo;
+        final boolean onlyFailed = failedOnly;
         final Handler h = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final java.util.ArrayList<Snap> out = new java.util.ArrayList<Snap>();
-                for (String k : keys) {
+                for (String k : loadKeys) {
                     Snap sp = new Snap();
                     sp.key = k;
                     sp.name = WbApi.nameFor(act, k);
@@ -818,21 +943,40 @@ final class WbCenter {
                     AppTrace.add("wb", sp.name + " credits=" + brief(sp.credits)
                             + " sign=" + brief(sp.sign));
                 }
+                // 只补失败账号时：和缓存里其它账号的快照合并，别把整页清空
+                final java.util.ArrayList<Snap> merged = new java.util.ArrayList<Snap>();
+                if (onlyFailed && cached != null) {
+                    for (Snap old : cached) {
+                        Snap got = null;
+                        for (Snap n : out) {
+                            if (n.key.equals(old.key)) {
+                                got = n;
+                                break;
+                            }
+                        }
+                        merged.add(got != null ? got : old);
+                    }
+                } else {
+                    merged.addAll(out);
+                }
                 h.post(new Runnable() {
                     @Override
                     public void run() {
                         loading = false;
-                        snaps = out;
+                        snaps = merged;
+                        saveSnapCache(act, merged);
                         if (all) {
-                            applyAll(act, out);
+                            applyAll(act, merged);
                         } else {
-                            Snap sp = out.get(0);
-                            apply(act, sp.credits, sp.sign, sp.travel,
-                                    sp.quota, sp.lottery, sp.streak);
+                            Snap sp = snapFor(act, merged);
+                            if (sp != null) {
+                                apply(act, sp.credits, sp.sign, sp.travel,
+                                        sp.quota, sp.lottery, sp.streak);
+                            }
                         }
                         if (Prefs.wbAuto(act) && !autoRan) {
                             autoRan = true;
-                            runAuto(act, ui, out);
+                            runAuto(act, ui, merged);
                         }
                     }
                 });

@@ -125,6 +125,77 @@ final class WbLog {
         return false;
     }
 
+    /** 今天某个「账号+任务」失败过几次（ok=false 的记录条数）。 */
+    static int failCountToday(Context ctx, String account, String task) {
+        String d = today();
+        JSONArray arr = read(ctx);
+        int n = 0;
+        for (int i = 0; i < arr.length(); i++) {
+            try {
+                JSONObject o = arr.getJSONObject(i);
+                if (d.equals(o.optString("day", ""))
+                        && account.equals(o.optString("account", ""))
+                        && task.equals(o.optString("task", ""))
+                        && !o.optBoolean("ok", false)) {
+                    n++;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return n;
+    }
+
+    /** 今天这个「账号+任务」已经失败满 2 次（且没成功）→ 今日不再执行、不再请求。 */
+    static boolean exhaustedToday(Context ctx, String account, String task) {
+        return !doneToday(ctx, account, task) && failCountToday(ctx, account, task) >= 2;
+    }
+
+    /** 今天有「还可以再试」的失败记录的账号名（去重；失败已满 2 次的不算）。 */
+    static java.util.Set<String> retryableFailedAccountsToday(Context ctx) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        String d = today();
+        JSONArray arr = read(ctx);
+        for (int i = 0; i < arr.length(); i++) {
+            try {
+                JSONObject o = arr.getJSONObject(i);
+                if (!d.equals(o.optString("day", "")) || o.optBoolean("ok", false)) {
+                    continue;
+                }
+                String acct = o.optString("account", "");
+                String task = o.optString("task", "");
+                if (acct.isEmpty() || task.isEmpty()) {
+                    continue;
+                }
+                if (!doneToday(ctx, acct, task) && failCountToday(ctx, acct, task) < 2) {
+                    out.add(acct);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    /** 今天是否有失败已到上限的记录（有的话：今天不再请求）。 */
+    static boolean hasExhaustedToday(Context ctx) {
+        String d = today();
+        JSONArray arr = read(ctx);
+        for (int i = 0; i < arr.length(); i++) {
+            try {
+                JSONObject o = arr.getJSONObject(i);
+                if (!d.equals(o.optString("day", "")) || o.optBoolean("ok", false)) {
+                    continue;
+                }
+                String acct = o.optString("account", "");
+                String task = o.optString("task", "");
+                if (!acct.isEmpty() && !task.isEmpty() && exhaustedToday(ctx, acct, task)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
     private static JSONArray read(Context ctx) {
         try {
             String s = Prefs.wbLog(ctx);
