@@ -65,6 +65,8 @@ public class UpdateActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 顺序要紧：theme 必须在 buildPage 之前建好，页面里的尺寸/颜色都从它取
+        theme = new Ui(this);
         setContentView(buildPage());
         applyTheme();
         showLocalVersion();
