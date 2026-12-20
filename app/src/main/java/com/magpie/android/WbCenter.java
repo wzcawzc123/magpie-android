@@ -225,6 +225,44 @@ final class WbCenter {
         tvChatVal = valOf(r6);
 
         body.addView(list);
+
+        // ---- 自动对话单独开关（默认关）----
+        // 2026-12-20 实测：自动任务跑「自动对话」后约 1 分钟 WorkBuddy 以
+        // invalid_grant: refresh token revoked 吊销登录，账号被踢下线。
+        // 必须在这里打开，上面「自动签到跑哪些」里的「自动对话」才能勾。
+        LinearLayout chatSwCard = new LinearLayout(act);
+        chatSwCard.setOrientation(LinearLayout.VERTICAL);
+        chatSwCard.setBackground(ui.card(16));
+        chatSwCard.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+
+        LinearLayout chatSwRow = ui.row();
+        chatSwRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout chatSwText = ui.column();
+        chatSwText.addView(ui.text("自动对话开关", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView chatRisk = ui.text(
+                "⚠ 2026-12-20 实测：开启后约 1 分钟，WorkBuddy 以 invalid_grant: refresh token revoked "
+                        + "吊销登录，账号被踢下线（要重新登录）。只有打开这个开关，"
+                        + "「自动签到跑哪些」里才能勾「自动对话」。",
+                Ui.SP_CAPTION, M3.ERROR, false);
+        chatRisk.setLineSpacing(ui.dp(2), 1f);
+        chatRisk.setLayoutParams(ui.matchWrap(2));
+        chatSwText.addView(chatRisk);
+        chatSwRow.addView(chatSwText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Toggle chatSw = ui.toggle(Prefs.wbAutoChat(act));
+        chatSw.setOnCheckedChangeListener((b, on) -> {
+            Prefs.setWbAutoChat(act, on);
+            if (on) {
+                toast(act, "已开启自动对话（有掉登录风险）");
+            }
+        });
+        chatSwRow.addView(chatSw);
+        chatSwCard.addView(chatSwRow);
+        LinearLayout.LayoutParams cslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cslp.topMargin = ui.dp(12);
+        body.addView(chatSwCard, cslp);
+
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -300,12 +338,19 @@ final class WbCenter {
     }
 
     /**
-     * 「自动签到」要跑哪几项 —— 勾选面板。
+     * 「自动签到」要跑哪几项 —— 勾选面板（用全站统一弹层 Dlg 的样式）。
      *
      * @param enableAfter true = 勾完顺手把模式切成自动并立刻跑一轮
      */
     private static void chooseAutoTasks(final Activity act, final Ui ui,
                                         final boolean enableAfter) {
+        chooseAutoTasks(act, ui, enableAfter, null);
+    }
+
+    /** @param preset 校验失败重开时带回的勾选；null = 读 Prefs */
+    private static void chooseAutoTasks(final Activity act, final Ui ui,
+                                        final boolean enableAfter,
+                                        final java.util.Set<String> preset) {
         // 顺序照页面上的六行，用户好对照
         final String[] keys = {"签到", "旅行", "盲盒", "抽奖", "连登", "对话"};
         final String[] names = {"每日签到", "猫猫旅行", "能量盲盒", "限时抽奖", "连登兑换", "自动对话"};
@@ -317,84 +362,107 @@ final class WbCenter {
                 "档位到了就兑换（消耗连签换抽奖次数）",
                 "活跃热力图计分，Buddy 领养的前置",
         };
-        final java.util.Set<String> picked = Prefs.wbAutoTasks(act);
+        final java.util.Set<String> picked = preset != null ? preset : Prefs.wbAutoTasks(act);
+        // 「自动对话」要图2 那个单独开关打开后才能勾（2026-12-20 实测有掉登录风险）
+        final boolean chatAllowed = Prefs.wbAutoChat(act);
 
-        LinearLayout box = ui.column();
-        int pad = ui.dp(20);
-        box.setPadding(pad, ui.dp(8), pad, 0);
-
-        TextView tip = ui.text("自动模式只跑勾上的项。没勾的保持手动，随时可以单独点。",
-                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        tip.setLineSpacing(ui.dp(2), 1f);
-        box.addView(tip, ui.matchWrap(10));
-
-        final android.widget.CheckBox[] boxes = new android.widget.CheckBox[keys.length];
+        final boolean[] checked = new boolean[keys.length];
         for (int i = 0; i < keys.length; i++) {
-            final int idx = i;
-            LinearLayout line = ui.row();
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setPadding(0, ui.dp(4), 0, ui.dp(4));
-
-            final android.widget.CheckBox cb = new android.widget.CheckBox(act);
-            cb.setChecked(picked.contains(keys[i]));
-            cb.setClickable(false);
-            cb.setFocusable(false);
-            line.addView(cb, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            LinearLayout texts = ui.column();
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tlp.leftMargin = ui.dp(4);
-            line.addView(texts, tlp);
-
-            TextView nm = ui.text(names[i], Ui.SP_TITLE, M3.ON_SURFACE, false);
-            texts.addView(nm);
-            TextView sb = ui.text(subs[i], Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-            sb.setLayoutParams(ui.matchWrap(1));
-            texts.addView(sb);
-
-            line.setOnClickListener(v -> cb.setChecked(!cb.isChecked()));
-            box.addView(line);
-            boxes[i] = cb;
+            checked[i] = picked.contains(keys[i]) && (!"对话".equals(keys[i]) || chatAllowed);
         }
+        final TextView[] marks = new TextView[keys.length];
 
-        TextView warn = ui.text("勾选只影响「自动」。单个动作在列表里点一下照样能手动跑。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        warn.setLineSpacing(ui.dp(2), 1f);
-        LinearLayout.LayoutParams wlp = ui.matchWrap(8);
-        box.addView(warn, wlp);
+        Dlg.Body body = new Dlg.Body() {
+            @Override
+            public void build(LinearLayout box) {
+                for (int i = 0; i < keys.length; i++) {
+                    final int idx = i;
+                    final boolean chatLocked = "对话".equals(keys[i]) && !chatAllowed;
+                    LinearLayout line = ui.row();
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    line.setPadding(ui.dp(2), ui.dp(9), ui.dp(2), ui.dp(9));
 
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(act)
-                .setTitle("自动签到跑哪些？")
-                .setView(box)
-                .setPositiveButton(enableAfter ? "开启自动" : "保存", null)
-                .setNegativeButton(android.R.string.cancel, null)
-                .create();
-        // PositiveButton 的默认行为是点完就 dismiss —— 一项都没勾时要让它留在原地，
-        // 所以先 setPositiveButton(null)，再自己接管点击。
-        dlg.setOnShowListener(d -> dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
+                    TextView mark = ui.text("", Ui.SP_BODY_LG, M3.ON_PRIMARY, true);
+                    mark.setGravity(Gravity.CENTER);
+                    mark.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
+                    marks[i] = mark;
+                    paintCheck(mark, checked[i], chatLocked, ui);
+                    line.addView(mark);
+
+                    LinearLayout texts = ui.column();
+                    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    tlp.leftMargin = ui.dp(10);
+                    line.addView(texts, tlp);
+
+                    TextView nm = ui.text(names[i], Ui.SP_TITLE,
+                            chatLocked ? M3.ON_SURFACE_VARIANT : M3.ON_SURFACE, false);
+                    texts.addView(nm);
+                    TextView sb = ui.text(chatLocked
+                            ? "需先在账号管理页打开「自动对话」开关（有掉登录风险）"
+                            : subs[i], Ui.SP_CAPTION,
+                            chatLocked ? M3.ERROR : M3.ON_SURFACE_VARIANT, false);
+                    sb.setLayoutParams(ui.matchWrap(1));
+                    texts.addView(sb);
+
+                    if (chatLocked) {
+                        line.setAlpha(0.55f);
+                    } else {
+                        line.setOnClickListener(v -> {
+                            checked[idx] = !checked[idx];
+                            paintCheck(mark, checked[idx], false, ui);
+                        });
+                    }
+                    box.addView(line);
+                }
+                TextView warn = ui.text("勾选只影响「自动」。单个动作在列表里点一下照样能手动跑。",
+                        Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+                warn.setLineSpacing(ui.dp(2), 1f);
+                box.addView(warn, ui.matchWrap(8));
+            }
+        };
+
+        Dlg.show(act, ui, "自动签到跑哪些？",
+                "自动模式只跑勾上的项。没勾的保持手动，随时可以单独点。",
+                body,
+                enableAfter ? "开启自动" : "保存",
+                () -> {
                     java.util.Set<String> sel = new java.util.HashSet<>();
-                    for (int i = 0; i < boxes.length; i++) {
-                        if (boxes[i].isChecked()) {
+                    for (int i = 0; i < keys.length; i++) {
+                        if (checked[i]) {
                             sel.add(keys[i]);
                         }
                     }
                     if (sel.isEmpty()) {
                         toast(act, "至少勾一项，否则自动模式什么也不做");
+                        // Dlg 的主按钮点完必关：重新打开一次，把刚才的勾选带回去
+                        chooseAutoTasks(act, ui, enableAfter, sel);
                         return;
                     }
                     Prefs.setWbAutoTasks(act, sel);
+                    Prefs.setWbAutoDay(act, "");   // 改了勾选，今天允许再跑一轮
                     if (enableAfter) {
                         Prefs.setWbAuto(act, true);
                         // 刚切到自动：立刻跑一轮，不用等下次启动
                         WbAuto.onLaunch(act);
                     }
-                    dlg.dismiss();
                     show(act, ui);
-                }));
-        dlg.show();
+                },
+                new String[]{"取消"}, new Runnable[]{null});
+    }
+
+    /** 勾选框：选中=主色圆角方块 + 白勾；未选=浅色底 + 发丝边。 */
+    private static void paintCheck(TextView mark, boolean on, boolean locked, Ui ui) {
+        mark.setText(on ? "✓" : "");
+        if (on) {
+            mark.setTextColor(ui.col(M3.ON_PRIMARY));
+            mark.setBackground(ui.round(ui.col(M3.PRIMARY), 6));
+        } else {
+            mark.setTextColor(ui.col(M3.ON_SURFACE_VARIANT));
+            mark.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 6,
+                    ui.col(M3.OUTLINE_VARIANT), 1f));
+        }
+        mark.setAlpha(locked ? 0.55f : 1f);
     }
 
     private static TextView segItem(Activity act, Ui ui, String label,

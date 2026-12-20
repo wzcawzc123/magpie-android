@@ -857,7 +857,12 @@ public final class Prefs {
         sp(ctx).edit().putString("wbLog", json == null ? "" : json).apply();
     }
 
-    /** 每日自动检查的上次执行日期（yyyyMMdd），避免重复跑。 */
+    /**
+     * 自动任务「今日已全部成功」的日期（yyyyMMdd）。
+     *
+     * <p>一轮自动任务全部成功后写入；当天后续的 onLaunch/onResume 不再发任何
+     * 检查请求（之前每 30 分钟都要对每个账号查 3~4 个接口）。
+     */
     public static String wbAutoDay(Context ctx) {
         String v = sp(ctx).getString("wbAutoDay", "");
         return v == null ? "" : v;
@@ -874,6 +879,31 @@ public final class Prefs {
 
     public static void setWbLastRun(Context ctx, long ts) {
         sp(ctx).edit().putLong("wbLastRun", ts).apply();
+    }
+
+    /**
+     * 「自动对话」的单独开关（默认关）。
+     *
+     * <p>2026-12-20 实测：自动对话走 /console/chat/completions，发完约 1 分钟
+     * WorkBuddy 以 invalid_grant: refresh token revoked 把账号踢下线。
+     * 这个开关打开后，「自动签到跑哪些」里的「自动对话」才能勾。
+     */
+    public static boolean wbAutoChat(Context ctx) {
+        return sp(ctx).getBoolean("wbAutoChat", false);
+    }
+
+    public static void setWbAutoChat(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("wbAutoChat", v).apply();
+    }
+
+    /** 自动任务「首次见到该账号」的日期表（JSON 对象：key -> yyyyMMdd）。 */
+    public static String wbAutoFirstSeen(Context ctx) {
+        String v = sp(ctx).getString("wbAutoFirstSeen", "");
+        return v == null ? "" : v;
+    }
+
+    public static void setWbAutoFirstSeen(Context ctx, String json) {
+        sp(ctx).edit().putString("wbAutoFirstSeen", json == null ? "" : json).apply();
     }
 
     /** 签到站模式：true=自动（进页面就跑一轮），false=手动。 */

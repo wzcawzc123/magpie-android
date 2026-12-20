@@ -30,9 +30,20 @@ final class WbAuto {
     private WbAuto() {
     }
 
+    /** 今天（yyyyMMdd，本地时区）—— 和 WbLog 的 day 同一个格式。 */
+    private static String today() {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
+    /** 今天的自动任务已经全部成功过 → 今天不再发任何检查请求。 */
+    private static boolean doneToday(Context ctx) {
+        return today().equals(Prefs.wbAutoDay(ctx));
+    }
+
     /** App 启动时调用。 */
     static void onLaunch(final Context ctx) {
-        if (!Prefs.wbAuto(ctx)) {
+        if (!Prefs.wbAuto(ctx) || doneToday(ctx)) {
             return;
         }
         final Context app = ctx.getApplicationContext();
@@ -56,7 +67,7 @@ final class WbAuto {
      * 隔天回前台就什么都不做了。这里在「自动」模式下补一次，但 30 分钟内不重复。
      */
     static void onResume(final Context ctx) {
-        if (!Prefs.wbAuto(ctx)) {
+        if (!Prefs.wbAuto(ctx) || doneToday(ctx)) {
             return;
         }
         long last = Prefs.wbLastRun(ctx);
@@ -114,14 +125,23 @@ final class WbAuto {
         try {
             // 自动任务永远跑「全部账号」，不受界面上当前选中的单账号影响。
             // （用户停在某个账号详情页时，自动任务也必须把所有账号都做一遍）
+            if (doneToday(ctx)) {
+                return true;     // 今天已全部成功：不再发任何检查请求
+            }
             List<String> keys = WbApi.accountKeys(ctx);
             if (keys.isEmpty()) {
                 return true;
             }
+            // 新加的账号当天不自动跑：第一次见到的账号记下日期，当天跳过
+            java.util.Set<String> skipNew = newAccountsToday(ctx, keys);
             boolean allOk = true;
             // 用户在「自动签到跑哪些？」里勾的项；没勾的一律跳过
             java.util.Set<String> tasks = Prefs.wbAutoTasks(ctx);
             for (String k : keys) {
+                if (skipNew.contains(k)) {
+                    AppTrace.add("wb", "新账号当天不自动跑 " + WbApi.nameFor(ctx, k));
+                    continue;
+                }
                 String name = WbApi.nameFor(ctx, k);
                 try {
                     // 今天已经成功过的任务不再重复请求，避免无意义的接口调用
@@ -147,7 +167,8 @@ final class WbAuto {
                     // 自动对话：活跃热力图靠它计分，Buddy 领养的前置也是它。
                     // 必须排在旅行之前 —— 没聊过的话 buddy/first 会被服务端拒。
                     boolean chatDone = WbLog.doneToday(ctx, name, "自动对话");
-                    if (tasks.contains("对话") && !chatDone) {
+                    // 「自动对话」还要图2 那个单独开关（默认关）：没开就不跑。
+                    if (tasks.contains("对话") && Prefs.wbAutoChat(ctx) && !chatDone) {
                         String txt = WbApi.chat(ctx, k, "你好");
                         boolean good = txt != null && !txt.isEmpty();
                         WbLog.add(ctx, name, "自动对话", good, 0);
@@ -258,6 +279,10 @@ final class WbAuto {
                     AppTrace.add("wb", "auto " + name + " " + t.getClass().getSimpleName());
                 }
             }
+            if (allOk) {
+                // 全部成功 → 今天不再查询（onLaunch/onResume/进页面都会提前 return）
+                Prefs.setWbAutoDay(ctx, today());
+            }
             AppTrace.add("wb", "自动执行一轮结束 allOk=" + allOk);
             return allOk;
         } finally {
@@ -265,6 +290,48 @@ final class WbAuto {
                 running = false;
             }
         }
+    }
+
+    /**
+     * 新加的账号当天不自动执行自动任务。
+     *
+     * <p>第一次见到的账号（不在「首次见面日」表里）：记下今天的日期，当天跳过；
+     * 明天起恢复正常。首次启用本功能时把当前所有账号当作老账号登记（升级当天不跳）。
+     */
+    private static java.util.Set<String> newAccountsToday(Context ctx, java.util.List<String> keys) {
+        java.util.Set<String> skip = new java.util.HashSet<>();
+        String raw = Prefs.wbAutoFirstSeen(ctx);
+        String t = today();
+        if (raw == null || raw.isEmpty()) {
+            // 首次启用：把现有账号都当老账号（日期留空），不跳
+            try {
+                org.json.JSONObject base = new org.json.JSONObject();
+                for (String k : keys) {
+                    base.put(k, "");
+                }
+                Prefs.setWbAutoFirstSeen(ctx, base.toString());
+            } catch (Throwable ignored) {
+            }
+            return skip;
+        }
+        try {
+            org.json.JSONObject seen = new org.json.JSONObject(raw);
+            boolean changed = false;
+            for (String k : keys) {
+                if (!seen.has(k)) {
+                    seen.put(k, t);      // 第一次见到 = 新账号
+                    changed = true;
+                }
+                if (t.equals(seen.optString(k, ""))) {
+                    skip.add(k);
+                }
+            }
+            if (changed) {
+                Prefs.setWbAutoFirstSeen(ctx, seen.toString());
+            }
+        } catch (Throwable ignored) {
+        }
+        return skip;
     }
 
     /** 没 Buddy 就先领养（agreement → first → 轮询 has_buddy）。 */
