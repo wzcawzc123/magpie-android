@@ -958,6 +958,20 @@ public final class Prefs {
         return (topbarMask(ctx) & bit) != 0;
     }
 
+    /**
+     * 顶栏标题（那个「Magpie」英文）是否显示。
+     *
+     * <p>单独一个布尔而不是位掩码：默认必须是「显示」，而老用户存的 mask 里
+     * 没有这一位，用掩码就得再写一次迁移。布尔默认 true 直接生效。
+     */
+    public static boolean topbarTitleOn(Context ctx) {
+        return sp(ctx).getBoolean("topbarTitle", true);
+    }
+
+    public static void setTopbarTitleOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("topbarTitle", on).apply();
+    }
+
     /** 顶栏有效胶囊数：网关(ADDR/COMPACT)只算 1 个。 */
     public static int topbarVisibleCount(int mask) {
         int n = 0;
@@ -976,7 +990,7 @@ public final class Prefs {
         return n;
     }
 
-    /** 写入前收敛到最多 3 个有效项（优先级：网关 > 插件 > 局域网 > 控制后台）。 */
+    /** 写入前收敛：ADDR/COMPACT 互斥；最多 4 个胶囊（放不下由 TopBarView 降级）。 */
     private static int sanitizeTopbarMask(int mask) {
         // ADDR / COMPACT 互斥：同时存在时只保留 COMPACT
         if ((mask & TOP_ADDR) != 0 && (mask & TOP_COMPACT) != 0) {
@@ -988,15 +1002,15 @@ public final class Prefs {
             out |= (mask & TOP_COMPACT) != 0 ? TOP_COMPACT : TOP_ADDR;
             n++;
         }
-        if ((mask & TOP_PLUGIN) != 0 && n < 3) {
+        if ((mask & TOP_PLUGIN) != 0 && n < 4) {
             out |= TOP_PLUGIN;
             n++;
         }
-        if ((mask & TOP_LAN) != 0 && n < 3) {
+        if ((mask & TOP_LAN) != 0 && n < 4) {
             out |= TOP_LAN;
             n++;
         }
-        if ((mask & TOP_CONSOLE) != 0 && n < 3) {
+        if ((mask & TOP_CONSOLE) != 0 && n < 4) {
             out |= TOP_CONSOLE;
             n++;
         }
@@ -1004,7 +1018,7 @@ public final class Prefs {
     }
 
     public static void setTopbarMask(Context ctx, int mask) {
-        // 防御性收敛：任何路径都存不出 4 个胶囊
+        // 收敛掩码（ADDR/COMPACT 互斥、最多 4 个）；放不下由组件降级处理
         int clean = sanitizeTopbarMask(mask);
         // 打上迁移标记：用户手动设过之后，别再被默认值迁移覆盖
         sp(ctx).edit().putInt("topbarMask", clean)

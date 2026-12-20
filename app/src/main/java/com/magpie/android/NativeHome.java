@@ -143,6 +143,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     /** 顶栏中间的「插件」胶囊：点一下直接进网页的插件页。 */
     private TextView pluginPill;
 
+    /** 当前顶栏组件引用（更新胶囊文案时要问它「现在是只显示图标吗」）。 */
+    private TopBarView topBar;
+
     private FrameLayout pageHost;
     private LinearLayout tabBar;
 
@@ -1113,12 +1116,11 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     }
 
     private View buildHeader() {
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        int padH = ui.dp(14), padV = ui.dp(6);
-        header.setPadding(padH, padV, ui.dp(6), padV);
-        header.setMinimumHeight(ui.dp(60));
+        // 三区顶栏组件（见 TopBarView）：左区头像+标题、中区胶囊（按优先级
+        // 自动降级）、右区 ⋮ 固定。原来手写的横向 LinearLayout 没有可收缩项，
+        // 胶囊一多/字体一大就把 ⋮ 挤出屏幕。
+        TopBarView bar = new TopBarView(this);
+        topBar = bar;
 
         avatar = new ImageView(this);
         avatar.setImageResource(R.drawable.ic_magpie_bird);
@@ -1127,7 +1129,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         av.setShape(GradientDrawable.OVAL);
         av.setColor(ui.col(M3.PRIMARY_CONTAINER));
         avatar.setBackground(av);
-        header.addView(avatar, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34)));
+        // 头像由组件左区负责摆放
         // 无障碍：图标按钮要念得出来
         avatar.setContentDescription("喜鹊图标，长按可自定义顶栏");
         // 34dp 的图标小于无障碍建议的 48dp：热区往外撑 7dp，视觉不变
@@ -1149,12 +1151,12 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = ui.dp(10);
         tlp.rightMargin = ui.dp(6);
-        header.addView(titles, tlp);
-        // 弹性空隙：把右侧胶囊推到最右（标题不再吃 weight，靠它顶位）
-        header.addView(new View(this), new LinearLayout.LayoutParams(0,
-                ui.dp(1), 1f));
+        // 标题列由组件左区负责摆放（tlp 的边距合进组件内部间距）
+        // 弹性空隙不再需要：中区自己吃剩余宽度
 
         TextView title = ui.textFixed("Magpie", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
+        // 「自定义顶栏」里的 Magpie 文字开关：关掉只留喜鹊图标和运行状态
+        title.setVisibility(Prefs.topbarTitleOn(this) ? View.VISIBLE : View.GONE);
         // 大字体/窄屏时宁可省略号，也不逐字换行
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1207,7 +1209,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // （用户实测「网关两个字都不显示了」）。
         if (Prefs.topbarOn(this, Prefs.TOP_ADDR)
                 || Prefs.topbarOn(this, Prefs.TOP_COMPACT)) {
-            header.addView(gwPill, glp);
+            bar.addPill(gwPill, TopBarView.Priority.HIGH,
+                    visible -> pillText(gwPill, headerGw, visible));
         }
 
         // 中间的「插件」胶囊：和「局域网」同一套样式，点一下直接开网页的
@@ -1222,7 +1225,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         LinearLayout.LayoutParams plp = ui.wrap();
         plp.rightMargin = ui.dp(4);
         if (Prefs.topbarOn(this, Prefs.TOP_PLUGIN)) {
-            header.addView(pluginPill, plp);
+            bar.addPill(pluginPill, TopBarView.Priority.MEDIUM,
+                    visible -> pillText(pluginPill, "插件", visible));
         }
 
         lanPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
@@ -1234,7 +1238,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         LinearLayout.LayoutParams llp = ui.wrap();
         llp.rightMargin = ui.dp(2);
         if (Prefs.topbarOn(this, Prefs.TOP_LAN)) {
-            header.addView(lanPill, llp);
+            bar.addPill(lanPill, TopBarView.Priority.LOW,
+                    visible -> pillText(lanPill, headerLan, visible));
         }
 
         // 「后台」胶囊（默认隐藏，用户可在长按图标里打开）
@@ -1250,7 +1255,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             consolePill.setOnClickListener(v -> openWebUi());
             LinearLayout.LayoutParams clp = ui.wrap();
             clp.rightMargin = ui.dp(2);
-            header.addView(consolePill, clp);
+            bar.addPill(consolePill, TopBarView.Priority.LOWEST,
+                    visible -> pillText(consolePill, "后台", visible));
         }
 
         TextView menu = ui.textFixed("\u22EE", Ui.SP_SUBTITLE, M3.ON_SURFACE_VARIANT, true);
@@ -1261,15 +1267,42 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         menu.setBackground(ui.iconButtonBg());
         menu.setContentDescription("更多菜单");
         menu.setOnClickListener(v -> showMenu());
-        header.addView(menu, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        // ⋮ 进右区：组件测量时最先预留，永不参与挤压
+        menu.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        bar.setTrailing(menu);
         excludeFromGestures(menu);
+        bar.setLeading(avatar, titles);
+        // 顶栏整条不参与左右滑切页：胶囊区在极窄时会变成可横滚的，
+        // 交给页面手势的话两边会互相抢。
+        excludeFromGestures(bar);
 
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        wrap.addView(header);
+        wrap.addView(bar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return wrap;
+    }
+
+    /**
+     * 设置胶囊文案：组件降级到「只显示图标」时把文字清空、文案转进无障碍描述。
+     *
+     * <p>动态文案（网关地址、局域网/本机）由 updateHeader 改，静态文案由
+     * buildHeader 挂上去，两条路都走这里，才不会出现「降级了但文字又回来了」。
+     */
+    private void pillText(TextView pill, String full, boolean showText) {
+        if (pill == null) {
+            return;
+        }
+        String text = full == null ? "" : full;
+        if (showText) {
+            pill.setText(text);
+            pill.setContentDescription(null);
+        } else {
+            pill.setText("");
+            pill.setContentDescription(text);
+        }
     }
 
     private int selectableItemBackground() {
@@ -1687,12 +1720,13 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         String gwShow = Prefs.topbarOn(this, Prefs.TOP_COMPACT) ? "网关" : gw;
         if (force || !gwShow.equals(headerGw)) {
             headerGw = gwShow;
-            gwPill.setText(gwShow);
+            // 组件降级到「只图标」时这里要跟着不写字，否则文字会回来把 ⋮ 再挤走
+            pillText(gwPill, gwShow, topBar == null || topBar.pillsShowText());
         }
         String lan = Prefs.lan(this) ? "局域网" : "本机";
         if (force || !lan.equals(headerLan)) {
             headerLan = lan;
-            lanPill.setText(lan);
+            pillText(lanPill, lan, topBar == null || topBar.pillsShowText());
         }
 
         // syncNotification 内部已按状态翻转去重（lastNotifAlive），
@@ -2634,6 +2668,18 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
     /** 带百分比进度条的诊断流程。 */
     private void runDiagnose() {
+        // 顶栏自检：遍历「宽度 × 字号 × 胶囊数」组合，断言 ⋮ 始终落在组件内。
+        // 规格要求至少在这里跑一遍（结果写 AppTrace，随诊断包一起带走）。
+        try {
+            // 必须主线程：View.measure/layout 不能在后台线程跑
+            runOnUiThread(() -> {
+                try {
+                    TopBarView.selfCheck(NativeHome.this);
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
         // 自建对话框：标题 + 百分比大字 + 进度条 + 当前步骤
         final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
                 .setTitle("正在诊断…")
