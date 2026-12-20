@@ -441,7 +441,7 @@ final class CheckinPanel {
                     continue;
                 }
                 if (today.equals(NativeData.str(c, "day", ""))
-                        && !"failed".equals(NativeData.str(c, "outcome", ""))
+                        && !Checkins.notClaimed(NativeData.str(c, "outcome", ""))
                         && !NativeData.flag(c, "again")) {
                     String at = NativeData.str(c, "at", "");
                     if (at.isEmpty()) {

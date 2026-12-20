@@ -175,7 +175,9 @@ final class Checkins {
                 String day = NativeData.str(c, "day", "");
                 String outcome = NativeData.str(c, "outcome", "");
                 boolean again = NativeData.flag(c, "again");
-                if (today.equals(day) && !"failed".equals(outcome) && !again) {
+                // 口径统一到 notClaimed：captcha / own-app / ineligible 之类
+                // 都不是「已签到」，以前只认 failed 会把它们当签完（01 #P2-9）
+                if (today.equals(day) && !notClaimed(outcome) && !again) {
                     return "done";
                 }
             }
@@ -207,10 +209,19 @@ final class Checkins {
         if (!r.ok()) {
             return r.why();
         }
-        // 200 不等于签到成功：插件型签到在响应体里逐账号回报，
-        // outcome / ok 可能写着 failed。原来完全不看 body，
-        // UI 照样 toast「签到完成」并计入成功数。
-        String fail = checkinFailure(r.json());
+        // 200 不等于签到成功：插件型签到在响应体里**逐账号**回报。
+        //
+        // 关键坑：内核 `/api/usage/plugin-checkin` 返回的是**顶层 JSON 数组**
+        // （[{"user":…,"outcome":"failed","msg":…}, …]），而 Result.json()
+        // 只能解析对象 —— 数组解析出来是 null，于是 checkinFailure(null) 返回
+        // 空串，UI 一律 toast「签到完成」。百度/讯飞明明 failed 却报成功就是这条。
+        String fail;
+        org.json.JSONArray arr = r.array();
+        if (arr != null) {
+            fail = checkinFailureArray(arr);
+        } else {
+            fail = checkinFailure(r.json());
+        }
         if (!fail.isEmpty()) {
             return fail;
         }
@@ -228,6 +239,42 @@ final class Checkins {
      * <p>兼容几种形状：直接是数组、{@code {"results":[...]}}、
      * 或单个对象里的 {@code ok:false} / {@code outcome:"failed"}。
      */
+    /** 数组形状的签到结果（内核 plugin-checkin 就是这种）。 */
+    static String checkinFailureArray(org.json.JSONArray arr) {
+        return scanFailed(arr);
+    }
+
+    /**
+     * 这个 outcome 是不是「没签成功」。
+     *
+     * <p>不能只认 failed：内核还会回报 captcha（要过验证码）、own-app（只能
+     * 在官方 App 里签）、inactive / ineligible（这账号没有可签活动）、
+     * need-session（缺网页会话）、expired（登录过期）。这些都不是「已签到」，
+     * 但旧代码只把 failed 当失败，其余一律算成功 —— ZCode 那种 captcha 会
+     * 被显示成「已签到」，用户以为签完了其实没有。
+     */
+    static boolean notClaimed(String outcome) {
+        if (outcome == null) {
+            return false;
+        }
+        String o = outcome.trim().toLowerCase(java.util.Locale.US);
+        if (o.isEmpty()) {
+            return false;
+        }
+        for (String bad : NOT_CLAIMED) {
+            if (o.equals(bad)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final String[] NOT_CLAIMED = {
+            "failed", "fail", "error", "captcha", "own-app", "ownapp", "inactive",
+            "ineligible", "need-session", "needsession", "expired", "blocked",
+            "unsupported", "no-plan", "noplan", "skipped", "pending"
+    };
+
     static String checkinFailure(org.json.JSONObject o) {
         if (o == null) {
             return "";
@@ -275,14 +322,9 @@ final class Checkins {
         if (it == null) {
             return "";
         }
-        boolean failed = false;
-        String outcome = it.optString("outcome", "");
-        if (outcome.equalsIgnoreCase("failed") || outcome.equalsIgnoreCase("error")
-                || outcome.equalsIgnoreCase("fail")) {
-            failed = true;
-        }
+        boolean failed = notClaimed(it.optString("outcome", ""));
         String status = it.optString("status", "");
-        if (status.equalsIgnoreCase("failed") || status.equalsIgnoreCase("error")) {
+        if (notClaimed(status)) {
             failed = true;
         }
         if (it.has("failed") && it.optBoolean("failed", false)) {
@@ -640,7 +682,7 @@ final class Checkins {
                 any = true;
                 String day = NativeData.str(r, "day", "");
                 String outcome = NativeData.str(r, "outcome", "");
-                if (today.equals(day) && !"failed".equals(outcome)) {
+                if (today.equals(day) && !notClaimed(outcome)) {
                     done = true;
                     break;
                 }
@@ -674,7 +716,7 @@ final class Checkins {
                     continue;
                 }
                 if (today.equals(NativeData.str(r, "day", ""))
-                        && !"failed".equals(NativeData.str(r, "outcome", ""))) {
+                        && !notClaimed(NativeData.str(r, "outcome", ""))) {
                     return NativeData.str(r, "at", "");
                 }
             }

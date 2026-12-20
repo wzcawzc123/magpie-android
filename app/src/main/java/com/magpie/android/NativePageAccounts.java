@@ -1668,15 +1668,22 @@ final class NativePageAccounts extends NativePage {
                 String outcome = NativeData.str(c, "outcome", "");
                 // 不可签的状态：这些不是「今天还没签」，而是这家根本没有可签的活动。
                 // 例：ZCode 的 outcome=inactive + msg「no ZCode gift plan to claim」。
+                // 注意：这里**不能**用 Checkins.notClaimed。failed 是「签了但失败」，
+                // 按钮得留着让用户重试；只有 captcha/own-app/inactive/ineligible
+                // 这类「这家本来就没法签」才计入不可签（全部不可签才隐藏按钮）。
                 if (isNotCheckinable(outcome)) {
                     notApplicable++;
                     continue;
                 }
-                // 已签判定：day 是今天 且 outcome 不是 failed。
+                // 已签判定：day 是今天 且 outcome 不属于「没签成功」。
                 // **不看 again** —— again 只说「上游口径不确定、稍后再问」，
-                // 不代表没签。Loomy 就是 outcome=done + again=true + msg
-                //「每日赠送积分已刷新」，按旧逻辑会被判成未签。
-                if (today.equals(day) && !"failed".equals(outcome)) {
+                // 不代表没签。
+                //
+                // 这里原来只把 failed 当失败，于是 captcha / own-app /
+                // inactive / need-session / expired 全被算成「已签到」：
+                // 百度签到接口报错（outcome=failed 但现在能认出来了）、
+                // ZCode 要过验证码（outcome=captcha）都会被显示成签完了。
+                if (today.equals(day) && !Checkins.notClaimed(outcome)) {
                     doneCount++;
                 }
             }
@@ -1780,7 +1787,11 @@ final class NativePageAccounts extends NativePage {
                 host.post(() -> {
                     checkinBusy.remove(providerId);
                     if (err != null) {
+                        // 失败也要刷新：内核已经落盘了这次的结果（outcome=failed），
+                        // 不重读的话按钮和卡片上的文字还是旧的，用户看不到变化。
+                        checkinState = out[0] != null ? out[0] : checkinState;
                         host.toastPublic("签到失败：" + err);
+                        refresh(true);
                     } else {
                         checkinState = out[0];
                         host.toastPublic("签到完成");
