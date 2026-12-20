@@ -274,15 +274,10 @@ public class UpdateActivity extends Activity {
     }
 
     private void showTestResult(String result) {
-        AlertDialog d = new AlertDialog.Builder(this)
-                .setTitle(R.string.update_test_result)
-                .setMessage(result)
-                .setPositiveButton(android.R.string.ok, null)
-                .create();
-        // 检测结果要让用户看到：点外部不再静默关掉
-        d.setCanceledOnTouchOutside(false);
-        d.setCancelable(false);
-        d.show();
+        // 用项目自己的弹层（圆角 + 统一底色 + 渐变主按钮），
+        // 不再用系统 AlertDialog 的直角白框
+        Dlg.show(this, theme, getString(R.string.update_test_result), result, null,
+                "确定", null, null, null);
     }
 
     private int dp(int v) {
@@ -471,15 +466,11 @@ public class UpdateActivity extends Activity {
         if (busy || Updater.isRunning()) {
             return;
         }
-        AlertDialog d = new AlertDialog.Builder(this)
-                .setMessage(R.string.update_confirm_rollback)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d2, w) -> doRollback())
-                .create();
-        // 回滚是不可逆操作：必须明确点「取消」或「确定」
-        d.setCanceledOnTouchOutside(false);
-        d.setCancelable(false);
-        d.show();
+        // 回滚不可逆：统一样式的弹层，且必须明确点「回滚」或「取消」
+        Dlg.buttonsOnly(Dlg.show(this, theme, getString(R.string.update_rollback),
+                getString(R.string.update_confirm_rollback), null,
+                "回滚", this::doRollback,
+                new String[]{"取消"}, new Runnable[]{null}));
     }
 
     private void doRollback() {

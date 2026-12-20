@@ -212,16 +212,24 @@ final class UpdateMirror {
     /** 自定义更新源输入框：空=GitHub 官方，否则必须是 http(s):// 前缀（自动补尾 /）。 */
     private static void showCustomInput(final Activity act, final String current,
                                         final Consumer<String> onSaved) {
+        final Ui ui = new Ui(act);
         final EditText input = new EditText(act);
         input.setSingleLine(true);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(current == null ? "" : current);
         input.setHint(customHint());
-        new android.app.AlertDialog.Builder(act)
-                .setTitle(R.string.update_change_source)
-                .setView(input)
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
+        input.setTextColor(ui.col(M3.ON_SURFACE));
+        input.setHintTextColor(ui.col(M3.ON_SURFACE_VARIANT));
+        input.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 12));
+        input.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
+
+        // 和全站弹层同一套：不再用系统 AlertDialog 的直角白框
+        Dlg.show(act, ui, act.getString(R.string.update_change_source),
+                "空 = GitHub 官方；填自定义地址要带 http(s)://，末尾斜杠会自动补上。",
+                box -> box.addView(input, ui.matchWrap(0)),
+                "保存",
+                () -> {
                     String p = normalizePrefix(input.getText().toString());
                     if (p == null) {
                         Toast.makeText(act, "无效的更新源：需为空或 http(s):// 前缀",
@@ -229,15 +237,13 @@ final class UpdateMirror {
                         return;
                     }
                     Prefs.setShellMirror(act, p);
-                    Toast.makeText(act,
-                            act.getString(R.string.update_mirror_switched, "自定义"),
+                    Toast.makeText(act, p.isEmpty() ? "已恢复官方源" : "已设置：" + p,
                             Toast.LENGTH_SHORT).show();
                     if (onSaved != null) {
                         onSaved.accept(p);
                     }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                },
+                new String[]{"取消"}, new Runnable[]{null});
     }
 
     /** 规范化：空=官方；必须 http(s):// 且不以 / 结尾补 /；不合法返回 null。 */
