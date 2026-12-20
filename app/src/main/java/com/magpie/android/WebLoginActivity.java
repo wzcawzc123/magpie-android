@@ -168,8 +168,10 @@ public final class WebLoginActivity extends Activity {
                 // 记下耗时，方便判断它有没有成为开页卡顿的来源。
                 long t0 = android.os.SystemClock.elapsedRealtime();
                 baselineToken = readMclawCookie(url);
-                AppTrace.add("login", "基线 cookie 读取 "
-                        + (android.os.SystemClock.elapsedRealtime() - t0) + "ms");
+                long baseCost = android.os.SystemClock.elapsedRealtime() - t0;
+                AppTrace.add("login", "基线 cookie 读取 " + baseCost + "ms");
+                android.util.Log.i("MagpieLogin", "baseline cookie read " + baseCost + "ms thread="
+                        + Thread.currentThread().getName());
             } else {
                 // localStorage 那条路只能异步 evaluateJavascript 读，
                 // 这里拿不到同步值。留 null 表示「首次读到的就接受」——
@@ -209,6 +211,9 @@ public final class WebLoginActivity extends Activity {
                             // 埋点：诊断里能直接看到「读库耗时 + 线程名」，
                             // 用来确认确实不在主线程（main 会显示成 main）
                             AppTrace.add("login", "cookie 读取 " + cost + "ms 线程="
+                                    + Thread.currentThread().getName());
+                            // 同时进 logcat：诊断面板只能在 App 内看，logcat 才能外部核对
+                            android.util.Log.i("MagpieLogin", "poll cookie read " + cost + "ms thread="
                                     + Thread.currentThread().getName());
                             final String got = c;
                             ui.post(new Runnable() {
