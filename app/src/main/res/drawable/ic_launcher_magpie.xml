@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用图标：奶油底圆角方块 + 网页后台那只喜鹊。
+     用 layer-list 而不是自适应图标：manifest 的 icon 是 @drawable/，
+     minSdk 24 又要求 API 25 及以下也能用，自适应图标（mipmap-anydpi-v26）
+     在这条路径上不会被采用，还得配一套 PNG。矢量在这条链上全版本可用。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#FDFCF8" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="20dp"
+        android:drawable="@drawable/ic_magpie_mark"
+        android:left="20dp"
+        android:right="20dp"
+        android:top="20dp" />
+</layer-list>

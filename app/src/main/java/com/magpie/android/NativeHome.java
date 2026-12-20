@@ -1149,15 +1149,12 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             }
         });
 
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        // 标题优先：WRAP 占位（不被压扁），但限制最大宽度防止极端情况溢出。
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.leftMargin = ui.dp(10);
-        tlp.rightMargin = ui.dp(6);
-        // 标题列由组件左区负责摆放（tlp 的边距合进组件内部间距）
-        // 弹性空隙不再需要：中区自己吃剩余宽度
+        // 左区改成「喜鹊 + 状态行」竖排：绿点和「运行中」挂在喜鹊下面，
+        // 右边的 Magpie 文字单独一列。原来状态在标题下面，视觉上离图标太远。
+        LinearLayout leadingBox = new LinearLayout(this);
+        leadingBox.setOrientation(LinearLayout.VERTICAL);
+        leadingBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        leadingBox.addView(avatar);
 
         TextView title = ui.textFixed("Magpie", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         // 「自定义顶栏」里的 Magpie 文字开关：关掉只留喜鹊图标和运行状态
@@ -1170,9 +1167,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             title.setMaxWidth(Math.round(sw * 0.42f));
         } catch (Throwable ignored) {
         }
-        titles.addView(title);
-
+        // 状态行（绿点 + 运行中）挂到喜鹊下面
         LinearLayout stateRow = ui.row();
+        stateRow.setGravity(Gravity.CENTER_HORIZONTAL);
         stateRow.setLayoutParams(ui.matchWrap(2));
         stateDot = new View(this);
         stateDot.setBackgroundResource(R.drawable.dot_off);
@@ -1183,7 +1180,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         LinearLayout.LayoutParams slp = ui.wrap();
         slp.leftMargin = ui.dp(6);
         stateRow.addView(stateText, slp);
-        titles.addView(stateRow);
+        leadingBox.addView(stateRow);
 
         gwPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(gwPill, R.drawable.ic_gauge, Pastel.SKY);
@@ -1276,7 +1273,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         menu.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         bar.setTrailing(menu);
         excludeFromGestures(menu);
-        bar.setLeading(avatar, titles);
+        bar.setLeading(leadingBox, title);
         // 顶栏整条不参与左右滑切页：胶囊区在极窄时会变成可横滚的，
         // 交给页面手势的话两边会互相抢。
         excludeFromGestures(bar);
@@ -1304,9 +1301,45 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         if (showText) {
             pill.setText(text);
             pill.setContentDescription(null);
+            scalePillIcon(pill, 13);
         } else {
+            // 只显示图标时把图标放大一号：原来文字去掉、图标还是 13dp，
+            // 胶囊缩成一颗小点，周围一圈空白很难看。
             pill.setText("");
             pill.setContentDescription(text);
+            scalePillIcon(pill, 20);
+        }
+    }
+
+    /**
+     * 换胶囊图标的显示尺寸（复用同一个 drawable，保留它的配色）。
+     *
+     * <p>pastelPill 把图标按固定 13dp 挂成 compound drawable，这里只改
+     * bounds 再重新挂一次 —— 颜色 filter 是挂在 drawable 上的，会一起保留。
+     */
+    private void scalePillIcon(TextView pill, int sizeDp) {
+        try {
+            android.graphics.drawable.Drawable d = null;
+            android.graphics.drawable.Drawable[] rel = pill.getCompoundDrawablesRelative();
+            if (rel != null && rel.length > 0) {
+                d = rel[0];
+            }
+            if (d == null) {
+                android.graphics.drawable.Drawable[] abs = pill.getCompoundDrawables();
+                if (abs != null && abs.length > 0) {
+                    d = abs[0];
+                }
+            }
+            if (d == null) {
+                return;
+            }
+            int s = ui.dp(sizeDp);
+            if (d.getBounds().width() == s && d.getBounds().height() == s) {
+                return;   // 已经是这个尺寸，别反复 set（每次都会触发重排）
+            }
+            d.setBounds(0, 0, s, s);
+            pill.setCompoundDrawablesRelative(d, null, null, null);
+        } catch (Throwable ignored) {
         }
     }
 

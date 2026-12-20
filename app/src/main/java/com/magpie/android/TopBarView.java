@@ -233,12 +233,48 @@ final class TopBarView extends ViewGroup {
         return STEP_SCROLL;
     }
 
-    /** 把某一阶梯的降级实际作用到胶囊上（幂等：状态没变就不动，避免无谓重排）。 */
+    /**
+     * 把某一阶梯的降级实际作用到胶囊上（幂等：状态没变就不动，避免无谓重排）。
+     *
+     * <p>顺序按用户的观感调的：**先按优先级藏，藏到只剩重要的两个还放不下，
+     * 才让剩下的变纯图标**。原来照规格先图标化再藏，结果是「网关地址显全
+     * 长度」时三个胶囊一起变成三个光秃秃的小圆圈，很难看；而先藏掉局域网/
+     * 控制后台，同样宽度下「网关 + 插件」还能带着文字排下来。
+     */
     private void applyLevel(int step) {
         boolean tight = step >= 1;
-        boolean iconOnly = step >= 2;
-        // 3→藏 1 个，4→藏 2 个，5→藏 3 个
-        int hideN = step >= 3 ? Math.min(3, step - 2) : 0;
+        boolean iconOnly;
+        int hideN;
+        switch (step) {
+            case 0:
+                hideN = 0;
+                iconOnly = false;
+                break;
+            case 1:              // 收紧内边距
+                hideN = 0;
+                iconOnly = false;
+                break;
+            case 2:              // 藏 LOWEST（控制后台）
+                hideN = 1;
+                iconOnly = false;
+                break;
+            case 3:              // 藏 LOW（局域网）
+                hideN = 2;
+                iconOnly = false;
+                break;
+            case 4:              // 剩下的只显示图标
+                hideN = 2;
+                iconOnly = true;
+                break;
+            case 5:              // 再藏 MEDIUM（插件）
+                hideN = 3;
+                iconOnly = true;
+                break;
+            default:             // 6：横滚
+                hideN = 3;
+                iconOnly = true;
+                break;
+        }
         int gap = tight ? dp(6) : dp(10);
 
         for (Pill p : pills) {
@@ -256,6 +292,12 @@ final class TopBarView extends ViewGroup {
                 int l = tight ? dp(6) : dp(10);
                 if (tv.getPaddingLeft() != l || tv.getPaddingRight() != l) {
                     tv.setPadding(l, dp(5), l, dp(5));
+                }
+                if (iconOnly) {
+                    // 只图标时给对称内边距，圆底看着像一颗图标按钮，不是瘪掉的点
+                    if (tv.getPaddingTop() != dp(8)) {
+                        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    }
                 }
                 boolean textVisible = !iconOnly;
                 if (p.tagTextVisible == null || p.tagTextVisible != textVisible) {
