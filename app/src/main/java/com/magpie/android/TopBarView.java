@@ -1,9 +1,8 @@
 package com.magpie.android;
 
 import android.content.Context;
-import android.graphics.Typeface;
-import android.util.AttributeSet;
-import android.util.TypedValue;
+import android.text.Layout;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,533 +12,308 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 顶栏组件：三区布局，两头固定、中间按优先级降级，保证右上角动作按钮永不被挤出。
- *
- * <p>为什么要有这个组件：原来 NativeHome 里手写的顶栏是纯横向 LinearLayout，
- * 除标题和弹性空隙外没有任何可收缩项。窄屏、字体放大、或者四个胶囊全开时，
- * 固有总宽超过屏宽，LinearLayout 不会丢子项，只会把排在最后的 ⋮ 推出屏幕 ——
- * 菜单是设置/后台/备份的入口，挤没了等于功能入口丢失。
- *
- * <p>布局规则（写死在组件里，页面只管塞内容）：
- * <ul>
- *   <li>左区 {@link #setLeading}：头像 + 标题列。标题单行省略号，可收缩。</li>
- *   <li>中区 {@link #addPill}：胶囊，带优先级；吃剩余空间，放不下按规则降级。</li>
- *   <li>右区 {@link #setTrailing}：固定动作（例如 ⋮）。测量时最先预留，永不参与挤压。</li>
- * </ul>
- *
- * <p>降级顺序（每降一级重算，直到放得下）：
- * <ol>
- *   <li>胶囊内边距收紧（10dp → 6dp）</li>
- *   <li>胶囊只显示图标（文字隐藏，配 {@link PillContent}）</li>
- *   <li>按优先级从低到高隐藏胶囊（LOWEST → LOW → MEDIUM；HIGH 永不隐藏）</li>
- *   <li>中区横滚（此时才启用横向滚动，平时不拦截手势）</li>
- * </ol>
- *
- * <p>所有尺寸都用 dp 计算；宽度变化（折叠屏展开/收起、分屏）会重新走一遍
- * 降级，不沿用上次结论。
- */
+/** 顶栏：按完整文案选择排法，再一次性应用。菜单固定，不横滚。 */
 final class TopBarView extends ViewGroup {
+    enum Priority { HIGH, MEDIUM, LOW, LOWEST }
 
-    /** 胶囊优先级：决定降级时谁先被藏。 */
-    enum Priority {
-        HIGH, MEDIUM, LOW, LOWEST
-    }
-
-    /**
-     * 胶囊的「图标 + 文字」与「仅图标」两种形态切换。
-     *
-     * <p>组件不知道胶囊具体长什么样（现有 pastelPill 是 compound drawable
-     * + 文字），所以把这个动作交给页面提供：实现里把文字清空、保留图标，
-     * 文案塞进 contentDescription 供无障碍朗读。
-     */
-    interface PillContent {
-        void setTextVisible(boolean visible);
-    }
-
-    private static final int PAD_H = 14;      // 左右留白 dp
-    private static final int PAD_V = 6;
-    private static final int FIXED_MIN_H = 60; // 顶栏最小高度 dp
-
-    private View leading;
-    private View titleBox;
-    private View trailing;
-
-    /** 标题让位的通知口（第 2 级）：页面负责真正藏/显示标题文字。 */
-    private TitleToggle titleToggle;
-
-    /** 网关地址自动精简的通知口（第 1 级）。 */
-    private Compactor compactor;
-
-    private final LinearLayout pillRow;
-
+    private View avatar, menu, dot;
+    private TextView title, status;
+    private final LinearLayout titles, stateRow, pillRow;
     private final List<Pill> pills = new ArrayList<>();
-
-    /** 当前降级阶梯（-1 = 还没量过）。 */
-    private int lastLevel = -1;
-    /** 上次测量的可用宽度：宽度变了才允许把降级「往回退」。 */
-    private int lastAvailW = -1;
-
-    static final class Pill {
-        final View view;
-        final Priority priority;
-        final PillContent content;
-        /** 当前是否处于「显示文字」状态：只在真的变了才回调，避免每帧刷文案。 */
-        Boolean tagTextVisible;
-
-        Pill(View view, Priority priority, PillContent content) {
-            this.view = view;
-            this.priority = priority;
-            this.content = content;
-        }
-    }
+    private boolean showBrand;
+    private int statusGap;
+    private int step;
 
     TopBarView(Context ctx) {
         super(ctx);
-        setWillNotDraw(true);
-
+        setPadding(dp(14), dp(6), dp(6), dp(6));
+        titles = new LinearLayout(ctx);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        stateRow = new LinearLayout(ctx);
+        stateRow.setGravity(Gravity.CENTER_VERTICAL);
         pillRow = new LinearLayout(ctx);
-        pillRow.setOrientation(LinearLayout.HORIZONTAL);
-        pillRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        // 不做横滚：按用户要求，胶囊放不下时靠「精简地址 / 藏标题 / 藏胶囊」
-        // 解决，绝不横向滚动。这里就是一个普通容器。
-        addView(pillRow, new LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-
-        int ph = dp(PAD_H);
-        int pv = dp(PAD_V);
-        setPadding(ph, pv, dp(6), pv);
+        addView(titles, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        addView(pillRow, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
     }
 
-    // ------------------------------------------------------------------
-    // 页面侧 API
-    // ------------------------------------------------------------------
+    void setLeading(View icon, TextView name, View indicator, TextView state,
+                    boolean showName, Ui ui) {
+        avatar = icon;
+        title = name;
+        dot = indicator;
+        status = state;
+        showBrand = showName;
+        statusGap = ui.dp(4);
+        addView(avatar);
+        // 竖向 LinearLayout 默认给子项 MATCH_PARENT。两行均须按自身内容测量，
+        // 否则较短的状态行会决定整列宽度，品牌名即使旁边有空位也只剩 Ma…。
+        title.setSingleLine(true);
+        title.setEllipsize(null);
+        status.setSingleLine(true);
+        titles.addView(title, ui.wrap());
+        stateRow.addView(dot, ui.dp(6), ui.dp(6));
+        LinearLayout.LayoutParams textParams = ui.wrap();
+        textParams.leftMargin = statusGap;
+        stateRow.addView(status, textParams);
+        titles.addView(stateRow, ui.wrap());
+    }
 
-    /** 左区：头像（固定） + 标题列（可收缩）。两个都要给。 */
-    void setLeading(View avatar, View titleColumn) {
-        this.leading = avatar;
-        this.titleBox = titleColumn;
-        if (avatar != null) {
-            addView(avatar);
+    void setTrailing(View action) {
+        menu = action;
+        addView(menu);
+    }
+
+    private static final class Pill {
+        final TextView view;
+        final Priority priority;
+        final String compact;
+        final int drawableGap;
+        String label;
+        int fullWidth, shortWidth, iconWidth;
+
+        Pill(TextView view, Priority priority, String compact) {
+            this.view = view;
+            this.priority = priority;
+            this.compact = compact;
+            label = view.getText().toString();
+            drawableGap = view.getCompoundDrawablePadding();
         }
-        if (titleColumn != null) {
-            addView(titleColumn);
+
+        void measureLabels() {
+            android.graphics.drawable.Drawable icon = view.getCompoundDrawables()[0];
+            iconWidth = icon == null ? 0 : icon.getBounds().width();
+            int prefix = iconWidth + (icon == null ? 0 : drawableGap);
+            fullWidth = prefix + textWidth(view, label);
+            shortWidth = compact == null ? fullWidth : prefix + textWidth(view, compact);
         }
     }
 
-    /** 右区：固定动作，例如 ⋮。测量时最先预留。 */
-    void setTrailing(View v) {
-        this.trailing = v;
-        if (v != null) {
-            addView(v);
+    void addPill(TextView view, Priority priority, String compact) {
+        view.setSingleLine(true);
+        pills.add(new Pill(view, priority, compact));
+        pillRow.addView(view, LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    void setPillLabel(TextView view, String label) {
+        for (Pill p : pills) {
+            if (p.view == view && !TextUtils.equals(p.label, label)) {
+                p.label = label;
+                requestLayout();
+                return;
+            }
         }
     }
 
-    /**
-     * 标题让位通知。
-     *
-     * <p>为什么不让组件直接 setVisibility：标题的可见性还有用户自己的
-     * 「Magpie 文字」开关在管，组件强制 VISIBLE 会把用户的选择覆盖掉。
-     * 这里只说「现在需要让位 / 现在不用了」，最终显隐页面定。
-     */
-    interface TitleToggle {
-        void setHidden(boolean hidden);
+    private static int textWidth(TextView v, CharSequence text) {
+        return (int) Math.ceil(Layout.getDesiredWidth(text, v.getPaint()));
     }
 
-    void setTitleToggle(TitleToggle t) {
-        this.titleToggle = t;
-    }
+    /** 只用像素宽度做选择。上次是否隐藏、状态行曾经多宽，都不参与这次判断。 */
+    static final class Fit {
+        static final int COMPACT = 1, DOT = 2, TIGHT = 3, ICONS = 6, LAST = 7;
 
-    /**
-     * 地址精简通知：组件发现放不下时先让页面把 127.0.0.1:3425 换成「网关」。
-     *
-     * <p>为什么交给页面：文案归页面管（用户可能自己选了「精简网关」），
-     * 组件只负责说「现在需要精简 / 现在不用了」。
-     */
-    interface Compactor {
-        void set(boolean compacted);
-    }
-
-    void setAddressCompactor(Compactor c) {
-        this.compactor = c;
-    }
-
-    /** 中区：加一个胶囊。 */
-    void addPill(View pill, Priority priority, PillContent content) {
-        if (pill == null) {
-            return;
+        static int labelWidth(int brand, int state, int dot, int gap, int level) {
+            return level >= DOT ? dot : Math.max(brand, dot + gap + state);
         }
-        pills.add(new Pill(pill, priority, content));
-        pillRow.addView(pill);
+
+        static boolean visible(Priority priority, int level) {
+            switch (priority) {
+                case LOWEST: return level < 4;
+                case LOW: return level < 5;
+                case MEDIUM: return level < LAST;
+                default: return true;
+            }
+        }
+
+        static int choose(int available, int brand, int state, int dot, int gap, int[] widths) {
+            for (int level = 0; level <= LAST; level++) {
+                if (labelWidth(brand, state, dot, gap, level) + widths[level] <= available) {
+                    return level;
+                }
+            }
+            return LAST;
+        }
     }
 
-    /**
-     * 胶囊当前是否显示文字（降级到第 6 级「只图标」起是 false）。
-     *
-     * <p>阈值跟着阶梯走：阶梯 6 才图标化，之前一直是带文字的。
-     */
-    boolean pillsShowText() {
-        return lastLevel < 6;
+    private final int[] widths = new int[Fit.LAST + 1];
+
+    private int pillPadding(int level) { return dp(level >= Fit.TIGHT ? 6 : 10); }
+    private int pillGap(int level) { return dp(level >= Fit.TIGHT ? 2 : 4); }
+
+    private void measureCandidates() {
+        for (Pill p : pills) p.measureLabels();
+        for (int level = 0; level <= Fit.LAST; level++) {
+            int total = 0;
+            for (Pill p : pills) {
+                if (!Fit.visible(p.priority, level)) continue;
+                int body = level >= Fit.ICONS ? p.iconWidth
+                        : level >= Fit.COMPACT ? p.shortWidth : p.fullWidth;
+                if (total > 0) total += pillGap(level);
+                total += Math.max(p.view.getMinimumWidth(), body + 2 * pillPadding(level));
+            }
+            widths[level] = total;
+        }
     }
 
-    /** 当前有内容吗（三区都没配也别白占高度）。 */
-    boolean isEmpty() {
-        return leading == null && titleBox == null && trailing == null && pills.isEmpty();
+    private void applyLayout(int level) {
+        boolean dotOnly = level >= Fit.DOT;
+        boolean icons = level >= Fit.ICONS;
+        title.setVisibility(showBrand && !dotOnly ? VISIBLE : GONE);
+        status.setVisibility(dotOnly ? GONE : VISIBLE);
+        if (dotOnly && !TextUtils.equals(dot.getContentDescription(), status.getText())) {
+            dot.setContentDescription(status.getText());
+        } else if (!dotOnly && dot.getContentDescription() != null) {
+            dot.setContentDescription(null);
+        }
+        LinearLayout.LayoutParams row = (LinearLayout.LayoutParams) stateRow.getLayoutParams();
+        int margin = title.getVisibility() == VISIBLE ? dp(2) : 0;
+        if (row.topMargin != margin) {
+            row.topMargin = margin;
+            stateRow.setLayoutParams(row);
+        }
+        pillRow.setGravity(Gravity.CENTER_VERTICAL | (dotOnly ? Gravity.CENTER_HORIZONTAL : Gravity.END));
+        int gap = 0;
+        for (Pill p : pills) {
+            TextView v = p.view;
+            boolean visible = Fit.visible(p.priority, level);
+            v.setVisibility(visible ? VISIBLE : GONE);
+            if (!visible) continue;
+            String label = level >= Fit.COMPACT && p.compact != null ? p.compact : p.label;
+            String text = icons ? "" : label;
+            if (!TextUtils.equals(v.getText(), text)) v.setText(text);
+            String description = icons ? p.label : null;
+            if (!TextUtils.equals(v.getContentDescription(), description)) {
+                v.setContentDescription(description);
+            }
+            int iconGap = icons ? 0 : p.drawableGap;
+            if (v.getCompoundDrawablePadding() != iconGap) v.setCompoundDrawablePadding(iconGap);
+            int pad = pillPadding(level);
+            if (v.getPaddingLeft() != pad || v.getPaddingRight() != pad) {
+                v.setPadding(pad, v.getPaddingTop(), pad, v.getPaddingBottom());
+            }
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) v.getLayoutParams();
+            if (lp.leftMargin != gap) {
+                lp.leftMargin = gap;
+                v.setLayoutParams(lp);
+            }
+            gap = pillGap(level);
+        }
     }
 
-    // ------------------------------------------------------------------
-    // 测量：先保右区，再给左区，中区吃剩下的
-    // ------------------------------------------------------------------
+    private static int exact(int size) { return MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY); }
+    private static final int FREE = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
 
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
+    private static void measureAction(View v) {
+        LayoutParams lp = v.getLayoutParams();
+        v.measure(lp.width > 0 ? exact(lp.width) : FREE, lp.height > 0 ? exact(lp.height) : FREE);
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int w = MeasureSpec.getSize(widthSpec);
-        int availW = Math.max(0, w - getPaddingLeft() - getPaddingRight());
-        if (availW <= 0) {
-            setMeasuredDimension(w, dp(FIXED_MIN_H));
-            return;
+        measureAction(menu);
+        measureAction(avatar);
+        int available = Math.max(0, w - getPaddingLeft() - getPaddingRight()
+                - menu.getMeasuredWidth() - avatar.getMeasuredWidth() - 2 * dp(4) - dp(2));
+        int brand = showBrand ? textWidth(title, title.getText()) + title.getCompoundPaddingLeft()
+                + title.getCompoundPaddingRight() : 0;
+        int state = textWidth(status, status.getText()) + status.getCompoundPaddingLeft()
+                + status.getCompoundPaddingRight();
+        int dotWidth = dot.getLayoutParams().width;
+        measureCandidates();
+        step = Fit.choose(available, brand, state, dotWidth, statusGap, widths);
+        // 仅对最终方案改文字/显隐。实测宽度还会计入系统字体和背景的最小宽度。
+        // 一旦标题让位，立即重测整列，把释放的空间还给按钮，再判断是否还要隐藏。
+        while (true) {
+            applyLayout(step);
+            titles.measure(FREE, FREE);
+            pillRow.measure(FREE, FREE);
+            if (titles.getMeasuredWidth() + pillRow.getMeasuredWidth() <= available
+                    || step == Fit.LAST) break;
+            step++;
         }
-
-        // 右区最先量：固定尺寸，任何情况下都完整保留
-        int trailingW = measureWrapped(trailing, availW);
-        int leadingW = measureWrapped(leading, availW);
-
-        // 左区标题列：可收缩，但不超过可用宽的 42%。
-        // 夹紧之后必须按夹紧宽度**真正重测**一次：只改 layout 用的数字不改子项
-        // 测量宽，标题会按原宽摆放、直接压到胶囊上。
-        int titleMax = Math.round(availW * 0.42f);
-        int titleW = measureWrapped(titleBox, availW);
-        if (titleW > titleMax && titleBox != null) {
-            titleW = titleBox.getVisibility() == View.GONE ? 0
-                    : measureExact(titleBox, titleMax);
-        }
-
-        int gap = dp(4);
-        int gaps = (leadingW > 0 ? gap : 0) + (titleW > 0 ? gap : 0)
-                + (trailingW > 0 ? dp(2) : 0);
-        int pillAvail = Math.max(0, availW - trailingW - leadingW - titleW - gaps);
-
-        // 宽度变了从 0 重算；没变就从当前阶梯往上加（只升不降，见 chooseLevel）。
-        int start = (availW == lastAvailW) ? lastLevel : 0;
-        lastLevel = chooseLevel(pillAvail, start);
-        lastAvailW = availW;
-        applyLevel(lastLevel);
-
-        // 按最终状态量中区
-        int pillsContentW = measurePills();
-        // 不做横滚：按阶梯走完后一定放得下，这里只做兜底夹紧（防极端情况溢出）
-        int pillW = Math.min(pillsContentW, pillAvail);
-
-        int contentH = Math.max(Math.max(heightOf(leading), heightOf(titleBox)),
-                Math.max(heightOf(trailing), pillRow.getMeasuredHeight()));
-        int h = Math.max(contentH + getPaddingTop() + getPaddingBottom(), dp(FIXED_MIN_H));
-        setMeasuredDimension(w, h);
+        int space = Math.max(0, available - titles.getMeasuredWidth());
+        pillRow.measure(exact(space), FREE);
+        int content = Math.max(Math.max(avatar.getMeasuredHeight(), menu.getMeasuredHeight()),
+                Math.max(titles.getMeasuredHeight(), pillRow.getMeasuredHeight()));
+        int h = Math.max(dp(60), content + getPaddingTop() + getPaddingBottom());
+        setMeasuredDimension(w, resolveSize(h, heightSpec));
     }
 
-    /**
-     * 降级阶梯（按 Muse 2026-12-20 的方案 + 用户「不要横滚」）：
-     *
-     * <pre>
-     * 0 正常
-     * 1 网关地址自动精简：127.0.0.1:3425 → 「网关」（省约 66dp）
-     * 2 标题让位：藏掉「Magpie」文字（装饰让功能，状态行保留）
-     * 3 收紧内边距 / 间距
-     * 4 藏 LOWEST（控制后台）
-     * 5 藏 LOW（局域网）
-     * 6 剩下的只显示图标
-     * 7 藏 MEDIUM（插件）
-     * </pre>
-     *
-     * 没有横滚这一级：走完 7 级只剩网关一颗（图标形态），一定放得下。
-     */
-    private static final int STEP_MAX = 7;
-
-    /**
-     * 从 {@code start} 一路往上降级，返回第一个放得下的阶梯。
-     *
-     * <p><b>为什么要有 start（只升不降）</b>：第 1、2 级会改页面上的文案/可见性
-     * （网关地址、标题），这些改动会触发 requestLayout。如果每次都从 0 重新
-     * 算，同一帧里会「恢复完整地址 → 放不下 → 再精简」来回切，setText 与
-     * 重排互相触发，可能一直抖动。所以宽度没变时只往上加，不往回降；
-     * 宽度真的变了（旋转、折叠、分屏）再从 0 重算。
-     */
-    private int chooseLevel(int pillAvail, int start) {
-        int from = Math.max(0, Math.min(start, STEP_MAX));
-        for (int step = from; step <= STEP_MAX; step++) {
-            applyLevel(step);
-            if (measurePills() <= pillAvail) {
-                return step;
-            }
-        }
-        return STEP_MAX;
+    private static void place(View v, int x, int cy) {
+        int top = cy - v.getMeasuredHeight() / 2;
+        v.layout(x, top, x + v.getMeasuredWidth(), top + v.getMeasuredHeight());
     }
 
-    /**
-     * 把某一阶梯作用到界面上（幂等）。
-     *
-     * <p>第 1 级 / 第 2 级动的是「页面提供的两件东西」：网关地址文案、标题文字。
-     * 组件不直接改文案，通过 {@link Compactor} 和 {@link #setTitleLabel} 通知
-     * 页面自己处理，避免组件和页面各写一份状态。
-     */
-    private void applyLevel(int step) {
-        boolean tight = step >= 3;
-        boolean iconOnly = step >= 6;
-        int hideN;
-        if (step >= 7) {
-            hideN = 3;          // 连 MEDIUM 也藏
-        } else if (step >= 5) {
-            hideN = 2;          // 藏 LOWEST + LOW
-        } else if (step >= 4) {
-            hideN = 1;          // 只藏 LOWEST
-        } else {
-            hideN = 0;
-        }
-        // 胶囊之间的间距。旧版手写顶栏就是 2~4dp（glp 4 / plp 4 / llp 2 / clp 2），
-        // 我一开始按 10dp 给，白白多出 20~30dp，结果三个胶囊 + 标题居然放不下、
-        // 触发「标题让位」——用户看到的「以前三个按钮根本不会这样」就是这个。
-        int gap = tight ? dp(2) : dp(4);
-
-        // 1 级：自动精简地址
-        if (compactor != null) {
-            compactor.set(step >= 1);
-        }
-        // 2 级：标题让位（装饰让功能）
-        if (titleToggle != null) {
-            titleToggle.setHidden(step >= 2);
-        }
-
-        for (Pill p : pills) {
-            View v = p.view;
-            boolean hidden = hideN > 0 && shouldHide(p.priority, hideN);
-            int want = hidden ? View.GONE : View.VISIBLE;
-            if (v.getVisibility() != want) {
-                v.setVisibility(want);
-            }
-            if (hidden) {
-                continue;
-            }
-            if (v instanceof TextView) {
-                TextView tv = (TextView) v;
-                int l = tight ? dp(6) : dp(10);
-                if (tv.getPaddingLeft() != l || tv.getPaddingRight() != l) {
-                    tv.setPadding(l, dp(5), l, dp(5));
-                }
-                boolean textVisible = !iconOnly;
-                if (p.tagTextVisible == null || p.tagTextVisible != textVisible) {
-                    p.tagTextVisible = textVisible;
-                    if (p.content != null) {
-                        p.content.setTextVisible(textVisible);
-                    }
-                }
-            }
-        }
-        // 让位（藏掉标题）之后胶囊**居中**：贴左或贴右都会剩一大段空白，
-        // 居中两边留白均匀。标题还在时仍然靠右排 —— 那是原来的观感。
-        int wantGravity = step >= 2 ? Gravity.CENTER_HORIZONTAL : Gravity.END;
-        if (pillRow.getGravity() != wantGravity) {
-            pillRow.setGravity(wantGravity);
-        }
-        for (int i = 0; i < pillRow.getChildCount(); i++) {
-            View c = pillRow.getChildAt(i);
-            ViewGroup.LayoutParams lp = c.getLayoutParams();
-            if (lp instanceof LinearLayout.LayoutParams) {
-                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) lp;
-                if (llp.rightMargin != gap) {
-                    llp.rightMargin = gap;
-                    c.setLayoutParams(llp);
-                }
-            }
-        }
-    }
-
-    /** 藏谁：按 LOWEST → LOW → MEDIUM 的顺序，HIGH 永不藏。 */
-    private boolean shouldHide(Priority p, int maxHide) {
-        for (int i = 0; i < maxHide; i++) {
-            Priority target = i == 0 ? Priority.LOWEST
-                    : (i == 1 ? Priority.LOW : Priority.MEDIUM);
-            if (p == target) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** 当前可见胶囊的总宽（含间距）。整行一起量，省得自己算 margin。 */
-    private int measurePills() {
-        for (Pill p : pills) {
-            if (p.view.getVisibility() != View.GONE) {
-                measureWrapped(p.view, Integer.MAX_VALUE);
-            }
-        }
-        pillRow.measure(
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        return pillRow.getMeasuredWidth();
-    }
-
-    /** 按指定宽度硬量（标题被夹紧时用）。 */
-    private int measureExact(View v, int w) {
-        v.measure(MeasureSpec.makeMeasureSpec(Math.max(0, w), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        return v.getMeasuredWidth();
-    }
-
-    /**
-     * 量一个子项，尊重它自己的 LayoutParams。
-     *
-     * <p>**必须尊重**：头像声明的是 34dp、⋮ 是 44dp，如果一律按「内容固有大小」
-     * 量，头像会按 PNG 原图尺寸撑成一坨（实测把整条顶栏宽度吃掉），⋮ 也会
-     * 变形。只有 children 标了固定宽高时用 EXACTLY，其余才按 AT_MOST 量内容。
-     */
-    private int measureWrapped(View v, int maxW) {
-        if (v == null || v.getVisibility() == View.GONE) {
-            return 0;
-        }
-        ViewGroup.LayoutParams lp = v.getLayoutParams();
-        int wSpec;
-        if (lp != null && lp.width > 0) {
-            wSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
-        } else if (maxW <= 0) {
-            wSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
-        } else {
-            wSpec = MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST);
-        }
-        int hSpec = (lp != null && lp.height > 0)
-                ? MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
-                : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
-        v.measure(wSpec, hSpec);
-        return v.getMeasuredWidth();
-    }
-
-    private int heightOf(View v) {
-        return (v == null || v.getVisibility() == View.GONE) ? 0 : v.getMeasuredHeight();
-    }
-
-    // ------------------------------------------------------------------
-    // 布局：左 / 中 / 右依次摆，右区贴右边缘
-    // ------------------------------------------------------------------
-
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        if (getChildCount() == 0) {
-            return;
-        }
-        int padL = getPaddingLeft();
-        int padR = getPaddingRight();
-        int innerW = r - l - padL - padR;
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int cy = (b - t) / 2;
-
-        int x = padL;
-        int gap = dp(4);
-        if (leading != null && leading.getVisibility() != View.GONE) {
-            int lw = leading.getMeasuredWidth();
-            int lh = leading.getMeasuredHeight();
-            leading.layout(x, cy - lh / 2, x + lw, cy + lh / 2);
-            x += lw + gap;
-        }
-        if (titleBox != null && titleBox.getVisibility() != View.GONE) {
-            int tw = titleBox.getMeasuredWidth();
-            int th = titleBox.getMeasuredHeight();
-            titleBox.layout(x, cy - th / 2, x + tw, cy + th / 2);
-            x += tw + gap;
-        }
-
-        int trailingW = (trailing != null && trailing.getVisibility() != View.GONE)
-                ? trailing.getMeasuredWidth() : 0;
-        int pillRight = padL + innerW - trailingW - (trailingW > 0 ? dp(2) : 0);
-        int space = Math.max(0, pillRight - x);
-        int contentW = pillRow.getMeasuredWidth();
-        // 一直占满剩余宽度：靠右/居中由 pillRow 的 gravity 决定。
-        // 让位时居中，两边留白均匀；平时靠右，保持原来的观感。
-        int pillW = space;
-        if (lastLevel < 2 && contentW > space) {
-            pillW = space;      // 兜底：极端情况夹紧，不溢出
-        }
-        int pillH = pillRow.getMeasuredHeight();
-        pillRow.measure(MeasureSpec.makeMeasureSpec(pillW, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(pillH, MeasureSpec.EXACTLY));
-        pillRow.layout(x, cy - pillH / 2, x + pillW, cy + pillH / 2);
-
-        if (trailing != null && trailing.getVisibility() != View.GONE) {
-            int tw = trailing.getMeasuredWidth();
-            int th = trailing.getMeasuredHeight();
-            int right = padL + innerW;
-            trailing.layout(right - tw, cy - th / 2, right, cy + th / 2);
-        }
+        int x = getPaddingLeft();
+        place(avatar, x, cy);
+        x += avatar.getMeasuredWidth() + dp(4);
+        place(titles, x, cy);
+        place(pillRow, x + titles.getMeasuredWidth() + dp(4), cy);
+        place(menu, r - l - getPaddingRight() - menu.getMeasuredWidth(), cy);
     }
 
     private int dp(float v) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
-                getResources().getDisplayMetrics()));
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    // ------------------------------------------------------------------
-    // 自检：窄/宽屏 × 大/小字体 × 0~4 个胶囊，断言 ⋮ 始终完整落在组件内
-    // ------------------------------------------------------------------
-
-    /**
-     * 跑一遍组合断言，把结果写进 AppTrace。
-     *
-     * <p>没有测试框架，就按 Muse 规格里的自检要求做运行时断言：
-     * 用合成胶囊在多种宽度/字号下强制测量，检查右上角动作按钮的右边缘
-     * 不超过组件宽度、左区标题不换行。
-     */
+    /** 自检用实际的标题/状态布局、带图标的按钮，覆盖同一实例变窄再变宽。 */
     static String selfCheck(Context ctx) {
-        StringBuilder bad = new StringBuilder();
-        int[] widthsDp = {320, 340, 360, 393, 430};
-        float[] scales = {1.0f, 1.15f, 1.3f};
-        String[] names = {"网关", "插件", "局域网", "后台"};
-        TopBarView.Priority[] pri = {
-                TopBarView.Priority.HIGH, TopBarView.Priority.MEDIUM,
-                TopBarView.Priority.LOW, TopBarView.Priority.LOWEST};
-        for (int wdp : widthsDp) {
-            for (float fs : scales) {
+        Ui ui = new Ui(ctx);
+        String[] labels = {"网关", "插件", "后台", "局域网"};
+        Priority[] priorities = {Priority.HIGH, Priority.MEDIUM, Priority.LOWEST, Priority.LOW};
+        int[] icons = {R.drawable.ic_gauge, R.drawable.ic_plug,
+                R.drawable.ic_monitor_cog, R.drawable.ic_radio};
+        int count = 0;
+        String result;
+        try {
+            for (float scale : new float[]{1f, 1.15f, 1.3f}) {
                 for (int n = 0; n <= 4; n++) {
-                    try {
-                        TopBarView bar = new TopBarView(ctx);
-                        TextView avatar = new TextView(ctx);
-                        avatar.setText("●");
-                        LinearLayout titles = new LinearLayout(ctx);
-                        TextView title = new TextView(ctx);
-                        title.setText("Magpie");
-                        titles.addView(title);
-                        bar.setLeading(avatar, titles);
-                        for (int i = 0; i < n; i++) {
-                            TextView p = new TextView(ctx);
-                            p.setText(names[i]);
-                            bar.addPill(p, pri[i], null);
+                    TopBarView bar = new TopBarView(ctx);
+                    View bird = new View(ctx);
+                    bird.setLayoutParams(new LayoutParams(ui.dp(30), ui.dp(30)));
+                    TextView title = ui.textFixed("Magpie", 16f * scale, M3.ON_SURFACE, true);
+                    TextView status = ui.textFixed("运行中", 11f * scale, M3.ON_SURFACE_VARIANT, false);
+                    bar.setLeading(bird, title, new View(ctx), status, true, ui);
+                    View action = new View(ctx);
+                    action.setLayoutParams(new LayoutParams(ui.dp(44), ui.dp(44)));
+                    bar.setTrailing(action);
+                    for (int i = 0; i < n; i++) {
+                        TextView pill = ui.textFixed(labels[i], Ui.SP_CAPTION * scale,
+                                M3.ON_SURFACE_VARIANT, false);
+                        ui.pastelPill(pill, icons[i], Pastel.SKY);
+                        pill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
+                        bar.addPill(pill, priorities[i], i == 0 ? "网关" : null);
+                    }
+                    for (int width : new int[]{360, 320, 340, 393, 430, 360}) {
+                        int px = bar.dp(width);
+                        bar.measure(exact(px), FREE);
+                        bar.layout(0, 0, px, bar.getMeasuredHeight());
+                        count++;
+                        Layout layout = title.getLayout();
+                        if (title.getVisibility() == VISIBLE && (layout == null
+                                || layout.getLineCount() != 1 || layout.getEllipsisCount(0) != 0
+                                || title.getWidth() < textWidth(title, title.getText())
+                                || title.getRight() > bar.titles.getWidth())) {
+                            throw new IllegalStateException("标题不完整");
                         }
-                        TextView menu = new TextView(ctx);
-                        menu.setText("⋮");
-                        bar.setTrailing(menu);
-                        int wpx = Math.round(wdp
-                                * ctx.getResources().getDisplayMetrics().density);
-                        bar.measure(MeasureSpec.makeMeasureSpec(wpx, MeasureSpec.EXACTLY),
-                                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                        bar.layout(0, 0, wpx, bar.getMeasuredHeight());
-                        int right = menu.getRight();
-                        if (menu.getWidth() <= 0) {
-                            bad.append("w=").append(wdp).append("dp fs=").append(fs)
-                                    .append(" pills=").append(n)
-                                    .append(" ⋮ 宽度被压成 0\n");
+                        if (action.getRight() > px || action.getWidth() != ui.dp(44)
+                                || bar.pillRow.getRight() > action.getLeft()
+                                || bar.dot.getWidth() != ui.dp(6)) {
+                            throw new IllegalStateException("菜单或状态点越界");
                         }
-                        if (right > wpx) {
-                            bad.append("w=").append(wdp).append("dp fs=").append(fs)
-                                    .append(" pills=").append(n)
-                                    .append(" ⋮ 右边缘越界(").append(right).append(">")
-                                    .append(wpx).append(")\n");
+                        if (n == 0 && title.getVisibility() != VISIBLE) {
+                            throw new IllegalStateException("宽度恢复后标题仍被隐藏");
                         }
-                    } catch (Throwable t) {
-                        bad.append("w=").append(wdp).append(" fs=").append(fs)
-                                .append(" pills=").append(n).append(" 异常:")
-                                .append(t.getClass().getSimpleName()).append('\n');
                     }
                 }
             }
+            result = "顶栏自检通过：" + count + " 组（含宽度恢复）";
+        } catch (RuntimeException e) {
+            result = "顶栏自检失败，第 " + count + " 组：" + e;
         }
-        String result = bad.length() == 0 ? "顶栏自检通过（5 种宽度 × 3 种字号 × 0~4 胶囊）"
-                : "顶栏自检发现问题：\n" + bad;
         AppTrace.add("topbar", result);
         return result;
     }

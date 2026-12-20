@@ -143,16 +143,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     /** 顶栏中间的「插件」胶囊：点一下直接进网页的插件页。 */
     private TextView pluginPill;
 
-    /** 当前顶栏组件引用（更新胶囊文案时要问它「现在是只显示图标吗」）。 */
+    /** 动态文案改变时通知顶栏重新分配空间。 */
     private TopBarView topBar;
-
-    /**
-     * 顶栏放不下时，组件让网关胶囊自动精简成「网关」两个字。
-     *
-     * <p>只是**顶栏内的临时让步**，不改用户自己的「精简网关」设置：
-     * 宽度够了会自动恢复完整地址。
-     */
-    private boolean gwAutoCompact;
 
     private FrameLayout pageHost;
     private LinearLayout tabBar;
@@ -1157,61 +1149,18 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             }
         });
 
-        // 左区：喜鹊图标 + 标题列（Magpie 文字在上、「● 运行中」在下）。
-        // 曾经试过把状态行挪到喜鹊下面，用户对比后觉得不如原来，已回滚。
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-
-        // 字号 16sp：原来用的 SP_SUBTITLE(21sp) 比 30dp 的喜鹊还显眼，
-        // 文字把图标压住了。网页里品牌文字也只有 logo 的 3/4 左右，照这个比例来。
         TextView title = ui.textFixed("Magpie", 16f, M3.ON_SURFACE, true);
-        // 「自定义顶栏」里的 Magpie 文字开关：关掉只留喜鹊图标和运行状态
-        title.setVisibility(Prefs.topbarTitleOn(this) ? View.VISIBLE : View.GONE);
-        // 大字体/窄屏时宁可省略号，也不逐字换行
-        title.setSingleLine(true);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        try {
-            int sw = getResources().getDisplayMetrics().widthPixels;
-            title.setMaxWidth(Math.round(sw * 0.42f));
-        } catch (Throwable ignored) {
-        }
-        titles.addView(title);
-
-        LinearLayout stateRow = ui.row();
-        // 宽度必须是 WRAP（不能带 weight）：用 match_parent 会把「标题列」撑到
-        // 整条可用宽度的 42% 上限，而且标题藏掉以后这块宽度还在，组件就永远
-        // 觉得放不下 —— 表现为「明明还有空位，文字却被隐藏了」。
-        LinearLayout.LayoutParams slrp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        slrp.topMargin = ui.dp(2);
-        stateRow.setLayoutParams(slrp);
         stateDot = new View(this);
         stateDot.setBackgroundResource(R.drawable.dot_off);
-        // 绿点 6dp：原来 8dp 配上 12sp 的「运行中」显得头重脚轻
-        stateRow.addView(stateDot, new LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)));
         stateText = ui.textFixed(getString(R.string.header_starting), 11,
                 M3.ON_SURFACE_VARIANT, false);
-        stateText.setSingleLine(true);
-        LinearLayout.LayoutParams slp = ui.wrap();
-        slp.leftMargin = ui.dp(4);
-        stateRow.addView(stateText, slp);
-        titles.addView(stateRow);
+        bar.setLeading(avatar, title, stateDot, stateText, Prefs.topbarTitleOn(this), ui);
 
-        gwPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        gwPill = ui.textFixed(gatewayLabel(), Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(gwPill, R.drawable.ic_gauge, Pastel.SKY);
         gwPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         gwPill.setGravity(Gravity.CENTER);
         gwPill.setSingleLine(true);
-        gwPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        gwPill.setMaxWidth(ui.dp(150));
-        try {
-            gwPill.setAutoSizeTextTypeUniformWithConfiguration(
-                    Math.round(Ui.spPxFixedOf(this, 9f)),
-                    Math.round(Ui.spPxFixedOf(this, 11.5f)), 1,
-                    android.util.TypedValue.COMPLEX_UNIT_PX);
-        } catch (Throwable ignored) {
-        }
         gwPill.setVisibility(android.view.View.VISIBLE);
         Motion.press(gwPill);
         gwPill.setOnClickListener(v -> showGatewayDialog());
@@ -1219,16 +1168,13 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             openWebUi();
             return true;
         });
-        LinearLayout.LayoutParams glp = ui.wrap();
-        glp.rightMargin = ui.dp(4);
         // 胶囊是否显示 = 「网关地址」或「精简网关」任一开着。
         // 这两个位控制的是**同一个胶囊**：ADDR 决定文案用完整地址，COMPACT 决定
         // 文案用「网关」两个字。只判 ADDR 的话，用户切成精简后整个胶囊会消失
         // （用户实测「网关两个字都不显示了」）。
         if (Prefs.topbarOn(this, Prefs.TOP_ADDR)
                 || Prefs.topbarOn(this, Prefs.TOP_COMPACT)) {
-            bar.addPill(gwPill, TopBarView.Priority.HIGH,
-                    visible -> pillText(gwPill, headerGw, visible));
+            bar.addPill(gwPill, TopBarView.Priority.HIGH, "网关");
         }
 
         // 中间的「插件」胶囊：和「局域网」同一套样式，点一下直接开网页的
@@ -1240,24 +1186,19 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         pluginPill.setGravity(Gravity.CENTER);
         Motion.press(pluginPill);
         pluginPill.setOnClickListener(v -> openWebView("plugins"));
-        LinearLayout.LayoutParams plp = ui.wrap();
-        plp.rightMargin = ui.dp(4);
         if (Prefs.topbarOn(this, Prefs.TOP_PLUGIN)) {
-            bar.addPill(pluginPill, TopBarView.Priority.MEDIUM,
-                    visible -> pillText(pluginPill, "插件", visible));
+            bar.addPill(pluginPill, TopBarView.Priority.MEDIUM, null);
         }
 
-        lanPill = ui.textFixed("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        lanPill = ui.textFixed(Prefs.lan(this) ? "局域网" : "本机", Ui.SP_CAPTION,
+                M3.ON_SURFACE_VARIANT, false);
         ui.pastelPill(lanPill, R.drawable.ic_radio, Pastel.MINT);
         lanPill.setPadding(ui.dp(10), ui.dp(5), ui.dp(10), ui.dp(5));
         lanPill.setGravity(Gravity.CENTER);
         Motion.press(lanPill);
         lanPill.setOnClickListener(v -> showLanDialog());
-        LinearLayout.LayoutParams llp = ui.wrap();
-        llp.rightMargin = ui.dp(2);
         if (Prefs.topbarOn(this, Prefs.TOP_LAN)) {
-            bar.addPill(lanPill, TopBarView.Priority.LOW,
-                    visible -> pillText(lanPill, headerLan, visible));
+            bar.addPill(lanPill, TopBarView.Priority.LOW, null);
         }
 
         // 「后台」胶囊（默认隐藏，用户可在长按图标里打开）
@@ -1271,10 +1212,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             consolePill.setGravity(Gravity.CENTER);
             Motion.press(consolePill);
             consolePill.setOnClickListener(v -> openWebUi());
-            LinearLayout.LayoutParams clp = ui.wrap();
-            clp.rightMargin = ui.dp(2);
-            bar.addPill(consolePill, TopBarView.Priority.LOWEST,
-                    visible -> pillText(consolePill, "后台", visible));
+            bar.addPill(consolePill, TopBarView.Priority.LOWEST, null);
         }
 
         TextView menu = ui.textFixed("\u22EE", Ui.SP_SUBTITLE, M3.ON_SURFACE_VARIANT, true);
@@ -1289,34 +1227,6 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         menu.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         bar.setTrailing(menu);
         excludeFromGestures(menu);
-        bar.setLeading(avatar, titles);
-        // 第 2 级：让 Magpie 文字让位（用户自己关掉的情况也要尊重）
-        bar.setTitleToggle(hidden -> {
-            boolean show = !hidden && Prefs.topbarTitleOn(this);
-            int want = show ? View.VISIBLE : View.GONE;
-            if (title.getVisibility() != want) {
-                title.setVisibility(want);
-            }
-            // 让位时「运行中」三个字也一起藏掉，但**绿点保留**：
-            // 状态本来就是靠颜色一眼看出来的，留着点比留字更省地方。
-            // 注意这里只看组件是否要求让位，不受「Magpie 文字」开关影响 ——
-            // 用户只关 Magpie 文字时，运行状态还是该显示。
-            int sw = hidden ? View.GONE : View.VISIBLE;
-            if (stateText.getVisibility() != sw) {
-                stateText.setVisibility(sw);
-            }
-        });
-        // 第 1 级：先把完整地址精简成「网关」，别一上来就藏胶囊
-        bar.setAddressCompactor(compacted -> {
-            if (compacted == gwAutoCompact) {
-                return;
-            }
-            gwAutoCompact = compacted;
-            pillText(gwPill, effectiveGwText(),
-                    topBar == null || topBar.pillsShowText());
-        });
-        // 顶栏整条不参与左右滑切页：胶囊区在极窄时会变成可横滚的，
-        // 交给页面手势的话两边会互相抢。
         excludeFromGestures(bar);
 
         LinearLayout wrap = new LinearLayout(this);
@@ -1328,36 +1238,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         return wrap;
     }
 
-    /**
-     * 设置胶囊文案：组件降级到「只显示图标」时把文字清空、文案转进无障碍描述。
-     *
-     * <p>动态文案（网关地址、局域网/本机）由 updateHeader 改，静态文案由
-     * buildHeader 挂上去，两条路都走这里，才不会出现「降级了但文字又回来了」。
-     */
-    private void pillText(TextView pill, String full, boolean showText) {
-        if (pill == null) {
-            return;
-        }
-        String text = full == null ? "" : full;
-        if (showText) {
-            pill.setText(text);
-            pill.setContentDescription(null);
-        } else {
-            // 只显示图标：图标保持 pastelPill 原本的尺寸。
-            // 试过放大到 20dp，用户对比后觉得更丑（圆底变大、比例失衡），已回滚。
-            pill.setText("");
-            pill.setContentDescription(text);
-        }
-    }
-
-    /**
-     * 网关胶囊此刻该显示什么。
-     *
-     * <p>三种情况：用户自己选了「精简网关」；或者顶栏放不下、组件要求自动精简；
-     * 否则显示完整地址。自动精简只在顶栏内部生效，不改用户的设置。
-     */
-    private String effectiveGwText() {
-        if (gwAutoCompact || Prefs.topbarOn(this, Prefs.TOP_COMPACT)) {
+    /** 返回用户选择的文案；临时精简由顶栏自行处理，不覆盖原文。 */
+    private String gatewayLabel() {
+        if (Prefs.topbarOn(this, Prefs.TOP_COMPACT)) {
             return "网关";
         }
         return Prefs.browserHost(this) + ":" + GatewayService.gatewayPort(this);
@@ -1773,17 +1656,15 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             pollGateway();
         }
 
-        // 显示什么地址由设置 + 组件让步（gwAutoCompact）共同决定
-        String gwShow = effectiveGwText();
+        String gwShow = gatewayLabel();
         if (force || !gwShow.equals(headerGw)) {
             headerGw = gwShow;
-            // 组件降级到「只图标」时这里要跟着不写字，否则文字会回来把 ⋮ 再挤走
-            pillText(gwPill, gwShow, topBar == null || topBar.pillsShowText());
+            topBar.setPillLabel(gwPill, gwShow);
         }
         String lan = Prefs.lan(this) ? "局域网" : "本机";
         if (force || !lan.equals(headerLan)) {
             headerLan = lan;
-            pillText(lanPill, lan, topBar == null || topBar.pillsShowText());
+            topBar.setPillLabel(lanPill, lan);
         }
 
         // syncNotification 内部已按状态翻转去重（lastNotifAlive），
