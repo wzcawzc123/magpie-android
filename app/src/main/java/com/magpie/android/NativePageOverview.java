@@ -1679,9 +1679,6 @@ final class NativePageOverview extends NativePage {
         box.addView(head);
 
         if (!unlimited) {
-            double usedPct = limit > 0
-                    ? Math.max(0, Math.min(100, amount * 100.0 / limit))
-                    : Math.max(0, Math.min(100, used));
             // 条走剩余：剩余越多越满，0 时缩成红点
             box.addView(ui.quotaBar(remaining));
         }

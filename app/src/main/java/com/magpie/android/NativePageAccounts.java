@@ -2531,9 +2531,6 @@ final class NativePageAccounts extends NativePage {
 
         if (!unlimited) {
             // 条走剩余：剩余越多越满，0 时缩成红点
-            double usedPct = limit > 0
-                    ? Math.max(0, Math.min(100, amount * 100.0 / limit))
-                    : Math.max(0, Math.min(100, used));
             box.addView(ui.quotaBar(remaining));
         }
 
@@ -2614,7 +2611,9 @@ final class NativePageAccounts extends NativePage {
             }
             MagpieApi.Result r = MagpieApi.post(host, path, "{}", 30000);
             host.post(() -> {
-                button.setText("刷新");
+                // 恢复成创建时的文案：原来这里写死「刷新」，
+                // 点一次之后按钮名就变了（刷新额度 → 刷新），看着像换了个按钮
+                button.setText("刷新额度");
                 button.setEnabled(true);
                 if (!r.ok()) {
                     android.widget.Toast.makeText(host, "刷新失败：" + r.why(),
