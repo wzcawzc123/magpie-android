@@ -1181,12 +1181,13 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         stateRow.setLayoutParams(ui.matchWrap(2));
         stateDot = new View(this);
         stateDot.setBackgroundResource(R.drawable.dot_off);
-        stateRow.addView(stateDot, new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)));
-        stateText = ui.textFixed(getString(R.string.header_starting), 12,
+        // 绿点 6dp：原来 8dp 配上 12sp 的「运行中」显得头重脚轻
+        stateRow.addView(stateDot, new LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)));
+        stateText = ui.textFixed(getString(R.string.header_starting), 11,
                 M3.ON_SURFACE_VARIANT, false);
         stateText.setSingleLine(true);
         LinearLayout.LayoutParams slp = ui.wrap();
-        slp.leftMargin = ui.dp(6);
+        slp.leftMargin = ui.dp(4);
         stateRow.addView(stateText, slp);
         titles.addView(stateRow);
 
