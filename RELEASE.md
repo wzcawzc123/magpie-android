@@ -41,6 +41,7 @@ gh release create vX.Y.Z --title "Magpie for Android X.Y.Z（一句话摘要）"
 ## 发版检查清单
 
 - [ ] 三个包都出了，变体自检全绿
+- [ ] 发布成功后删掉本地完整版 / bun 版（只留轻量包）
 - [ ] versionCode = major*10000 + minor*1000 + patch
 - [ ] 只有内置 bun 版是 targetSdk 34，另外两个是 28
 - [ ] 三个包签名一致（发布钥 b7662bc9…c40a），可互相覆盖安装

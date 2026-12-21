@@ -57,3 +57,10 @@ gh release create "$TAG" \
     "$DIST/magpie-android-$VER-shell.apk"
 
 echo "完成：https://github.com/$OWNER_REPO/releases/tag/$TAG"
+
+# 完整版 / bun 版体积大（101MB / 209MB），发布成功后不在本地留档；
+# 只保留轻量包（用户 2026-12-21 定）。gh release create 失败时 set -e 会先退出，
+# 走到这里说明三个资产已经传上去了。
+rm -f "$DIST/magpie-android-$VER.apk" "$DIST/magpie-android-$VER.apk.idsig" \
+      "$DIST/magpie-android-$VER-bun.apk" "$DIST/magpie-android-$VER-bun.apk.idsig"
+echo "已删除本地完整版 / bun 版，只留轻量包"
