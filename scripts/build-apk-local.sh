@@ -194,10 +194,18 @@ if [ "${SKIP_KERNEL:-0}" = "1" ]; then
     echo "→ SKIP_KERNEL=1：打壳子包（不含内核），产物名加 -shell 后缀"
     OUT_SUFFIX="-shell"
 else
-    if [ ! -f app/src/main/assets/bin/magpie.bin ]; then
-        echo "assets 里没有二进制，先跑 scripts/build-magpie.sh + scripts/sync-binary.sh" >&2
-        echo "（或 SKIP_KERNEL=1 打壳子包）" >&2
-        die "缺 app/src/main/assets/bin/magpie.bin"
+    if [ "${BUNDLE_BUN:-0}" = "1" ]; then
+        if [ ! -f app/src/main/assets/bin/magpie-bun.bin ]; then
+            echo "bun 版内核缺失：app/src/main/assets/bin/magpie-bun.bin" >&2
+            echo "（bun 版内核单独存放，不要和完整版的 magpie.bin 混用）" >&2
+            die "缺 app/src/main/assets/bin/magpie-bun.bin"
+        fi
+    else
+        if [ ! -f app/src/main/assets/bin/magpie.bin ]; then
+            echo "assets 里没有二进制，先跑 scripts/build-magpie.sh + scripts/sync-binary.sh" >&2
+            echo "（或 SKIP_KERNEL=1 打轻量包）" >&2
+            die "缺 app/src/main/assets/bin/magpie.bin"
+        fi
     fi
     OUT_SUFFIX=""
 fi
@@ -319,8 +327,8 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
     # SKIP_KERNEL=1（壳子包）时不写内核——手机上已装的内核不会被覆盖
     skip_kernel = os.environ.get('SKIP_KERNEL', '0') == '1'
     if skip_kernel:
-        print('    （壳子包：不含内核）')
-    elif os.path.exists(os.path.join(root, 'app/src/main/assets/bin/magpie.bin')):
+        print('    （轻量包：不含内核）')
+    else:
         # 内核打包位置按变体分流（2026-12-15 定，修「完整版数据跑到 B 目录」）：
         #
         #   · 内置 bun 版 → lib/arm64-v8a/libmagpie.so（必须）
@@ -336,8 +344,15 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
         # 历史教训：1.8.302 把完整版也改成 jniLibs，首启内核留在 nativeLibraryDir，
         # 于是数据写到另一个目录；用户手动更新内核后目录又切回来，表现为
         # 「账号与用量全没了」。完整版必须走 assets。
+        #
+        # 内核文件也按变体分开，防止把 bun 版补丁内核误打进完整版：
+        #   · 完整版 → app/src/main/assets/bin/magpie.bin
+        #   · 内置 bun 版 → app/src/main/assets/bin/magpie-bun.bin
         bundled_bun = os.environ.get('BUNDLE_BUN', '0') == '1'
-        src_bin = os.path.join(root, 'app/src/main/assets/bin/magpie.bin')
+        kernel_rel = 'app/src/main/assets/bin/magpie-bun.bin' if bundled_bun else 'app/src/main/assets/bin/magpie.bin'
+        src_bin = os.path.join(root, kernel_rel)
+        if not os.path.exists(src_bin):
+            raise SystemExit('缺内核文件: ' + kernel_rel)
         if bundled_bun:
             zi = zipfile.ZipInfo('lib/arm64-v8a/libmagpie.so', date_time=(2026, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_STORED
@@ -354,8 +369,6 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
             with open(src_bin, 'rb') as f, zout.open(zi, 'w') as dst:
                 shutil.copyfileobj(f, dst, 1 << 20)
             print('    assets/bin/magpie.bin', zi.file_size, 'bytes (bundled, full variant)')
-    else:
-        print('    （壳子包：不含内核）')
     # 内置 bun 变体：bun 以 STORED 放进 lib/arm64-v8a/libmagpiebun.so
     # （配合提取 extractNativeLibs=true 安装时解到 nativeLibraryDir，运行期 MAGPIE_BUN 指过去）
     if os.environ.get('BUNDLE_BUN', '0') == '1':
