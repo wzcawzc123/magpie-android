@@ -1482,6 +1482,9 @@ public class MainActivity extends Activity implements MenuSheet.Host, ChromeLogi
             case 9:   // 后台保活中心
                 KeepAliveCenter.show(this, u, this);
                 return true;
+            case 10:  // MCP 技能服务
+                SkillMcpSheet.show(this, u);
+                return true;
             default:
                 return false;
         }

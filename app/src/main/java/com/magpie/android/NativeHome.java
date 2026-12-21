@@ -2105,6 +2105,9 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             case 9: // 后台保活中心
                 KeepAliveCenter.show(this, ui, this::runMenuAction);
                 break;
+            case 10: // MCP 技能服务
+                SkillMcpSheet.show(this, ui);
+                break;
             case 8: // 运行条件（权限体检，仍可从被杀提示里进来）
                 RunConditions.show(this, ui, this::runMenuAction);
                 break;

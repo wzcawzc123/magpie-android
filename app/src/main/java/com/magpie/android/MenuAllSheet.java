@@ -165,6 +165,8 @@ final class MenuAllSheet {
                 return "错误诊断与 AI 排查端口";
             case "menu":
                 return "挑哪些按钮出现在菜单里；打开控制后台、赞赏作者、设置固定保留";
+            case "skillmcp":
+                return "把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连接本机后可按需读取，无需复制技能文件";
             case "lan":
                 return "同一 Wi-Fi 下的其他设备可以连上这台手机的网关";
             case "kacenter":
@@ -266,6 +268,12 @@ final class MenuAllSheet {
                         Item.act("topline", R.drawable.ic_layout_dashboard, 1, 9, "自定义顶栏"),
                         Item.act("compat", R.drawable.ic_battery, 1, 8, "运行环境检查"),
                         Item.act("agy", R.drawable.ic_download, 1, 5, "安装 Antigravity CLI")),
+
+                new Section("技能",
+                        new Item("skillmcp", R.drawable.ic_package, "MCP 技能服务",
+                                Prefs.skillMcpEnabled(act) ? "已开启" : "关闭",
+                                false, null, 10, 0, "MCP 技能服务", false)
+                                .withSub("把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连上后可按需读取，无需复制技能文件")),
 
                 new Section("插件",
                         Item.act("importplugin", R.drawable.ic_folder, 2, 0, "导入本地插件"),

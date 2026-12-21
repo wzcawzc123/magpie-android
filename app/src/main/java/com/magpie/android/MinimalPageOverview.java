@@ -171,13 +171,16 @@ final class MinimalPageOverview extends MinimalPage {
         // 成功率 / 首响
         LinearLayout metrics = row();
         metrics.setLayoutParams(matchWrap(12));
+        double cacheHit = NativeData.cacheHit(u);
         LinearLayout m1 = card();
-        m1.addView(text("请求成功率", 12.5f, cSub(), false));
-        TextView v1 = bigNum(NativeData.percent(success), 26f, errors > 0 ? cAmber() : cText());
+        m1.addView(text("缓存命中率", 12.5f, cSub(), false));
+        TextView v1 = bigNum(NativeData.percent(cacheHit), 26f, cText());
         LinearLayout.LayoutParams v1lp = wrap();
         v1lp.topMargin = ui.dp(6);
         m1.addView(v1, v1lp);
-        m1.addView(text(errors > 0 ? errors + " 次最终错误" : "无最终错误", 11.5f, cSub(), false));
+        long saved = Math.round(cacheHit * calls / 100.0);
+        m1.addView(text(calls > 0 ? "节省 " + NativeData.count(saved) + " 次请求" : "暂无请求",
+                11.5f, cSub(), false));
 
         LinearLayout m2 = card();
         m2.addView(text("首响均值", 12.5f, cSub(), false));

@@ -64,6 +64,9 @@ public final class Prefs {
     public static final String THEME_STYLE = "theme_style";
     /** 极简模式：true = 独立四页极简界面（下次启动生效）。 */
     public static final String MINIMAL_MODE = "minimal_mode";
+    /** 本机 MCP 技能服务开关（默认关闭）与访问 token。 */
+    public static final String SKILL_MCP_ENABLED = "skill_mcp_enabled";
+    public static final String SKILL_MCP_TOKEN = "skill_mcp_token";
     /** 费用显示的币种符号：0 = $（美元），1 = ¥（人民币）。只换符号不改数值。 */
     public static final String CURRENCY = "currency_symbol";
     /** 按压缩动的触感反馈：默认开。有人不喜欢震动，给个总开关。 */
@@ -214,6 +217,25 @@ public final class Prefs {
 
     public static void setMinimalMode(Context ctx, boolean on) {
         sp(ctx).edit().putBoolean(MINIMAL_MODE, on).apply();
+    }
+
+    /** MCP 技能服务是否开启。 */
+    public static boolean skillMcpEnabled(Context ctx) {
+        return sp(ctx).getBoolean(SKILL_MCP_ENABLED, false);
+    }
+
+    public static void setSkillMcpEnabled(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(SKILL_MCP_ENABLED, on).apply();
+    }
+
+    /** MCP 服务访问 token（首次取用时生成 32 位十六进制）。 */
+    public static synchronized String skillMcpToken(Context ctx) {
+        String t = sp(ctx).getString(SKILL_MCP_TOKEN, "");
+        if (t == null || t.length() < 16) {
+            t = java.util.UUID.randomUUID().toString().replace("-", "");
+            sp(ctx).edit().putString(SKILL_MCP_TOKEN, t).apply();
+        }
+        return t;
     }
 
     /** 脱敏总闸：true=正常（各子开关自己说话），false=已整体关闭。默认 true。 */

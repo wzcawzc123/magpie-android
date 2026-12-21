@@ -71,6 +71,11 @@ public class App extends Application {
         // 本版把「后台释放页面内存」的默认改成 5 分钟，并对老用户强制覆盖一次
         // （只做一次，之后用户在设置里改的值照样保留）
         Prefs.migrateWebReleaseOnce(this, SHELL_DEFAULT_WEBC_RELEASE);
+        // 设置里开过 MCP 技能服务的话，进程起来就把它拉起来（只监听 127.0.0.1）
+        try {
+            SkillMcp.sync(this);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
