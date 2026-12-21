@@ -292,7 +292,7 @@ final class MinimalPageRoutes extends MinimalPage {
         }
         src.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
         src.setBackground(Minimal.pillStroke(ui, Minimal.card(host), cCardStroke()));
-        box.addView(src);
+        box.addView(src, wrap());
 
         box.addView(connector(12));
 
@@ -302,11 +302,20 @@ final class MinimalPageRoutes extends MinimalPage {
         boolean ok = done && status > 0 && status < 400;
         LinearLayout gw = column();
         gw.setGravity(Gravity.CENTER_HORIZONTAL);
-        gw.setBackground(Minimal.pillStroke(ui, cAccentSoft(), cAccentSoft()));
-        gw.setPadding(ui.dp(20), ui.dp(9), ui.dp(20), ui.dp(9));
-        TextView gwName = text("上游服务", 13.5f, cAccent(), true);
-        gwName.setGravity(Gravity.CENTER);
-        gw.addView(gwName);
+        gw.setBackground(Minimal.pillStroke(ui, cAccentSoft(), cAccent()));
+        gw.setPadding(ui.dp(22), ui.dp(10), ui.dp(22), ui.dp(10));
+        LinearLayout gwRow = row();
+        gwRow.setGravity(Gravity.CENTER);
+        android.widget.ImageView bird = new android.widget.ImageView(host);
+        bird.setImageResource(R.drawable.ic_magpie_mark);
+        bird.setColorFilter(cAccent());
+        bird.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        gwRow.addView(bird, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)));
+        TextView gwName = text("Magpie", 14f, cAccent(), true);
+        LinearLayout.LayoutParams nl = wrap();
+        nl.leftMargin = ui.dp(6);
+        gwRow.addView(gwName, nl);
+        gw.addView(gwRow);
         String stText = !done ? "正在选择并转发"
                 : ok ? "已完成转发"
                 : "请求失败" + (status > 0 ? " · " + status : "");
@@ -315,7 +324,7 @@ final class MinimalPageRoutes extends MinimalPage {
         LinearLayout.LayoutParams gslp = wrap();
         gslp.topMargin = ui.dp(3);
         gw.addView(gwSub, gslp);
-        box.addView(gw);
+        box.addView(gw, wrap());
 
         box.addView(connector(12));
 

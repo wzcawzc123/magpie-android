@@ -1157,7 +1157,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     // 极简模式：品牌头 + 四个胶囊 tab
     // ------------------------------------------------------------------
 
-    /** 极简模式品牌头：品牌块 + 名称 + 状态行；右侧明暗切换 + 更多菜单。 */
+    /** 极简模式品牌头：透明喜鹊标 + Magpie 名称 + 状态行；右侧明暗切换 + 更多菜单。 */
     private View buildMinimalHeader() {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -1166,27 +1166,23 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(ui.dp(18), ui.dp(8), ui.dp(14), ui.dp(4));
 
-        FrameLayout iconBox = new FrameLayout(this);
-        iconBox.setBackground(ui.round(Minimal.brandBg(this), 14f));
         avatar = new ImageView(this);
         avatar.setImageResource(R.drawable.ic_magpie_mark);
-        avatar.setColorFilter(0xFFFFFFFF);
+        avatar.setColorFilter(Minimal.text(this));
         avatar.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26));
-        alp.gravity = Gravity.CENTER;
-        iconBox.addView(avatar, alp);
-        row.addView(iconBox, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        avatar.setContentDescription("Magpie 图标");
+        row.addView(avatar, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)));
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.leftMargin = ui.dp(12);
+        clp.leftMargin = ui.dp(10);
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand = ui.textColor("上游服务", 20f, Minimal.text(this), true);
+        TextView brand = ui.textColor("Magpie", 20f, Minimal.text(this), true);
         titleRow.addView(brand);
         TextView tag = ui.textColor("极简", 13f, Minimal.sub(this), false);
         LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
@@ -1253,7 +1249,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         ThemeSwitch.recreate(this);
     }
 
-    /** 极简模式底栏：白色悬浮胶囊，选中项带淡紫胶囊底（四 tab）。 */
+    /** 极简模式底栏：白色悬浮胶囊，选中项带淡青胶囊底（四 tab）。 */
     private View buildMinimalTabBar() {
         tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);

@@ -6,8 +6,8 @@ import android.graphics.drawable.GradientDrawable;
 /**
  * 极简模式的色板与基础图形。
  *
- * <p>极简模式不跟随完整模式的主题配色：浅色是淡紫白底 + 纯白卡片 + 靛紫强调，
- * 深色是深靛黑底 + 提亮卡片 + 淡紫强调。只跟随「明暗」设置（跟随系统/深色/浅色）。
+ * <p>极简模式不跟随完整模式的主题配色：浅色是暖白纸底 + 纯白卡片 + 松石绿强调，
+ * 深色是深墨绿黑底 + 提亮卡片 + 薄荷绿强调。只跟随「明暗」设置（跟随系统/深色/浅色）。
  */
 final class Minimal {
 
@@ -20,15 +20,15 @@ final class Minimal {
 
     // ---- 页面底色 ----
     static int bgTop(Context c) {
-        return dark(c) ? 0xFF141528 : 0xFFF6F3FF;
+        return dark(c) ? 0xFF0F1714 : 0xFFFBF8F1;
     }
 
     static int bgMid(Context c) {
-        return dark(c) ? 0xFF11121F : 0xFFF5F6FE;
+        return dark(c) ? 0xFF0D1411 : 0xFFF7F5EE;
     }
 
     static int bgBottom(Context c) {
-        return dark(c) ? 0xFF0E0F18 : 0xFFFDFDFF;
+        return dark(c) ? 0xFF0B110E : 0xFFFFFDF8;
     }
 
     static int windowBg(Context c) {
@@ -37,61 +37,61 @@ final class Minimal {
 
     // ---- 卡片 / 文字 ----
     static int card(Context c) {
-        return dark(c) ? 0xFF1B1D2D : 0xFFFFFFFF;
+        return dark(c) ? 0xFF17201C : 0xFFFFFFFF;
     }
 
     static int cardStroke(Context c) {
-        return dark(c) ? 0xFF2B2E45 : 0xFFEDECF7;
+        return dark(c) ? 0xFF29352F : 0xFFEAE6DC;
     }
 
     static int text(Context c) {
-        return dark(c) ? 0xFFF2F3F9 : 0xFF151620;
+        return dark(c) ? 0xFFF0F4F1 : 0xFF1A1D1A;
     }
 
     static int sub(Context c) {
-        return dark(c) ? 0xFFA5A8BF : 0xFF707388;
+        return dark(c) ? 0xFFA3ADA6 : 0xFF6D736C;
     }
 
     static int faint(Context c) {
-        return dark(c) ? 0xFF7E8199 : 0xFF9CA0B4;
+        return dark(c) ? 0xFF7D8881 : 0xFF979D96;
     }
 
     // ---- 强调色 ----
     static int accent(Context c) {
-        return dark(c) ? 0xFFA99AFF : 0xFF6B5BF5;
+        return dark(c) ? 0xFF5AD4B9 : 0xFF0E8A76;
     }
 
     static int accentSoft(Context c) {
-        return dark(c) ? 0xFF2C2852 : 0xFFEDE9FF;
+        return dark(c) ? 0xFF1B3A33 : 0xFFE1F2EC;
     }
 
     static int accentAlt(Context c) {
-        return dark(c) ? 0xFF7C6FE0 : 0xFFB7AEFF;
+        return dark(c) ? 0xFF3EA08C : 0xFF6BBFAE;
     }
 
     static int onAccent(Context c) {
-        return dark(c) ? 0xFF17142C : 0xFFFFFFFF;
+        return dark(c) ? 0xFF08221D : 0xFFFFFFFF;
     }
 
     // ---- 状态色 ----
     static int green(Context c) {
-        return dark(c) ? 0xFF5CDDA9 : 0xFF129E6E;
+        return dark(c) ? 0xFF5FD6A4 : 0xFF238A5C;
     }
 
     static int greenSoft(Context c) {
-        return dark(c) ? 0xFF18382E : 0xFFE4F6EE;
+        return dark(c) ? 0xFF18382B : 0xFFE1F2E8;
     }
 
     static int amber(Context c) {
-        return dark(c) ? 0xFFF0C56B : 0xFFAD6E0C;
+        return dark(c) ? 0xFFEDC26E : 0xFFA96A10;
     }
 
     static int amberSoft(Context c) {
-        return dark(c) ? 0xFF3C2F18 : 0xFFFFF2DD;
+        return dark(c) ? 0xFF3B2F18 : 0xFFFBF0DC;
     }
 
     static int red(Context c) {
-        return dark(c) ? 0xFFFF8585 : 0xFFD14949;
+        return dark(c) ? 0xFFFF8585 : 0xFFC94848;
     }
 
     static int redSoft(Context c) {
@@ -100,23 +100,23 @@ final class Minimal {
 
     // ---- 线条 / 底轨 ----
     static int track(Context c) {
-        return dark(c) ? 0xFF272A3E : 0xFFEFEFF7;
+        return dark(c) ? 0xFF222D27 : 0xFFEDEBE3;
     }
 
     static int line(Context c) {
-        return dark(c) ? 0xFF262940 : 0xFFEFEFF6;
+        return dark(c) ? 0xFF232F29 : 0xFFECE9E0;
     }
 
     static int navBg(Context c) {
-        return dark(c) ? 0xFF1B1D2D : 0xFFFFFFFF;
+        return dark(c) ? 0xFF17201C : 0xFFFFFFFF;
     }
 
     static int navStroke(Context c) {
-        return dark(c) ? 0xFF2C2F47 : 0xFFECEBF6;
+        return dark(c) ? 0xFF2B382F : 0xFFE6E2D8;
     }
 
     static int brandBg(Context c) {
-        return dark(c) ? 0xFF272A4A : 0xFF171827;
+        return dark(c) ? 0xFF23342D : 0xFF0E8A76;
     }
 
     // ---- 图形 ----

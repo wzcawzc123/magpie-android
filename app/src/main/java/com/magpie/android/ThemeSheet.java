@@ -70,10 +70,7 @@ final class ThemeSheet {
         for (int i = 0; i < 2; i++) {
             final boolean wantMinimal = i == 1;
             boolean on = curMinimal == wantMinimal;
-            final TextView chip = ui.pill(appModeNames[i],
-                    on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH,
-                    on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE);
-            chip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+            final TextView chip = optionButton(ui, appModeNames[i], on);
             LinearLayout.LayoutParams lp = ui.wrap();
             if (i > 0) {
                 lp.leftMargin = ui.dp(8);
@@ -113,10 +110,7 @@ final class ThemeSheet {
         for (int i = 0; i < 3; i++) {
             final int mode = i;
             boolean on = curMode == mode;
-            final TextView chip = ui.pill(modeNames[i],
-                    on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH,
-                    on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE);
-            chip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+            final TextView chip = optionButton(ui, modeNames[i], on);
             LinearLayout.LayoutParams lp = ui.wrap();
             if (i > 0) {
                 lp.leftMargin = ui.dp(8);
@@ -189,6 +183,22 @@ final class ThemeSheet {
         } catch (Exception ignored) {
         }
         dlg.show();
+    }
+
+    /** 面板里的选项按钮：带描边和轻微阴影，按下有缩放，不再像平铺色片。 */
+    private static TextView optionButton(Ui ui, String label, boolean on) {
+        TextView chip = ui.text(label, Ui.SP_BODY_LG,
+                on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
+        int fill = ui.col(on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGHEST);
+        int stroke = ui.col(on ? M3.PRIMARY : M3.OUTLINE);
+        chip.setBackground(ui.roundStroke(fill, 14f, stroke, on ? 1.5f : 1f));
+        chip.setElevation(ui.dp(on ? 2 : 1));
+        chip.setClickable(true);
+        chip.setFocusable(true);
+        Motion.press(chip);
+        return chip;
     }
 
     /** 一套主题的选择行：左边名称+说明，右边一块真实令牌画出来的样品。 */
