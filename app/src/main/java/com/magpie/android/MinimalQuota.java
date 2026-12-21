@@ -1,7 +1,18 @@
 package com.magpie.android;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -154,50 +165,136 @@ final class MinimalQuota {
         return "已重置";
     }
 
-    /** 点额度行：弹一个纯文本明细，列出该账号的主窗口。 */
+    /** 点额度行：极简风格明细弹窗（主窗口 + 进度条 + 明确的「知道了」按钮）。 */
     static void showDetail(Activity act, Ui ui, JSONObject q) {
         if (act == null || q == null) {
             return;
         }
-        StringBuilder sb = new StringBuilder();
-        String plan = NativeData.str(q, "plan", "");
-        String provider = providerLabel(q);
-        if (!provider.isEmpty()) {
-            sb.append(provider);
-            if (!plan.isEmpty()) {
-                sb.append(" · ").append(plan);
-            }
-            sb.append('\n');
-        }
-        String label = accountLabel(q);
-        sb.append("账号：").append(label).append('\n');
-        JSONObject mw = mainWindow(q);
-        if (mw != null) {
-            sb.append('\n').append(windowTitle(mw));
-            String val = windowValue(mw);
-            if (!val.isEmpty()) {
-                sb.append("  ").append(val);
-            }
-            double pct = usedPct(mw);
-            if (pct >= 0) {
-                sb.append("\n已用 ").append(String.format(Locale.US, "%.1f%%", pct));
-            }
-            String reset = resetLabel(mw);
-            if (!reset.isEmpty()) {
-                sb.append("\n").append(reset);
-            }
-        } else {
-            sb.append("\n供应商未提供额度窗口");
-        }
         try {
-            AlertDialog dlg = new AlertDialog.Builder(act)
-                    .setTitle("账号额度")
-                    .setMessage(sb.toString())
-                    .setPositiveButton("知道了", null)
-                    .create();
-            Ui.style(act, dlg);
+            final Dialog dlg = new Dialog(act);
+            int text = Minimal.text(act);
+            int sub = Minimal.sub(act);
+            int faint = Minimal.faint(act);
+            int accent = Minimal.accent(act);
+            int accentSoft = Minimal.accentSoft(act);
+            int track = Minimal.track(act);
+
+            FrameLayout outer = new FrameLayout(act);
+            outer.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(24));
+            LinearLayout card = new LinearLayout(act);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(Minimal.cardBg(ui));
+            card.setClipToOutline(true);
+            card.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+            card.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(18));
+
+            TextView title = ui.textColor("账号额度", 19f, text, true);
+            card.addView(title);
+
+            String plan = NativeData.str(q, "plan", "");
+            String provider = providerLabel(q);
+            if (!provider.isEmpty()) {
+                String head = plan.isEmpty() ? provider : provider + " · " + plan;
+                TextView ph = ui.textColor(head, 12.5f, sub, false);
+                ph.setLayoutParams(topMargin(ui, 8));
+                card.addView(ph);
+            }
+            TextView acc = ui.textColor("账号：" + accountLabel(q), 13.5f, text, true);
+            acc.setLayoutParams(topMargin(ui, provider.isEmpty() ? 8 : 3));
+            card.addView(acc);
+
+            JSONObject mw = mainWindow(q);
+            if (mw != null) {
+                LinearLayout panel = new LinearLayout(act);
+                panel.setOrientation(LinearLayout.VERTICAL);
+                panel.setBackground(ui.roundStroke(accentSoft, 16f, accentSoft, 1f));
+                panel.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+                LinearLayout.LayoutParams plp = topMargin(ui, 14);
+
+                LinearLayout head = new LinearLayout(act);
+                head.setOrientation(LinearLayout.HORIZONTAL);
+                head.setGravity(Gravity.CENTER_VERTICAL);
+                TextView wn = ui.textColor(windowTitle(mw), 13.5f, text, true);
+                head.addView(wn, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                String val = windowValue(mw);
+                if (!val.isEmpty()) {
+                    head.addView(ui.textColor(val, 12.5f, sub, false));
+                }
+                panel.addView(head);
+
+                double pct = usedPct(mw);
+                if (pct >= 0) {
+                    String pctText = "已用 " + String.format(Locale.US, "%.1f%%", pct);
+                    int pctColor = pct >= 90 ? Minimal.red(act) : pct >= 75 ? Minimal.amber(act) : sub;
+                    TextView pv = ui.textColor(pctText, 12.5f, pctColor, true);
+                    pv.setLayoutParams(topMargin(ui, 8));
+                    panel.addView(pv);
+
+                    LinearLayout bar = new LinearLayout(act);
+                    bar.setOrientation(LinearLayout.HORIZONTAL);
+                    bar.setBackground(Minimal.pill(ui, track));
+                    bar.setClipToOutline(true);
+                    float f = (float) Math.max(0, Math.min(1, pct / 100.0));
+                    int h = ui.dp(6);
+                    if (f > 0) {
+                        View fill = new View(act);
+                        fill.setBackground(Minimal.pill(ui,
+                                pct >= 90 ? Minimal.red(act) : pct >= 75 ? Minimal.amber(act) : accent));
+                        bar.addView(fill, new LinearLayout.LayoutParams(0, h, f));
+                    }
+                    if (f < 1) {
+                        bar.addView(new View(act), new LinearLayout.LayoutParams(0, h, 1f - f));
+                    }
+                    LinearLayout.LayoutParams blp = topMargin(ui, 8);
+                    panel.addView(bar, blp);
+                }
+                String reset = resetLabel(mw);
+                if (!reset.isEmpty()) {
+                    TextView rv = ui.textColor(reset, 11.5f, faint, false);
+                    rv.setLayoutParams(topMargin(ui, 8));
+                    panel.addView(rv);
+                }
+                card.addView(panel, plp);
+            } else {
+                TextView empty = ui.textColor("供应商未提供额度窗口", 12.5f, sub, false);
+                empty.setLayoutParams(topMargin(ui, 14));
+                card.addView(empty);
+            }
+
+            // 明确的实心「知道了」按钮：主色底 + 反色字 + 圆角 + 按压缩放
+            TextView ok = ui.textColor("知道了", 14f, Minimal.onAccent(act), true);
+            ok.setGravity(Gravity.CENTER);
+            GradientDrawable okBg = ui.round(accent, 14f);
+            ok.setBackground(okBg);
+            ok.setPadding(0, ui.dp(13), 0, ui.dp(13));
+            ok.setElevation(ui.dp(2));
+            Motion.press(ok);
+            ok.setOnClickListener(v -> dlg.dismiss());
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            olp.topMargin = ui.dp(18);
+            card.addView(ok, olp);
+
+            outer.addView(card, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            dlg.setContentView(outer);
+            Window w = dlg.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+                w.setGravity(Gravity.CENTER);
+            }
             dlg.show();
         } catch (Throwable ignored) {
         }
+    }
+
+    private static LinearLayout.LayoutParams topMargin(Ui ui, int dp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = ui.dp(dp);
+        return lp;
     }
 }

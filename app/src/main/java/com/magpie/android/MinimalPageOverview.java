@@ -117,6 +117,31 @@ final class MinimalPageOverview extends MinimalPage {
         ulp.leftMargin = ui.dp(8);
         ulp.bottomMargin = ui.dp(8);
         bigRow.addView(unit, ulp);
+
+        // 今日 Token 用量（含缓存读取），放在大数字右侧
+        long totalTokens = NativeData.lng(u, "input") + NativeData.lng(u, "output")
+                + NativeData.lng(u, "cache_read") + NativeData.lng(u, "cache_write");
+        View spacer = new View(host);
+        bigRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        LinearLayout tokCol = column();
+        tokCol.setGravity(Gravity.END);
+        TextView tokLabel = text("今日 Token", 11.5f, cSub(), false);
+        tokLabel.setGravity(Gravity.END);
+        tokCol.addView(tokLabel);
+        TextView tokVal = bigNum(NativeData.tokens(totalTokens), 27f, cText());
+        LinearLayout.LayoutParams tvlp = wrap();
+        tvlp.topMargin = ui.dp(2);
+        tokVal.setGravity(Gravity.END);
+        tokCol.addView(tokVal, tvlp);
+        TextView tokNote = text("含缓存读取", 10.5f, cFaint(), false);
+        tokNote.setGravity(Gravity.END);
+        LinearLayout.LayoutParams tnlp = wrap();
+        tnlp.topMargin = ui.dp(2);
+        tokCol.addView(tokNote, tnlp);
+        LinearLayout.LayoutParams tclp = wrap();
+        tclp.leftMargin = ui.dp(10);
+        tclp.bottomMargin = ui.dp(2);
+        bigRow.addView(tokCol, tclp);
         hero.addView(bigRow);
 
         double success = calls > 0 ? (calls - errors) * 100.0 / calls : 100.0;
