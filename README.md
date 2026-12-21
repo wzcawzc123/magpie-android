@@ -1,6 +1,6 @@
 # Magpie for Android：在手机上运行 magpie AI 网关
 
-> **Android 客户端 / Android APK/手机版软件** 把 magpie 的本地 AI 网关装进手机：无需 Root、无需 Magisk、无需 Termux 或其他终端 App。
+> **Magpie for Android 是 magpie 的安卓 / Android 手机版非官方移植客户端（magpie apk）**：把 magpie gateway 本地 AI 网关装进手机，无需 Root、无需 Magisk、无需 Termux 或其他终端 App。
 > 非官方移植，magpie 核心与内嵌 Web UI 来自 [yetone/magpie](https://github.com/yetone/magpie)，版权归上游作者所有，使用 MIT License；APK 内保留上游 MIT 许可证全文
 > 
 > 作者： [酷安 @图图没耳朵](https://www.coolapk.com/u/1642567)｜[酷安发布帖](https://www.coolapk.com/feed/74938122?s=ZjIxZmUyYjcxOTEwNDdnNmFmMWM1ZTd6a1665)｜
@@ -198,4 +198,3 @@ sh scripts/build-apk-local.sh
 - **侵权联系删除**：如认为本仓库内容或 APK 涉及版权、商标或其他权益问题，请通过 GitHub Issue 联系维护者并说明权利归属及涉及内容；收到后会核实并及时处理。
 
 > App 内也有赞赏入口：菜单 → 赞赏作者（含支付宝一键跳转）
-
