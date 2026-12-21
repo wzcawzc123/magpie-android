@@ -18,8 +18,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
+
 /**
- * 设置 → MCP 技能服务：开关、本机地址、支持的工具与连接说明。
+ * 设置 → MCP 技能服务：开关、本机/局域网地址、支持的工具、连接用法与测试说明。
  */
 final class SkillMcpSheet {
 
@@ -27,6 +29,11 @@ final class SkillMcpSheet {
     }
 
     static void show(final Activity act, final Ui ui) {
+        // 打开面板时按当前「允许局域网访问」状态同步监听地址
+        try {
+            SkillMcp.sync(act);
+        } catch (Throwable ignored) {
+        }
         final Dialog dlg = new Dialog(act);
         LinearLayout root = ui.column();
         root.setBackground(ui.dialogBg());
@@ -34,19 +41,22 @@ final class SkillMcpSheet {
 
         root.addView(ui.text("MCP 技能服务", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView sub = ui.text(
-                "把资源库里的技能开放为 MCP 工具：支持 MCP 的 Agent 连上本机后可按需列出、读取技能，"
-                        + "不需要复制技能文件，也不会每轮把全部技能塞进请求。",
+                "把资源库里的技能开放为 MCP 工具：支持 MCP 的 Agent 连上本机或同一局域网后，"
+                        + "可按需列出、读取技能，不需要复制技能文件，也不会每轮把全部技能塞进请求。",
                 Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         sub.setLineSpacing(ui.dp(2), 1f);
         root.addView(sub, ui.matchWrap(8));
 
         ScrollView sc = new ScrollView(act);
         sc.setVerticalScrollBarEnabled(false);
-        LinearLayout body = ui.column();
-        buildBody(act, ui, body);
+        final LinearLayout body = ui.column();
+        final List<String>[] ips = new List[]{null};
+        final Runnable[] rebuilt = new Runnable[1];
+        rebuilt[0] = () -> buildBody(act, ui, body, ips[0]);
+        rebuilt[0].run();
         sc.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        int maxH = Math.round(act.getResources().getDisplayMetrics().heightPixels * 0.56f);
+        int maxH = Math.round(act.getResources().getDisplayMetrics().heightPixels * 0.58f);
         root.addView(sc, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
@@ -70,11 +80,17 @@ final class SkillMcpSheet {
         } catch (Throwable ignored) {
         }
         dlg.show();
-        // 让后续 buildBody 能更新滚动区
-        sc.setTag(body);
+
+        LanInfo.localIpsAsync(list -> {
+            ips[0] = list;
+            if (body.getParent() != null) {
+                rebuilt[0].run();
+            }
+        });
     }
 
-    private static void buildBody(final Activity act, final Ui ui, final LinearLayout body) {
+    private static void buildBody(final Activity act, final Ui ui, final LinearLayout body,
+                                  final List<String> lanIps) {
         body.removeAllViews();
         body.setPadding(0, ui.dp(12), 0, ui.dp(4));
         final boolean on = Prefs.skillMcpEnabled(act);
@@ -86,7 +102,7 @@ final class SkillMcpSheet {
         swRow.setPadding(ui.dp(14), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout swCol = ui.column();
         swCol.addView(ui.text("启用 MCP 技能服务", Ui.SP_TITLE, M3.ON_SURFACE, true));
-        TextView swSub = ui.text("只监听本机 127.0.0.1，只读技能目录；开启后立即生效",
+        TextView swSub = ui.text("默认只监听本机 127.0.0.1；开启「允许局域网访问」后同时监听局域网",
                 Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         swSub.setLineSpacing(ui.dp(2), 1f);
         swCol.addView(swSub, ui.matchWrap(3));
@@ -105,7 +121,7 @@ final class SkillMcpSheet {
             } else {
                 SkillMcp.stop();
             }
-            body.post(() -> buildBody(act, ui, body));
+            body.post(() -> buildBody(act, ui, body, lanIps));
         });
         LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -116,7 +132,7 @@ final class SkillMcpSheet {
 
         // ---- 运行状态 / 地址 ----
         if (!on) {
-            TextView hint = ui.text("当前未启用。打开开关后，Agent 才能通过本机 MCP 地址读取技能。",
+            TextView hint = ui.text("当前未启用。打开开关后，Agent 才能通过 MCP 地址读取技能。",
                     Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             hint.setLineSpacing(ui.dp(3), 1f);
             hint.setLayoutParams(ui.matchWrap(12));
@@ -139,20 +155,101 @@ final class SkillMcpSheet {
         }
 
         final String url = SkillMcp.url(act);
+        final boolean lanOn = Prefs.lan(act);
         LinearLayout card = Dlg.infoCard(ui);
+        card.addView(addressRow(act, ui, "本机地址（127.0.0.1）", url));
 
-        // URL 行：可换行显示完整地址 + 复制
-        LinearLayout urlRow = ui.row();
-        urlRow.setGravity(Gravity.CENTER_VERTICAL);
-        urlRow.setPadding(ui.dp(14), ui.dp(12), ui.dp(12), ui.dp(12));
-        LinearLayout urlCol = ui.column();
-        urlCol.addView(ui.text("服务地址（MCP 端点）", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
+        if (lanOn) {
+            Dlg.addDivider(card, ui);
+            if (lanIps != null && !lanIps.isEmpty()) {
+                int shown = Math.min(3, lanIps.size());
+                for (int i = 0; i < shown; i++) {
+                    String ip = lanIps.get(i);
+                    if (i > 0) {
+                        Dlg.addDivider(card, ui);
+                    }
+                    card.addView(addressRow(act, ui,
+                            "局域网地址（" + ip + "）", SkillMcp.urlFor(act, ip)));
+                }
+            } else {
+                LinearLayout col = ui.column();
+                col.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+                col.addView(ui.text("局域网地址", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
+                TextView t = ui.text("没找到局域网 IP（请确认手机已连接 Wi-Fi / 热点）",
+                        Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+                col.addView(t, ui.matchWrap(4));
+                card.addView(col);
+            }
+        }
+        Dlg.addDivider(card, ui);
+        card.addView(infoLine(ui, "技能数量",
+                SkillMcp.skillCount(act) + " 个（来自资源库 library/skills）"));
+        Dlg.addDivider(card, ui);
+        card.addView(infoLine(ui, "提供工具",
+                "Magpie_skill_list · Magpie_skill_get · Magpie_skill_file"));
+        body.addView(card, ui.matchWrap(12));
+
+        if (!lanOn) {
+            TextView lanHint = ui.text(
+                    "当前只监听本机 127.0.0.1。要让同一 Wi-Fi 下的其它设备用，请到 设置 → 网关 打开「允许局域网访问」。",
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+            lanHint.setLineSpacing(ui.dp(2), 1f);
+            lanHint.setLayoutParams(ui.matchWrap(10));
+            body.addView(lanHint);
+        }
+
+        TextView usage = ui.text(
+                "用法：在 Agent 的 MCP 设置里添加 HTTP / Streamable HTTP 服务器，地址粘贴上面的地址。\n"
+                        + "• Agent 先调用 Magpie_skill_list 查看可用技能（可按关键词过滤）\n"
+                        + "• 选中后再用 Magpie_skill_get 读取该技能的完整 SKILL.md，按说明执行\n"
+                        + "• 需要技能附件或脚本时用 Magpie_skill_file 读取\n"
+                        + "• 不会每轮请求都注入全部技能：只有工具定义常驻，技能内容按需读取",
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        usage.setLineSpacing(ui.dp(3), 1f);
+        usage.setLayoutParams(ui.matchWrap(12));
+        body.addView(usage);
+
+        TextView test = ui.text(
+                "测试方法：\n"
+                        + "1. 在 Agent 里问「调用 Magpie_skill_list 看看有哪些技能」，应返回技能清单；\n"
+                        + "2. 再问「用 animate 技能做一个按钮回弹动画」，应自动调用 Magpie_skill_get 读取 SKILL.md 并按它执行；\n"
+                        + "3. 或直接 POST 到上面的地址：{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}，应返回 3 个工具。",
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        test.setLineSpacing(ui.dp(3), 1f);
+        test.setLayoutParams(ui.matchWrap(10));
+        body.addView(test);
+
+        TextView example = ui.text(
+                "客户端示例：Claude Code 可执行\n"
+                        + "claude mcp add --transport http Magpie-skills \"" + (lanOn && lanIps != null && !lanIps.isEmpty()
+                        ? SkillMcp.urlFor(act, lanIps.get(0)) : url) + "\"\n"
+                        + "DSH / Codex 等支持 MCP 的客户端：添加 Streamable HTTP 服务器，URL 填对应地址。",
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        example.setLineSpacing(ui.dp(2), 1f);
+        example.setLayoutParams(ui.matchWrap(10));
+        body.addView(example);
+
+        TextView safety = ui.text(
+                "安全：默认只监听 127.0.0.1；开启「允许局域网访问」后监听 0.0.0.0 并在上面列出局域网地址（HTTP 明文、带随机 token）。"
+                        + "只读资源库技能目录，关闭开关即停止端口。",
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        safety.setLineSpacing(ui.dp(2), 1f);
+        safety.setLayoutParams(ui.matchWrap(10));
+        body.addView(safety);
+    }
+
+    private static LinearLayout addressRow(Activity act, Ui ui, String label, String url) {
+        LinearLayout row = ui.row();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(14), ui.dp(12), ui.dp(12), ui.dp(12));
+        LinearLayout col = ui.column();
+        col.addView(ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
         TextView urlTv = ui.text(url, Ui.SP_BODY, M3.ON_SURFACE, false);
         urlTv.setTypeface(Typeface.MONOSPACE);
         urlTv.setTextIsSelectable(true);
         urlTv.setLineSpacing(ui.dp(2), 1f);
-        urlCol.addView(urlTv, ui.matchWrap(4));
-        urlRow.addView(urlCol, weight1());
+        col.addView(urlTv, ui.matchWrap(4));
+        row.addView(col, weight1());
         TextView copy = ui.pill("复制", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
         copy.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
         copy.setGravity(Gravity.CENTER);
@@ -161,43 +258,8 @@ final class SkillMcpSheet {
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.leftMargin = ui.dp(10);
-        urlRow.addView(copy, clp);
-        card.addView(urlRow);
-
-        Dlg.addDivider(card, ui);
-        card.addView(infoLine(ui, "技能数量",
-                SkillMcp.skillCount(act) + " 个（来自资源库 library/skills）"));
-        Dlg.addDivider(card, ui);
-        card.addView(infoLine(ui, "提供工具",
-                "上游服务_skill_list · 上游服务_skill_get · 上游服务_skill_file"));
-        body.addView(card, ui.matchWrap(12));
-
-        TextView usage = ui.text(
-                "用法：在 Agent 的 MCP 设置里添加 HTTP / Streamable HTTP 服务器，地址粘贴上面这条。\n"
-                        + "• Agent 先调用 上游服务_skill_list 查看可用技能（可按关键词过滤）\n"
-                        + "• 选中后再用 上游服务_skill_get 读取该技能的完整 SKILL.md，按说明执行\n"
-                        + "• 需要技能附件或脚本时用 上游服务_skill_file 读取\n"
-                        + "• 不会每轮请求都注入全部技能：只有工具定义常驻，技能内容按需读取",
-                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        usage.setLineSpacing(ui.dp(3), 1f);
-        usage.setLayoutParams(ui.matchWrap(12));
-        body.addView(usage);
-
-        TextView example = ui.text(
-                "客户端示例：Claude Code 可执行\n"
-                        + "claude mcp add --transport http 上游服务-skills \"" + url + "\"\n"
-                        + "DSH / Codex 等支持 MCP 的客户端：添加 Streamable HTTP 服务器，URL 填上面地址。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        example.setLineSpacing(ui.dp(2), 1f);
-        example.setLayoutParams(ui.matchWrap(10));
-        body.addView(example);
-
-        TextView safety = ui.text(
-                "安全：只绑定 127.0.0.1，地址里的 token 随机生成；只读资源库技能目录，停止开关即关闭端口。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        safety.setLineSpacing(ui.dp(2), 1f);
-        safety.setLayoutParams(ui.matchWrap(10));
-        body.addView(safety);
+        row.addView(copy, clp);
+        return row;
     }
 
     private static LinearLayout.LayoutParams weight1() {

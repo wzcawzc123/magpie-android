@@ -26,9 +26,10 @@ import java.util.Locale;
  * 本机 MCP 技能服务（Streamable HTTP）：把资源库 library/skills 里的技能
  * 按需提供给支持 MCP 的 Agent。
  *
- * <p>只监听 127.0.0.1，只读技能目录；不向模型请求注入任何内容。
- * Agent 自己决定何时调 {@code 上游服务_skill_list} / {@code 上游服务_skill_get} /
- * {@code 上游服务_skill_file}。
+ * <p>默认只监听 127.0.0.1；开启「允许局域网访问」时监听 0.0.0.0。只读技能目录，
+ * 不向模型请求注入任何内容。
+ * Agent 自己决定何时调 {@code Magpie_skill_list} / {@code Magpie_skill_get} /
+ * {@code Magpie_skill_file}。
  */
 final class SkillMcp {
 
@@ -47,6 +48,7 @@ final class SkillMcp {
     private static volatile String lastError = "";
     private static volatile String token = "";
     private static volatile Context appCtx;
+    private static volatile boolean lanBound;
 
     private SkillMcp() {
     }
@@ -92,25 +94,32 @@ final class SkillMcp {
     }
 
     private static boolean startLocked(Context ctx) {
-        if (running && server != null && !server.isClosed()) {
+        boolean wantLan = Prefs.lan(ctx);
+        if (running && server != null && !server.isClosed() && lanBound == wantLan) {
             return true;
+        }
+        if (running) {
+            // 允许局域网访问开关变了：按新的监听地址重开
+            stopLocked();
         }
         lastError = "";
         token = Prefs.skillMcpToken(ctx);
+        String bindHost = wantLan ? "0.0.0.0" : "127.0.0.1";
         for (int p = DEFAULT_PORT; p < DEFAULT_PORT + 8; p++) {
             try {
                 ServerSocket ss = new ServerSocket();
                 ss.setReuseAddress(true);
-                ss.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), p), 16);
+                ss.bind(new InetSocketAddress(InetAddress.getByName(bindHost), p), 16);
                 server = ss;
                 port = p;
                 running = true;
+                lanBound = wantLan;
                 final ServerSocket listening = ss;
                 final String tk = token;
                 acceptThread = new Thread(() -> acceptLoop(listening, tk), "Magpie-skillmcp");
                 acceptThread.setDaemon(true);
                 acceptThread.start();
-                Log.i(TAG, "skill MCP listening on 127.0.0.1:" + p);
+                Log.i(TAG, "skill MCP listening on " + bindHost + ":" + p);
                 return true;
             } catch (IOException e) {
                 lastError = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -125,6 +134,7 @@ final class SkillMcp {
 
     private static void stopLocked() {
         running = false;
+        lanBound = false;
         ServerSocket s = server;
         server = null;
         port = 0;
@@ -143,8 +153,13 @@ final class SkillMcp {
 
     /** 给设置面板显示的完整 MCP URL（带服务 token）。 */
     static String url(Context ctx) {
+        return urlFor(ctx, "127.0.0.1");
+    }
+
+    /** 指定主机名的 MCP URL（局域网设备用实际 Wi-Fi IP）。 */
+    static String urlFor(Context ctx, String host) {
         int p = runningPort() > 0 ? runningPort() : DEFAULT_PORT;
-        return "http://127.0.0.1:" + p + "/mcp/" + Prefs.skillMcpToken(ctx);
+        return "http://" + host + ":" + p + "/mcp/" + Prefs.skillMcpToken(ctx);
     }
 
     static int skillCount(Context ctx) {
@@ -526,16 +541,16 @@ final class SkillMcp {
         JSONObject caps = new JSONObject();
         caps.put("tools", tools);
         JSONObject info = new JSONObject();
-        info.put("name", "上游服务-skills");
+        info.put("name", "Magpie-skills");
         info.put("version", "1.0.0");
         JSONObject r = new JSONObject();
         r.put("protocolVersion", ver);
         r.put("capabilities", caps);
         r.put("serverInfo", info);
         r.put("instructions",
-                "上游服务资源库技能。开始任务前先调用 上游服务_skill_list（可传 query 过滤）查看可用技能；"
-                        + "匹配的技能用 上游服务_skill_get 读取完整 SKILL.md 并遵守其中步骤；"
-                        + "需要技能目录里的附件或脚本时用 上游服务_skill_file 读取。"
+                "Magpie资源库技能。开始任务前先调用 Magpie_skill_list（可传 query 过滤）查看可用技能；"
+                        + "匹配的技能用 Magpie_skill_get 读取完整 SKILL.md 并遵守其中步骤；"
+                        + "需要技能目录里的附件或脚本时用 Magpie_skill_file 读取。"
                         + "只在需要时加载，不要一次读取全部技能。");
         return r;
     }
@@ -551,8 +566,8 @@ final class SkillMcp {
         q.put("description", "可选关键词过滤，按技能名称或描述匹配");
         listProps.put("query", q);
         listSchema.put("properties", listProps);
-        tools.put(toolDef("上游服务_skill_list",
-                "列出上游服务资源库中已安装的技能（名称 + 简介）。开始编码、设计、写作等任务前先调用；"
+        tools.put(toolDef("Magpie_skill_list",
+                "列出Magpie资源库中已安装的技能（名称 + 简介）。开始编码、设计、写作等任务前先调用；"
                         + "可用 query 按关键词过滤，避免一次看全部。",
                 listSchema));
 
@@ -561,13 +576,13 @@ final class SkillMcp {
         JSONObject getProps = new JSONObject();
         JSONObject getQ = new JSONObject();
         getQ.put("type", "string");
-        getQ.put("description", "技能名称，例如 animate（先用 上游服务_skill_list 查询）");
+        getQ.put("description", "技能名称，例如 animate（先用 Magpie_skill_list 查询）");
         getProps.put("name", getQ);
         getSchema.put("properties", getProps);
         JSONArray getReq = new JSONArray();
         getReq.put("name");
         getSchema.put("required", getReq);
-        tools.put(toolDef("上游服务_skill_get",
+        tools.put(toolDef("Magpie_skill_get",
                 "读取指定技能的完整 SKILL.md 说明与附件清单；拿到后按说明执行任务。",
                 getSchema));
 
@@ -587,7 +602,7 @@ final class SkillMcp {
         fReq.put("name");
         fReq.put("path");
         fileSchema.put("required", fReq);
-        tools.put(toolDef("上游服务_skill_file",
+        tools.put(toolDef("Magpie_skill_file",
                 "读取某个技能目录内的附件或脚本（只读，文本文件，最大 300KB）。",
                 fileSchema));
 
@@ -615,13 +630,13 @@ final class SkillMcp {
         }
         JSONObject result;
         switch (name) {
-            case "上游服务_skill_list":
+            case "Magpie_skill_list":
                 result = doSkillList(args);
                 break;
-            case "上游服务_skill_get":
+            case "Magpie_skill_get":
                 result = doSkillGet(args);
                 break;
-            case "上游服务_skill_file":
+            case "Magpie_skill_file":
                 result = doSkillFile(args);
                 break;
             default:
@@ -726,9 +741,9 @@ final class SkillMcp {
         out.put("skills", arr);
         out.put("count", arr.length());
         if (all.isEmpty()) {
-            out.put("note", "资源库里还没有技能：请先在上游服务控制后台 → 资源库 → 技能里安装。");
+            out.put("note", "资源库里还没有技能：请先在Magpie控制后台 → 资源库 → 技能里安装。");
         } else {
-            out.put("note", "用 上游服务_skill_get(name=...) 读取选中技能的完整说明。");
+            out.put("note", "用 Magpie_skill_get(name=...) 读取选中技能的完整说明。");
         }
         return toolText(out.toString());
     }
@@ -739,7 +754,7 @@ final class SkillMcp {
         File dir = skillDir(ctx, name);
         if (dir == null) {
             return toolError("找不到技能：" + (name.isEmpty() ? "(空)" : name)
-                    + "。请先调用 上游服务_skill_list 查看可用技能。");
+                    + "。请先调用 Magpie_skill_list 查看可用技能。");
         }
         File mdFile = new File(dir, "SKILL.md");
         String md = readText(mdFile, MAX_SKILL_MD);
@@ -768,7 +783,7 @@ final class SkillMcp {
         if (truncated) {
             out.put("truncated", true);
         }
-        out.put("note", "先按 skill_md 的步骤执行；需要附件用 上游服务_skill_file(name, path) 读取。");
+        out.put("note", "先按 skill_md 的步骤执行；需要附件用 Magpie_skill_file(name, path) 读取。");
         return toolText(out.toString());
     }
 

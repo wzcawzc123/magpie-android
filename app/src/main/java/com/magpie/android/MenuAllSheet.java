@@ -166,7 +166,7 @@ final class MenuAllSheet {
             case "menu":
                 return "挑哪些按钮出现在菜单里；打开控制后台、赞赏作者、设置固定保留";
             case "skillmcp":
-                return "把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连接本机后可按需读取，无需复制技能文件";
+                return "把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连接本机或同一局域网后可按需读取，无需复制技能文件";
             case "lan":
                 return "同一 Wi-Fi 下的其他设备可以连上这台手机的网关";
             case "kacenter":
@@ -273,7 +273,7 @@ final class MenuAllSheet {
                         new Item("skillmcp", R.drawable.ic_package, "MCP 技能服务",
                                 Prefs.skillMcpEnabled(act) ? "已开启" : "关闭",
                                 false, null, 10, 0, "MCP 技能服务", false)
-                                .withSub("把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连上后可按需读取，无需复制技能文件")),
+                                .withSub("把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连接本机或同一局域网后可按需读取，无需复制技能文件")),
 
                 new Section("插件",
                         Item.act("importplugin", R.drawable.ic_folder, 2, 0, "导入本地插件"),
@@ -638,6 +638,11 @@ final class MenuAllSheet {
                     // 并把那个开关锁成灰色 —— 用户看到的就是「软件关了、网页还开着」。
                     boolean now = !Prefs.lan(act);
                     LanSync.set(act, now);
+                    // MCP 技能服务的监听地址跟随「允许局域网访问」：同步重开
+                    try {
+                        SkillMcp.sync(act);
+                    } catch (Throwable ignored) {
+                    }
                     sw.setChecked(now);
                     android.widget.Toast.makeText(act,
                             now ? "已开启局域网共享，正在重启网关生效"
