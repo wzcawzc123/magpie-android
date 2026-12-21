@@ -148,6 +148,10 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
     private FrameLayout pageHost;
     private LinearLayout tabBar;
+    /** 极简模式：独立四页壳（概览/路由/用量/请求），本次进程内不再改变。 */
+    private boolean minimal;
+    /** 极简页头右上角的明暗切换按钮（重建时刷新图标）。 */
+    private TextView minThemeBtn;
 
     // 切页动画时长（ms）。太短像瞬移，太长发飘。
     /** 旧页滑出屏幕。 */
@@ -169,8 +173,13 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     /** 一次判定要累计滚多少像素（16dp）。 */
     private int hideThresholdPx = 1;
 
-    private NativePage[] pages = new NativePage[5];
+    private NativePage[] pages;
     private int tab = TAB_OVERVIEW;
+
+    /** 当前模式下的 tab 数量：完整模式 5 个，极简模式 4 个。 */
+    int tabCount() {
+        return minimal ? 4 : 5;
+    }
 
     volatile boolean gatewayReady;
     private volatile boolean polling;
@@ -284,6 +293,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         super.onCreate(savedInstanceState);
         DiagServer.currentActivity = this; // 供诊断端口 /views 抓视图树
         ui = new Ui(this);
+        minimal = Prefs.minimalMode(this);
+        pages = new NativePage[minimal ? 4 : 5];
         // 先把窗口底色铺成本主题的页面底色：主题切换重建的瞬间露出的是它，
         // 不会闪白/闪黑（深色主题尤其明显）。
         ThemeSwitch.paintWindow(this);
@@ -322,15 +333,23 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 放在 startGateway 之后：先让网关起来，保活走后台线程不挡启动。
         WbKeepalive.maybeRun(this);
         if (savedInstanceState != null) {
-            tab = savedInstanceState.getInt("tab", TAB_OVERVIEW);
-            // 恢复各页的用户选择（周期/筛选/模式），不能只恢复 tab。
-            // 页面是懒创建的，这里只记下 bundle，等 currentPage() 建出来再补恢复。
-            pendingPageState = savedInstanceState;
+            // 模式切换走冷重启（进程都换了），正常 recreate 时两边模式一致才恢复 tab；
+            // 万一是同进程重建且模式不同，旧 tab 下标没有意义，直接回首 tab。
+            boolean savedMinimal = savedInstanceState.getBoolean("minimal", false);
+            if (savedMinimal == minimal) {
+                tab = savedInstanceState.getInt("tab", TAB_OVERVIEW);
+                // 恢复各页的用户选择（周期/筛选/模式），不能只恢复 tab。
+                // 页面是懒创建的，这里只记下 bundle，等 currentPage() 建出来再补恢复。
+                pendingPageState = savedInstanceState;
+            } else {
+                tab = 0;
+            }
         } else {
             // 允许外部指定一上来停在哪个 tab（调式与快捷方式用）
             tab = getIntent() == null ? TAB_OVERVIEW
                     : getIntent().getIntExtra("tab", TAB_OVERVIEW);
         }
+        tab = Math.max(0, Math.min(tabCount() - 1, tab));
         selectTab(tab, true);
         snapshotConfig();   // 记下本次构建用的配置，供 onConfigurationChanged 比对
 
@@ -593,6 +612,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+        out.putBoolean("minimal", minimal);
         // 各页自己的选择（周期 / 筛选 / 脱敏模式…）也一起存，
         // 否则切主题 recreate 或进程被杀恢复后全部回到默认值
         for (int i = 0; i < pages.length; i++) {
@@ -687,7 +707,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         uiHandler.postDelayed(loginRequestPoll, 500);
         // 从设置页回来可能换了种子色/莫奈，令牌变了就整页重来
         int[] now = M3.current(this);
-        if (now[M3.SURFACE] != ui.col(M3.SURFACE)) {
+        if (!minimal && now[M3.SURFACE] != ui.col(M3.SURFACE)) {
             ThemeSwitch.recreate(this);
             return;
         }
@@ -807,8 +827,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
 
     @Override
     public void onBackPressed() {
-        if (tab != TAB_OVERVIEW) {
-            selectTab(TAB_OVERVIEW, true);
+        if (tab != 0) {
+            selectTab(0, true);
             return;
         }
         super.onBackPressed();
@@ -847,7 +867,11 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         FrameLayout root = new FrameLayout(this);
         // 根布局不铺实色：页面自己在 shell 里铺底色，底栏悬浮在外面，
         // 它那圈空隙就透出系统壁纸（酷安那种观感）。
-        root.setBackgroundColor(ui.pageBg());
+        if (minimal) {
+            root.setBackground(Minimal.background(this));
+        } else {
+            root.setBackgroundColor(ui.pageBg());
+        }
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
@@ -860,7 +884,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // （胶囊的 add/remove 只在 buildHeader 里做一次，光改文字刷不出来）
         headerSlot = new LinearLayout(this);
         headerSlot.setOrientation(LinearLayout.VERTICAL);
-        headerSlot.addView(buildHeader(), new LinearLayout.LayoutParams(
+        headerSlot.addView(minimal ? buildMinimalHeader() : buildHeader(), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         View conflictBanner = buildConflictBanner();
         if (conflictBanner != null) {
@@ -885,7 +909,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 }
                 // 到头了还给阻尼，但拖不动 —— 让用户感到边界
                 int target = tab + (dx < 0 ? 1 : -1);
-                boolean hasNeighbor = target >= TAB_OVERVIEW && target <= TAB_ROUTES;
+                boolean hasNeighbor = target >= 0 && target < tabCount();
                 // 位移上限 0.55：拖满也只露出 55% 屏宽，留白面积减半。
                 cur.setTranslationX(dx * (hasNeighbor ? 0.55f : 0.22f));
             }
@@ -897,7 +921,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
                 }
                 final View cur = pageHost.getChildAt(0);
                 final int next = tab + dir;
-                final boolean canGo = next >= TAB_OVERVIEW && next <= TAB_ROUTES;
+                final boolean canGo = next >= 0 && next < tabCount();
                 if (cur == null) {
                     return;
                 }
@@ -962,31 +986,41 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // 胶囊栏/导航条下面。放在 shell 之上、底栏之下；不可点、不拦触摸。
         // 高度取 bottomInset + 约 20dp，让渐隐从更高处开始；底部为不透明的页面
         // 底色，顶部同色 alpha=0。切主题会 recreate，按新 SURFACE 重新生成即可。
-        fade = new View(this);
-        int fadeSurface = ui.col(M3.SURFACE);
-        GradientDrawable fadeBg = new GradientDrawable(
-                GradientDrawable.Orientation.BOTTOM_TOP,
-                new int[]{fadeSurface, (fadeSurface & 0x00FFFFFF)});
-        fade.setBackground(fadeBg);
-        fade.setClickable(false);
-        fade.setFocusable(false);
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, bottomInset(ui) + ui.dp(20));
-        flp.gravity = Gravity.BOTTOM;
-        root.addView(fade, flp);
+        if (!minimal) {
+            fade = new View(this);
+            int fadeSurface = ui.col(M3.SURFACE);
+            GradientDrawable fadeBg = new GradientDrawable(
+                    GradientDrawable.Orientation.BOTTOM_TOP,
+                    new int[]{fadeSurface, (fadeSurface & 0x00FFFFFF)});
+            fade.setBackground(fadeBg);
+            fade.setClickable(false);
+            fade.setFocusable(false);
+            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, bottomInset(ui) + ui.dp(20));
+            flp.gravity = Gravity.BOTTOM;
+            root.addView(fade, flp);
+        } else {
+            fade = null;
+        }
 
         // 底栏是浮在内容上面的胶囊：不占布局高度，页面在它下面继续铺。
         // 宽度铺满（左右各留 16dp），像酷安那样一条横贯的胶囊，而不是中间
         // 一小块 —— 四个 tab 平分宽度，手指更好按。
-        View bar = buildTabBar();
+        View bar = minimal ? buildMinimalTabBar() : buildTabBar();
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.gravity = Gravity.BOTTOM;
         // 照酷安那条的比例：左右只留一点点（8dp），离屏幕底边也近（10dp），
         // 整条细长横贯；上下留白靠胶囊自己的 padding，不靠外边距。
-        blp.leftMargin = ui.dp(8);
-        blp.rightMargin = ui.dp(8);
-        blp.bottomMargin = ui.dp(8) + navHeight;
+        if (minimal) {
+            blp.leftMargin = ui.dp(16);
+            blp.rightMargin = ui.dp(16);
+            blp.bottomMargin = ui.dp(10) + navHeight;
+        } else {
+            blp.leftMargin = ui.dp(8);
+            blp.rightMargin = ui.dp(8);
+            blp.bottomMargin = ui.dp(8) + navHeight;
+        }
         root.addView(bar, blp);
 
         // 注意：这里**不**给 pageHost 留底部空白。内容要一直铺到屏幕底边，
@@ -1107,12 +1141,191 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
      * 要能滚出胶囊，所以滚动内容自己再加这么多底部空白。
      */
     static int bottomInset(Ui ui) {
+        if (Prefs.minimalMode(ui.ctx)) {
+            // 极简模式：悬浮胶囊底栏（约 60dp）+ 外边距 + 导航条 + 余量
+            return ui.dp(64) + ui.dp(16) + sNavHeight + ui.dp(20);
+        }
         // 底栏实际约 54dp（比之前低），外面上下各 14dp，再算上导航条。
         // 额外 +20dp 安全余量：K90 Pro Max 等高分辨率手势导航机上，
         // navigation_bar_height 返回很小（手势条），最后一张卡的标题会从
         // 胶囊栏下沿露出一条——用户（REDMI K90 Pro Max）实测反馈，宁可
         // 空白多留一点也不能露内容。
         return ui.dp(58) + ui.dp(6) * 2 + sNavHeight + ui.dp(20);
+    }
+
+    // ------------------------------------------------------------------
+    // 极简模式：品牌头 + 四个胶囊 tab
+    // ------------------------------------------------------------------
+
+    /** 极简模式品牌头：品牌块 + 名称 + 状态行；右侧明暗切换 + 更多菜单。 */
+    private View buildMinimalHeader() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(18), ui.dp(8), ui.dp(14), ui.dp(4));
+
+        FrameLayout iconBox = new FrameLayout(this);
+        iconBox.setBackground(ui.round(Minimal.brandBg(this), 14f));
+        avatar = new ImageView(this);
+        avatar.setImageResource(R.drawable.ic_magpie_mark);
+        avatar.setColorFilter(0xFFFFFFFF);
+        avatar.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26));
+        alp.gravity = Gravity.CENTER;
+        iconBox.addView(avatar, alp);
+        row.addView(iconBox, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.leftMargin = ui.dp(12);
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = ui.textColor("上游服务", 20f, Minimal.text(this), true);
+        titleRow.addView(brand);
+        TextView tag = ui.textColor("极简", 13f, Minimal.sub(this), false);
+        LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tagLp.leftMargin = ui.dp(6);
+        titleRow.addView(tag, tagLp);
+        col.addView(titleRow);
+
+        LinearLayout stRow = new LinearLayout(this);
+        stRow.setOrientation(LinearLayout.HORIZONTAL);
+        stRow.setGravity(Gravity.CENTER_VERTICAL);
+        stateDot = new View(this);
+        stateDot.setBackgroundResource(R.drawable.dot_off);
+        stRow.addView(stateDot, new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)));
+        stateText = ui.textColor(getString(R.string.header_starting), 11.5f,
+                Minimal.sub(this), false);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stlp.leftMargin = ui.dp(6);
+        stRow.addView(stateText, stlp);
+        LinearLayout.LayoutParams srlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        srlp.topMargin = ui.dp(3);
+        col.addView(stRow, srlp);
+        row.addView(col, clp);
+        col.setOnClickListener(v -> {
+            try {
+                showGatewayDialog();
+            } catch (Throwable ignored) {
+            }
+        });
+
+        // 明暗切换圆钮
+        minThemeBtn = ui.textColor(Minimal.dark(this) ? "☀" : "☾", 19f,
+                Minimal.sub(this), false);
+        minThemeBtn.setGravity(Gravity.CENTER);
+        minThemeBtn.setBackground(Minimal.pillStroke(ui, Minimal.card(this),
+                Minimal.cardStroke(this)));
+        minThemeBtn.setContentDescription("切换明暗");
+        minThemeBtn.setOnClickListener(v -> toggleMinimalTheme());
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38));
+        row.addView(minThemeBtn, tlp);
+
+        // 更多菜单圆钮
+        TextView more = ui.textColor("⋮", 20f, Minimal.sub(this), true);
+        more.setGravity(Gravity.CENTER);
+        more.setBackground(Minimal.pillStroke(ui, Minimal.card(this),
+                Minimal.cardStroke(this)));
+        more.setContentDescription("更多菜单");
+        more.setOnClickListener(v -> showMenu());
+        // 新手引导/新功能提示里「右上角菜单」的锚点也要指向它，否则是 null 会一直重试
+        menuBtn = more;
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38));
+        mlp.leftMargin = ui.dp(8);
+        row.addView(more, mlp);
+
+        wrap.addView(row);
+        return wrap;
+    }
+
+    /** 极简模式里切换明暗：写主题模式并平滑重建。 */
+    private void toggleMinimalTheme() {
+        Prefs.setThemeMode(this, M3.dark(this) ? 2 : 1);
+        ThemeSwitch.recreate(this);
+    }
+
+    /** 极简模式底栏：白色悬浮胶囊，选中项带淡紫胶囊底（四 tab）。 */
+    private View buildMinimalTabBar() {
+        tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setGravity(Gravity.CENTER_VERTICAL);
+        tabBar.setBackground(Minimal.pillStroke(ui, Minimal.navBg(this),
+                Minimal.navStroke(this)));
+        tabBar.setElevation(ui.dp(8));
+        tabBar.setClipToOutline(false);
+        tabBar.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, android.graphics.Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), v.getHeight() / 2f);
+            }
+        });
+        int padH = ui.dp(8), padV = ui.dp(7);
+        tabBar.setPadding(padH, padV, padH, padV);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tabBar.setLayoutParams(blp);
+
+        String[] names = {"概览", "路由", "用量", "请求"};
+        int[] glyphs = {R.drawable.ic_layout_dashboard, R.drawable.ic_route,
+                R.drawable.ic_chart_column, R.drawable.ic_terminal};
+        tabViews.clear();
+        tabGlyphs.clear();
+        tabItems.clear();
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, ui.dp(7), 0, ui.dp(7));
+
+            ImageView glyph = new ImageView(this);
+            glyph.setImageResource(glyphs[i]);
+            glyph.setColorFilter(Minimal.sub(this));
+            glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            item.addView(glyph, new LinearLayout.LayoutParams(ui.dp(21), ui.dp(21)));
+
+            TextView t = ui.textColor(names[i], 11f, Minimal.sub(this), false);
+            t.setGravity(Gravity.CENTER);
+            t.setIncludeFontPadding(false);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.topMargin = ui.dp(3);
+            item.addView(t, tlp);
+
+            final LongPress300 longPress = new LongPress300(this, this::showMenu);
+            item.setOnTouchListener(longPress);
+            item.setOnClickListener(v -> {
+                if (longPress.consumeIfFired()) {
+                    return;
+                }
+                if (index == tab) {
+                    currentPage().collapseAndScrollTop();
+                    return;
+                }
+                selectTab(index, true);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(ui.dp(2), 0, ui.dp(2), 0);
+            tabBar.addView(item, lp);
+            tabViews.add(t);
+            tabGlyphs.add(glyph);
+            tabItems.add(item);
+        }
+        tabBar.setOnLongClickListener(v -> {
+            showMenu();
+            return true;
+        });
+        return tabBar;
     }
 
     private View buildHeader() {
@@ -1396,6 +1609,18 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     }
 
     private NativePage createPage(int which) {
+        if (minimal) {
+            switch (which) {
+                case 1:
+                    return new MinimalPageRoutes(this);
+                case 2:
+                    return new MinimalPageUsage(this);
+                case 3:
+                    return new MinimalPageRequests(this);
+                default:
+                    return new MinimalPageOverview(this);
+            }
+        }
         switch (which) {
             case TAB_USAGE:
                 return new NativePageUsage(this);
@@ -1411,12 +1636,26 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     }
 
     void selectTab(int which, boolean refresh) {
-        tab = Math.max(0, Math.min(4, which));
+        tab = Math.max(0, Math.min(tabCount() - 1, which));
         // 设计稿：选中态用青色文字 + 青色图标，无胶囊背景，更克制
         // 每个 tab 一个固定色相（概览蓝 / 用量金 / 账号紫 / 脱敏绿 / 路由青）：
         // 选中＝饱和色 + 淡色胶囊底，未选中＝灰。靠色相形成肌肉记忆。
         for (int i = 0; i < tabViews.size(); i++) {
             boolean on = i == tab;
+            if (minimal) {
+                TextView t = tabViews.get(i);
+                t.setTextColor(on ? Minimal.accent(this) : Minimal.sub(this));
+                if (i < tabGlyphs.size()) {
+                    tabGlyphs.get(i).setColorFilter(on
+                            ? Minimal.accent(this) : Minimal.sub(this));
+                    tabGlyphs.get(i).setAlpha(1f);
+                }
+                if (i < tabItems.size()) {
+                    tabItems.get(i).setBackground(on
+                            ? ui.round(Minimal.accentSoft(this), 999f) : null);
+                }
+                continue;
+            }
             int hue = Pastel.tabHue(i);
             TextView t = tabViews.get(i);
             t.setTextColor(on ? Pastel.fg(this, hue) : ui.col(M3.ON_SURFACE_VARIANT));
@@ -1567,7 +1806,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
             return;
         }
         headerSlot.removeAllViews();
-        headerSlot.addView(buildHeader(), new LinearLayout.LayoutParams(
+        headerSlot.addView(minimal ? buildMinimalHeader() : buildHeader(),
+                new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         View conflictBanner = buildConflictBanner();
         if (conflictBanner != null) {
@@ -1639,6 +1879,41 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
     private LinearLayout headerSlot;
 
     private void refreshHeader(boolean force) {
+        if (minimal) {
+            boolean alive = GatewayService.isAlive() || gatewayReady;
+            int state = gatewayReady ? 2 : alive ? 1 : 0;
+            if (force || state != headerState) {
+                headerState = state;
+                if (stateDot != null) {
+                    stateDot.setBackgroundResource(gatewayReady
+                            ? R.drawable.dot_ok : R.drawable.dot_off);
+                }
+                if (stateText != null) {
+                    stateText.setText(state == 2 ? R.string.header_running
+                            : state == 1 ? R.string.header_starting
+                            : R.string.header_stopped);
+                }
+            }
+            if (state == 0 && !polling && resumed
+                    && System.currentTimeMillis() >= pollRetryAt) {
+                pollGateway();
+            }
+            if (alive && gatewayReady) {
+                GatewayService.syncNotification(this, true);
+            }
+            int pc = GatewayService.portConflict;
+            if (pc != shownConflictPort) {
+                shownConflictPort = pc;
+                if (headerSlot != null) {
+                    rebuildHeader();
+                }
+            }
+            if (pc != 0 && !Prefs.portConflictToastShown(this)) {
+                Prefs.setPortConflictToastShown(this, true);
+                toast("端口 " + pc + " 被其他程序占用，magpie 可能连不上");
+            }
+            return;
+        }
         boolean alive = GatewayService.isAlive() || gatewayReady;
         int state = gatewayReady ? 2 : alive ? 1 : 0;
 
@@ -2912,7 +3187,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-        boolean light = !MainActivity.darkColor(surface);
+        boolean light = minimal ? !Minimal.dark(this) : !MainActivity.darkColor(surface);
         if (light && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
         }

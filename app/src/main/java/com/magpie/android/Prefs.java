@@ -62,6 +62,8 @@ public final class Prefs {
     public static final String THEME_MODE = "theme_mode";
     /** 界面风格下标：0=经典，1=紧凑（对应 M3.THEMES）。 */
     public static final String THEME_STYLE = "theme_style";
+    /** 极简模式：true = 独立四页极简界面（下次启动生效）。 */
+    public static final String MINIMAL_MODE = "minimal_mode";
     /** 费用显示的币种符号：0 = $（美元），1 = ¥（人民币）。只换符号不改数值。 */
     public static final String CURRENCY = "currency_symbol";
     /** 按压缩动的触感反馈：默认开。有人不喜欢震动，给个总开关。 */
@@ -203,6 +205,15 @@ public final class Prefs {
     public static void setThemeStyle(Context ctx, int i) {
         int v = i < 0 || i >= M3.THEMES.length ? M3.DEFAULT_THEME : i;
         sp(ctx).edit().putInt(THEME_STYLE, v).apply();
+    }
+
+    /** 是否启用极简模式（独立四页界面）。改动后需重启 App 生效。 */
+    public static boolean minimalMode(Context ctx) {
+        return sp(ctx).getBoolean(MINIMAL_MODE, false);
+    }
+
+    public static void setMinimalMode(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(MINIMAL_MODE, on).apply();
     }
 
     /** 脱敏总闸：true=正常（各子开关自己说话），false=已整体关闭。默认 true。 */

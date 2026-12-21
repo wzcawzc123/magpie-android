@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * 界面主题：明暗模式 + 界面风格，选中立刻整页重建。
@@ -50,6 +51,57 @@ final class ThemeSheet {
         intro.setLineSpacing(ui.dp(2), 1f);
         intro.setLayoutParams(ui.matchWrap(10));
         root.addView(intro);
+
+        // ---- 零、界面模式（切换需冷重启 App） ----
+        root.addView(ui.groupTitle(R.drawable.ic_layout_dashboard, "界面模式"));
+        final boolean curMinimal = Prefs.minimalMode(act);
+        TextView modeDesc = ui.text(
+                "完整模式：保留全部页面和主题配色。\n"
+                        + "极简模式：独立四页界面（概览 / 路由 / 用量 / 请求），其余功能在右上角菜单里。\n"
+                        + "切换后会自动重启 App 生效。",
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        modeDesc.setLineSpacing(ui.dp(2), 1f);
+        modeDesc.setLayoutParams(ui.matchWrap(10));
+        root.addView(modeDesc);
+
+        LinearLayout appModeRow = ui.row();
+        appModeRow.setLayoutParams(ui.matchWrap(10));
+        String[] appModeNames = {"完整模式", "极简模式"};
+        for (int i = 0; i < 2; i++) {
+            final boolean wantMinimal = i == 1;
+            boolean on = curMinimal == wantMinimal;
+            final TextView chip = ui.pill(appModeNames[i],
+                    on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH,
+                    on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE);
+            chip.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+            LinearLayout.LayoutParams lp = ui.wrap();
+            if (i > 0) {
+                lp.leftMargin = ui.dp(8);
+            }
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (curMinimal == wantMinimal) {
+                        return;
+                    }
+                    Prefs.setMinimalMode(act, wantMinimal);
+                    if (dlgHolder[0] != null) {
+                        dlgHolder[0].dismiss();
+                    }
+                    Toast.makeText(act, "正在重启 App 以应用界面模式…", Toast.LENGTH_SHORT).show();
+                    AppRestart.restart(act);
+                }
+            });
+            appModeRow.addView(chip);
+        }
+        root.addView(appModeRow);
+        if (curMinimal) {
+            TextView mHint = ui.text("当前是极简模式：使用独立配色，下方「界面风格」对它不生效；「明暗」仍然有效。",
+                    11, M3.ON_SURFACE_VARIANT, false);
+            mHint.setLayoutParams(ui.matchWrap(4));
+            root.addView(mHint);
+        }
 
         // ---- 一、明暗 ----
         root.addView(ui.groupTitle(R.drawable.ic_battery, "明暗"));
