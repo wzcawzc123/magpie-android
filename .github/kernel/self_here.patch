@@ -1,0 +1,16 @@
+diff --git a/internal/library/self_here.go b/internal/library/self_here.go
+--- a/internal/library/self_here.go
++++ b/internal/library/self_here.go
+@@ -37,9 +37,11 @@ func ownServer(s *Server) bool {
+ // magpieBinary is whether cmd names a magpie program, by a path of any
+ // system's: magpie, magpie.exe, magpie-windows-amd64.exe, the AppImage.
++// Android's built-in bun build ships the same program as libmagpie.so in
++// nativeLibraryDir, so that name is magpie's own too.
+ func magpieBinary(cmd string) bool {
+ 	base := strings.ToLower(cmd[strings.LastIndexAny(cmd, `/\`)+1:])
+ 	base = strings.TrimSuffix(base, ".exe")
+-	return base == magpieCommand || strings.HasPrefix(base, magpieCommand+"-")
++	return base == magpieCommand || strings.HasPrefix(base, magpieCommand+"-") || base == "libmagpie.so"
+ }
+ 
+ // runsHere is whether cmd is a program by full path on this computer.
