@@ -3080,12 +3080,8 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         verView.setLayoutParams(ui.matchWrap(2));
         box.addView(verView);
 
-        // ---- 核心：magpie 官方项目（可点）----
-        box.addView(linkRow("magpie 官方项目", "github.com/yetone/magpie",
-                "https://github.com/yetone/magpie"));
-
-        // ---- 外壳：这个壳自己的仓库（用户要的那条）----
-        box.addView(linkRow("本外壳源码", "github.com/yqing004-boop/magpie-android",
+        // ---- 软件开源链接（可点）----
+        box.addView(linkRow("软件开源", "github.com/yqing004-boop/magpie-android",
                 "https://github.com/yqing004-boop/magpie-android"));
 
         // ---- 作者（酷安，可点）----
@@ -3102,7 +3098,7 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         box.addView(lic);
 
         TextView note = ui.text("非官方移植，与 yetone 无关。\n"
-                        + "四页界面由外壳直接调本机 magpie 的 HTTP 接口绘制；"
+                        + "四页界面由软件直接调本机 magpie 的 HTTP 接口绘制；"
                         + "插件安装、隐私脱敏、同步备份等深度功能在「⋮ → 打开控制后台」的网页里。\n"
                         + "所有数据都来自本机 127.0.0.1，不出手机。",
                 Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);

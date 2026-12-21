@@ -328,6 +328,11 @@ final class WhatsNew {
                 "• 工具名统一成 Magpie 前缀：Magpie_skill_list / Magpie_skill_get / Magpie_skill_file",
                 "• MCP 面板下方补充了测试方法说明",
         });
+        NOTES.put(18422, new String[]{
+                "改进",
+                "• 关于页：去掉外部项目链接，开源地址标签改为「软件开源」，说明文字里的「外壳」改为「软件」",
+                "• MCP 技能服务面板的「测试方法」支持长按选择，并加了「复制」按钮可一键复制整段测试说明",
+        });
         NOTES.put(18416, new String[]{
                 "界面",
                 "• 「导入插件」的进度条上加了循环扫光：一条线从左往右反复跑，即使进度停在 0% 也不像卡住了",

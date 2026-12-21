@@ -209,12 +209,27 @@ final class SkillMcpSheet {
         usage.setLayoutParams(ui.matchWrap(12));
         body.addView(usage);
 
-        TextView test = ui.text(
-                "测试方法：\n"
-                        + "1. 在 Agent 里问「调用 Magpie_skill_list 看看有哪些技能」，应返回技能清单；\n"
+        final String testBody =
+                "1. 在 Agent 里问「调用 Magpie_skill_list 看看有哪些技能」，应返回技能清单；\n"
                         + "2. 再问「用 animate 技能做一个按钮回弹动画」，应自动调用 Magpie_skill_get 读取 SKILL.md 并按它执行；\n"
-                        + "3. 或直接 POST 到上面的地址：{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}，应返回 3 个工具。",
-                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+                        + "3. 或直接 POST 到上面的地址：{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}，应返回 3 个工具。";
+        final String testText = "测试方法：\n" + testBody;
+        LinearLayout testHead = ui.row();
+        testHead.setGravity(Gravity.CENTER_VERTICAL);
+        testHead.addView(ui.text("测试方法（长按可选）", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true), weight1());
+        TextView testCopy = ui.pill("复制", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
+        testCopy.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
+        testCopy.setGravity(Gravity.CENTER);
+        Motion.press(testCopy);
+        testCopy.setOnClickListener(v -> {
+            Clip.plain(act, "Magpie MCP 测试方法", testText);
+            Toast.makeText(act, "已复制测试方法", Toast.LENGTH_SHORT).show();
+        });
+        testHead.addView(testCopy);
+        testHead.setLayoutParams(ui.matchWrap(12));
+        body.addView(testHead);
+        TextView test = ui.text(testBody, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        test.setTextIsSelectable(true);
         test.setLineSpacing(ui.dp(3), 1f);
         test.setLayoutParams(ui.matchWrap(10));
         body.addView(test);
