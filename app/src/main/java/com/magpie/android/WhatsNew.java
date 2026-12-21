@@ -305,6 +305,11 @@ final class WhatsNew {
                 "修复",
                 "• 账号页读取慢：1.8.377 的「含凭据的响应不写缓存」把 /api/usage/quotas 等正常响应里的 32 位账号 id 和 key 字段误判成密钥，缓存全被跳过 → 每次进账号页只能等 30 秒超时。现在只按真正的凭据形态（Bearer / sk- / magpie_web / 密码类字段）判，额度缓存恢复了",
         });
+        NOTES.put(18418, new String[]{
+                "修复",
+                "• 内置 bun 版升级后，magpie-memory 等 Magpie 自带的 MCP 报「地址错误」：bun 版内核在 data/app 的随机安装目录里，每次更新路径都会变，而内核之前没把 libmagpie.so 认成自己，旧路径失效后不会自动改。现在会识别 libmagpie.so，启动时自动把旧路径换成当前安装路径",
+                "• 同一次修复也覆盖 magpie-image、magpie-vision 等所有 Magpie 自带的 MCP 服务，不用再手动改路径",
+        });
         NOTES.put(18416, new String[]{
                 "界面",
                 "• 「导入插件」的进度条上加了循环扫光：一条线从左往右反复跑，即使进度停在 0% 也不像卡住了",

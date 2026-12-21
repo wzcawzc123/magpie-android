@@ -5,5 +5,5 @@
 # 而不是打出一个被动过手脚的包（S17）。
 #
 # 更新方法：确认新二进制来源可信后，改这里的值并一起提交。
-51219e60d858de25e7008f92ed0556a4523dd0f1bc4d76fbcdbacf0345573539  app/src/main/assets/bin/magpie.bin
+e28a5eb444c60335113163b367383486cc9c48217668010cdc008b2a85035e21  app/src/main/assets/bin/magpie.bin
 1a0f8ebfc8c348bc3b9b00b515fd2247f9974dcf21b4337fbcd214fef595864e  bun
