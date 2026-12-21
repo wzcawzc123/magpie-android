@@ -25,12 +25,16 @@ final class BusyDialog {
     private final AlertDialog dlg;
     private final android.widget.ProgressBar bar;
     private final TextView pct;
+    /** 横条上的循环扫光（determinate 才有）。 */
+    private final SweepLine sweep;
     private int lastPct = -2;
 
-    private BusyDialog(AlertDialog dlg, android.widget.ProgressBar bar, TextView pct) {
+    private BusyDialog(AlertDialog dlg, android.widget.ProgressBar bar, TextView pct,
+                       SweepLine sweep) {
         this.dlg = dlg;
         this.bar = bar;
         this.pct = pct;
+        this.sweep = sweep;
     }
 
     /**
@@ -71,17 +75,30 @@ final class BusyDialog {
         // 两种情况尺寸完全不同：横条要铺满（6dp 高），转圈要够大（36dp）。
         // 给转圈套横条的尺寸参数会把圆形指示器压成一条细弧。
         android.widget.ProgressBar bar;
+        android.view.View barView;
         LinearLayout.LayoutParams blp;
+        SweepLine sweep = null;
         if (determinate) {
             bar = new android.widget.ProgressBar(act, null,
                     android.R.attr.progressBarStyleHorizontal);
             bar.setIndeterminate(false);
             bar.setMax(100);
+            // 横条上叠一条从左往右循环跑的线：进度不动时也看得出在干活
+            android.widget.FrameLayout wrap = new android.widget.FrameLayout(act);
+            wrap.addView(bar, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            sweep = new SweepLine(act, c[M3.PRIMARY]);
+            wrap.addView(sweep, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            barView = wrap;
             blp = new LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, Math.round(6 * d));
         } else {
             bar = new android.widget.ProgressBar(act);
             bar.setIndeterminate(true);
+            barView = bar;
             final int size = Math.round(36 * d);
             blp = new LinearLayout.LayoutParams(size, size);
             blp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
@@ -94,7 +111,7 @@ final class BusyDialog {
         } catch (Throwable ignored) {
         }
         blp.topMargin = Math.round(determinate ? 14 * d : 16 * d);
-        box.addView(bar, blp);
+        box.addView(barView, blp);
 
         TextView pct = new TextView(act);
         pct.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -125,7 +142,12 @@ final class BusyDialog {
             }
         } catch (Throwable ignored) {
         }
-        return new BusyDialog(dlg, bar, pct);
+        if (sweep != null) {
+            sweep.start();
+            final SweepLine sw = sweep;
+            dlg.setOnDismissListener(dd -> sw.stop());
+        }
+        return new BusyDialog(dlg, bar, pct, sweep);
     }
 
     /**
@@ -204,6 +226,73 @@ final class BusyDialog {
                 dlg.dismiss();
             }
         } catch (Throwable ignored) {
+        }
+        if (sweep != null) {
+            sweep.stop();
+        }
+    }
+
+    /**
+     * 横条上的循环扫光线：一条窄亮线，从左跑到右，一直循环。
+     *
+     * <p>为什么不用系统 indeterminate：那会把横条换成圆形转圈，尺寸也变了。
+     * 这里在原本的 ProgressBar 上盖一层自绘的细线，进度/百分比不动。
+     */
+    private static final class SweepLine extends android.view.View {
+        private final android.graphics.Paint paint =
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int color;
+        private float pos = -1f;
+        private android.animation.ValueAnimator anim;
+
+        SweepLine(Activity act, int color) {
+            super(act);
+            this.color = color;
+            setWillNotDraw(false);
+        }
+
+        void start() {
+            if (anim != null) {
+                return;
+            }
+            anim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(1200);
+            anim.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            anim.setInterpolator(new android.view.animation.LinearInterpolator());
+            anim.addUpdateListener(a -> {
+                pos = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            anim.start();
+        }
+
+        void stop() {
+            if (anim != null) {
+                anim.cancel();
+                anim = null;
+            }
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0 || pos < 0f) {
+                return;
+            }
+            float lineW = Math.max(h * 2f, w * 0.22f);
+            float x = (w + lineW) * pos - lineW;
+            int base = (color & 0x00FFFFFF);
+            int a0 = 0x00FFFFFF & 0x00FFFFFF;      // 透明
+            int a1 = base | 0xB3000000;
+            int a2 = base | 0x00000000;
+            paint.setShader(new android.graphics.LinearGradient(
+                    x, 0, x + lineW, 0, new int[]{a0, a1, a2},
+                    new float[]{0f, 0.5f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP));
+            android.graphics.RectF r = new android.graphics.RectF(x, 0, x + lineW, h);
+            canvas.drawRoundRect(r, h / 2f, h / 2f, paint);
         }
     }
 }
