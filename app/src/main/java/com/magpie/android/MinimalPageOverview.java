@@ -1,5 +1,9 @@
 package com.magpie.android;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,13 +18,13 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * 极简模式 · 概览：今日请求大数字 + 小时趋势、成功率与首响、额度留意、最近请求。
+ * 极简模式 · 概览：今日请求大数字 + 小时趋势、成功率与首响、输出速度、网关信息、最近请求。
  */
 final class MinimalPageOverview extends MinimalPage {
 
-    private volatile int quotaGen;
-    private LinearLayout quotaSlot;
-    private volatile JSONObject lastUsage;
+    private TextView gwKeyValue;
+    private String gwSecret = "";
+    private boolean gwLoaded;
 
     MinimalPageOverview(NativeHome host) {
         super(host);
@@ -35,15 +39,7 @@ final class MinimalPageOverview extends MinimalPage {
     void load() {
         final String period = "today";
         MagpieApi.Result ur = MagpieApi.usage(host, period, MagpieApi.READ_MS);
-        if (!ur.ok() && ur.json() == null) {
-            final String why = ur.why();
-            host.post(() -> {
-                failed(why);
-                done();
-            });
-            return;
-        }
-        JSONObject usage = ur.json();
+        JSONObject usage = ur.ok() || ur.json() != null ? ur.json() : null;
         if (usage == null) {
             final String why = ur.why();
             host.post(() -> {
@@ -52,56 +48,46 @@ final class MinimalPageOverview extends MinimalPage {
             });
             return;
         }
-        lastUsage = usage;
         MagpieApi.Result rq = MagpieApi.requests(host, period, 3, MagpieApi.READ_MS);
         JSONArray rows = rq.ok() && rq.json() != null ? NativeData.arr(rq.json(), "rows") : new JSONArray();
         final JSONArray recent = rows;
-        JSONArray quotas = QuotaCache.snapshot();
-        final JSONArray qSnapshot = quotas;
-
+        loadLanSecret();
         host.post(() -> {
-            render(usage, recent, qSnapshot);
+            render(usage, recent);
             done();
         });
-        fetchQuotasAsync();
     }
 
-    private void fetchQuotasAsync() {
-        final int gen = ++quotaGen;
-        Thread t = new Thread(() -> {
-            JSONArray merged = null;
-            boolean reading = false;
-            try {
-                MagpieApi.Result r = MagpieApi.quotas(host);
-                if (r.ok()) {
-                    merged = QuotaCache.merge(r.array());
-                    reading = r.reading;
-                } else {
-                    merged = QuotaCache.snapshot();
-                }
-            } catch (Throwable ignored) {
-                merged = QuotaCache.snapshot();
+    private void loadLanSecret() {
+        LanInfo.lanSecretAsync(host, secret -> host.post(() -> {
+            gwSecret = secret == null ? "" : secret;
+            gwLoaded = true;
+            if (gwKeyValue != null) {
+                gwKeyValue.setText(keyDisplay());
             }
-            final JSONArray q = merged;
-            final boolean rd = reading;
-            host.post(() -> {
-                if (gen != quotaGen || !isAttached()) {
-                    return;
-                }
-                if (quotaSlot != null && quotaSlot.getParent() != null) {
-                    fillQuotaSlot(quotaSlot, q);
-                }
-                if (rd) {
-                    recheckLater();
-                }
-            });
-        }, "min-ov-quota");
-        t.setDaemon(true);
-        t.start();
+        }));
     }
 
-    private void render(JSONObject u, JSONArray recent, JSONArray quotas) {
+    private String keyDisplay() {
+        if (!gwLoaded) {
+            return "读取中…";
+        }
+        if (gwSecret == null || gwSecret.isEmpty()) {
+            return "magpie（本机默认）";
+        }
+        return gwSecret;
+    }
+
+    private String keyCopyValue() {
+        if (!gwLoaded) {
+            return null;
+        }
+        return gwSecret == null || gwSecret.isEmpty() ? "magpie" : gwSecret;
+    }
+
+    private void render(JSONObject u, JSONArray recent) {
         content.removeAllViews();
+        gwKeyValue = null;
         long calls = NativeData.num(u, "calls");
         long errors = NativeData.num(u, "errors");
         long timed = NativeData.num(u, "timed");
@@ -185,19 +171,13 @@ final class MinimalPageOverview extends MinimalPage {
         metrics.addView(m2, m2lp);
         content.addView(metrics);
 
-        // 需要留意
-        LinearLayout warnHead = sectionHead("需要留意", "额度");
-        warnHead.setLayoutParams(matchWrap(20));
-        content.addView(warnHead);
-        quotaSlot = column();
-        quotaSlot.setBackground(Minimal.cardBg(ui));
-        quotaSlot.setClipToOutline(true);
-        quotaSlot.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
-        LinearLayout.LayoutParams qlp = matchWrap(8);
-        content.addView(quotaSlot, qlp);
-        fillQuotaSlot(quotaSlot, quotas);
+        // 输出速度
+        content.addView(speedCard(u));
 
-        // 当前活动（最近请求）
+        // 网关信息
+        content.addView(gatewayCard());
+
+        // 最近请求
         LinearLayout actHead = sectionHead("最近请求", "今日");
         actHead.setLayoutParams(matchWrap(20));
         content.addView(actHead);
@@ -237,91 +217,154 @@ final class MinimalPageOverview extends MinimalPage {
         content.addView(foot);
     }
 
+    /** 输出速度卡：实际平均峰值 + 理论峰值（与完整模式同一套算法）。 */
+    private View speedCard(JSONObject u) {
+        long timed = NativeData.num(u, "timed");
+        double ttftMs = NativeData.dec(u, "ttft_ms");
+        long decodeMs = NativeData.lng(u, "decode_ms");
+        long decodeOut = NativeData.lng(u, "decode_out");
+        double actual = decodeMs > 0 && decodeOut > 0 ? decodeOut * 1000.0 / decodeMs : 0;
+        double median = NativePageOverview.medianSpeed(u);
+
+        LinearLayout card = cardMargin(12);
+        card.addView(text("输出速度", 13.5f, cSub(), false));
+
+        TextView big1 = bigNum(speedText(actual) + " token/秒", 32f, cText());
+        LinearLayout.LayoutParams l1 = matchWrap(6);
+        card.addView(big1, l1);
+        card.addView(text("实际平均峰值", 11.5f, cFaint(), false), matchWrap(4));
+
+        View d = divider();
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(0.7f)));
+        dlp.topMargin = ui.dp(13);
+        card.addView(d, dlp);
+
+        TextView big2 = bigNum(speedText(median) + " token/秒", 22f, cText());
+        card.addView(big2, matchWrap(12));
+        card.addView(text("理论峰值", 11.5f, cFaint(), false), matchWrap(4));
+
+        String note = timed > 0
+                ? "首字平均 " + NativeData.ms(Math.round(ttftMs / timed)) + " · " + timed + " 次计时"
+                : "没有首字计时数据";
+        TextView noteTv = text(note, 11.5f, cSub(), false);
+        card.addView(noteTv, matchWrap(12));
+        return card;
+    }
+
+    private static String speedText(double v) {
+        if (v <= 0) {
+            return "—";
+        }
+        return v >= 100 ? String.valueOf(Math.round(v))
+                : String.format(Locale.US, "%.0f", v);
+    }
+
+    /** 网关信息卡：地址与密钥整行展示，各自带复制按钮。 */
+    private View gatewayCard() {
+        String url = "http://" + Prefs.browserHost(host) + ":" + GatewayService.gatewayPort(host) + "/v1";
+        LinearLayout card = cardMargin(12);
+        card.addView(text("网关", 13.5f, cSub(), false));
+
+        LinearLayout addrRow = gatewayRow("网关地址", url, false);
+        addrRow.setLayoutParams(matchWrap(10));
+        addrRow.setOnClickListener(v -> copyGatewayText("网关地址", url, false));
+        card.addView(addrRow);
+
+        View d = divider();
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(0.7f)));
+        dlp.topMargin = ui.dp(12);
+        dlp.bottomMargin = ui.dp(12);
+        card.addView(d, dlp);
+
+        TextView key = text(keyDisplay(), 13f, cText(), false);
+        key.setTypeface(Typeface.MONOSPACE);
+        key.setTextIsSelectable(true);
+        gwKeyValue = key;
+        LinearLayout keyRow = gatewayRow("密钥", key, true);
+        keyRow.setOnClickListener(v -> copyKey());
+        card.addView(keyRow);
+
+        TextView note = text("本机调用 Authorization 可填任意值；其它设备用上方地址和密钥。",
+                11.5f, cFaint(), false);
+        note.setLineSpacing(ui.dp(2), 1f);
+        card.addView(note, matchWrap(12));
+        return card;
+    }
+
+    private LinearLayout gatewayRow(String label, String value, boolean monospace) {
+        TextView tv = text(value, 13f, cText(), false);
+        if (monospace) {
+            tv.setTypeface(Typeface.MONOSPACE);
+        }
+        return gatewayRow(label, tv, true);
+    }
+
+    private LinearLayout gatewayRow(String label, TextView value, boolean copyable) {
+        LinearLayout row = row();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout col = column();
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        col.addView(text(label, 11.5f, cSub(), false));
+        TextView val = value;
+        val.setLayoutParams(matchWrap(4));
+        col.addView(val);
+        row.addView(col, clp);
+        if (copyable) {
+            TextView copy = text("复制", 12f, cAccent(), true);
+            copy.setGravity(Gravity.CENTER);
+            copy.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+            copy.setBackground(Minimal.pillStroke(ui, cAccentSoft(), cAccentSoft()));
+            Motion.press(copy);
+            LinearLayout.LayoutParams lp = wrap();
+            lp.leftMargin = ui.dp(10);
+            copy.setOnClickListener(v -> {
+                if ("密钥".contentEquals(label)) {
+                    copyKey();
+                } else {
+                    String url = "http://" + Prefs.browserHost(host) + ":" + GatewayService.gatewayPort(host) + "/v1";
+                    copyGatewayText("网关地址", url, false);
+                }
+            });
+            row.addView(copy, lp);
+        }
+        return row;
+    }
+
+    private void copyKey() {
+        String key = keyCopyValue();
+        if (key == null) {
+            host.toastPublic("密钥还在读取，请稍候");
+            return;
+        }
+        copyGatewayText("密钥", key, true);
+    }
+
+    private void copyGatewayText(String label, String value, boolean sensitive) {
+        if (value == null || value.isEmpty()) {
+            return;
+        }
+        if (sensitive) {
+            Clip.sensitive(host, "Magpie", value);
+        } else {
+            try {
+                ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("Magpie", value));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        host.toastPublic("已复制" + label);
+    }
+
     private String todayLabel() {
         try {
             return new SimpleDateFormat("M 月 d 日 · EEEE", Locale.CHINA).format(new Date());
         } catch (Throwable t) {
             return "";
         }
-    }
-
-    private void fillQuotaSlot(LinearLayout slot, JSONArray quotas) {
-        if (slot == null) {
-            return;
-        }
-        slot.removeAllViews();
-        if (quotas == null || quotas.length() == 0) {
-            TextView t = text("正在读取额度…", 12.5f, cSub(), false);
-            t.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
-            slot.addView(t);
-            return;
-        }
-        int shown = 0;
-        boolean first = true;
-        for (int i = 0; i < quotas.length() && shown < 2; i++) {
-            JSONObject q = NativeData.at(quotas, i);
-            if (q == null) {
-                continue;
-            }
-            JSONObject w = MinimalQuota.mainWindow(q);
-            double pct = MinimalQuota.usedPct(w);
-            if (pct < 75) {
-                continue;
-            }
-            if (!first) {
-                View d = divider();
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(0.7f)));
-                dlp.leftMargin = ui.dp(16);
-                dlp.rightMargin = ui.dp(16);
-                slot.addView(d, dlp);
-            }
-            first = false;
-            shown++;
-            slot.addView(quotaWarnRow(q, w, pct));
-        }
-        if (shown == 0) {
-            LinearLayout okRow = row();
-            okRow.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
-            okRow.addView(dot(cGreen(), 7));
-            TextView t = text("额度正常，暂无需留意的账号", 12.5f, cSub(), false);
-            LinearLayout.LayoutParams tlp = wrap();
-            tlp.leftMargin = ui.dp(10);
-            okRow.addView(t, tlp);
-            slot.addView(okRow);
-        }
-    }
-
-    private View quotaWarnRow(JSONObject q, JSONObject w, double pct) {
-        LinearLayout r = row();
-        r.setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(12));
-        LinearLayout iconBox = new LinearLayout(host);
-        iconBox.setGravity(Gravity.CENTER);
-        iconBox.setBackground(Minimal.round(ui, cAccentSoft(), 12f));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36));
-        android.widget.ImageView ic = new android.widget.ImageView(host);
-        ic.setImageResource(R.drawable.ic_gauge);
-        ic.setColorFilter(cAccent());
-        iconBox.addView(ic, new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)));
-        r.addView(iconBox, ilp);
-
-        LinearLayout col = column();
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        clp.leftMargin = ui.dp(12);
-        String label = MinimalQuota.accountLabel(q);
-        col.addView(text(label, 13.5f, cText(), true));
-        String name = MinimalQuota.windowTitle(w);
-        String s = "已用 " + String.format(Locale.US, "%.1f%%", pct)
-                + (name.isEmpty() ? "" : " · " + name);
-        TextView st = text(s, 11.5f, pct >= 90 ? cRed() : cAmber(), false);
-        LinearLayout.LayoutParams stlp = wrap();
-        stlp.topMargin = ui.dp(3);
-        col.addView(st, stlp);
-        r.addView(col, clp);
-        TextView arrow = text("›", 18f, cFaint(), false);
-        r.addView(arrow);
-        r.setOnClickListener(v -> MinimalQuota.showDetail(host, ui, q));
-        return r;
     }
 
     private View recentRow(JSONObject r) {
