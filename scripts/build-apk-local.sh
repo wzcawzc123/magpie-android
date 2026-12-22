@@ -504,10 +504,10 @@ print(f'  ✓ {want}：{detail}')
 PYCHK
 
 # --- 版本清单（version.json）----------------------------------------
-# 为什么需要：GitHub 的**匿名 API** 按出口 IP 限流 60 次/小时。用户挂 VPN 时
-# 出口是共享 IP，配额早就被人用光 → 403，于是「挂了代理反而查不到更新」。
-# 我们的 App 改为优先读 CDN 上的这个清单（jsDelivr 不限流、国内一般可达），
-# API 只做最后兜底。每次出包更新一次，提交到仓库即可。
+# 仅作仓库元数据（记录最近一次构建的版本号与时间）。
+# App 的更新检查只认 GitHub Release（已发布的版本），不再读取 version.json：
+# 本地开发构建也会更新这个文件，如果 main 先于 Release 推送，旧版 App 会把
+# 未发布版本当成更新提示（2026-12 的 1.8.418 事故）。
 MANIFEST="$ROOT/version.json"
 python3 - "$MANIFEST" "$VERSION_NAME" <<'PYMAN'
 import sys, json, datetime

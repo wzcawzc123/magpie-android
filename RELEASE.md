@@ -38,6 +38,13 @@ gh release create vX.Y.Z --title "Magpie for Android X.Y.Z（一句话摘要）"
 **Release 正文不要写 `# 标题`**：网页端会把 Release 标题和正文的 H1 一起显示，
 看起来就是两个标题。正文第一行直接写正文。
 
+## 注意：不要把未发布版本推到公开仓库 main
+
+App 更新检查只认 GitHub Release，但旧版 App（≤1.8.423）仍会读 main 上的
+`version.json`。如果先推 main（version.json 变成新版本号）再建 Release，
+旧版用户会收到一个还没发布、也没有安装包的更新提示（2026-12 的 1.8.418
+就出现了这种情况）。所以：**main 和 tag 必须和 Release 一起发**，不要提前推。
+
 ## 发版检查清单
 
 - [ ] 三个包都出了，变体自检全绿

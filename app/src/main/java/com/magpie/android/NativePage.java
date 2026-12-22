@@ -424,7 +424,7 @@ abstract class NativePage {
 
         TextView s = ui.text(hasKernel
                         ? "magpie 的内核第一次启动要解压二进制，通常十几秒。"
-                        : "没有检测到内核文件，当前安装的可能是「壳包」。",
+                        : "没有检测到内核文件，当前安装的可能是「轻量包」。",
                 Ui.SP_BODY, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
         s.setGravity(android.view.Gravity.CENTER);
         s.setLayoutParams(ui.matchWrap(8));

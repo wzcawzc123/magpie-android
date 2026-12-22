@@ -21,9 +21,10 @@ import java.nio.charset.StandardCharsets;
  * 走 {@link Updater}；壳是安装的这个 APK，走这里。只做「提示 + 跳到 Release 页」，
  * 下载安装交给系统浏览器和安装器，壳不碰 APK 文件、不请求安装权限。
  *
- * <p>检查源有两级：先问 GitHub Releases API（结构好解析）；API 对未认证请求
- * 返回 403（2026-11 起 GitHub 收紧了匿名访问）时，回退到 {@code releases.atom}
- * —— 那是普通网页端点，匿名可读、不限流。两条都不带 token，避免把凭据写进 APK。
+ * <p>检查源只认 GitHub Releases（已正式发布的版本）：先看 releases/latest 的
+ * 302 重定向，再回退到镜像 / API / atom，都带失败原因。不读取仓库里的
+ * version.json —— 本地开发版本号会先于 Release 写进去，未发布版本不能
+ * 当成更新提示。所有请求都不带 token，避免把凭据写进 APK。
  */
 public final class ShellUpdater {
 
@@ -150,16 +151,21 @@ public final class ShellUpdater {
      * 依次尝试，第一个拿到确定结果就用它：
      *
      * <pre>
-     * ① version.json（jsDelivr CDN）  ← 不限流、国内一般可达（首选）
-     * ② releases/latest 的 302 重定向  ← 普通网页端点，没有 API 限额
-     * ③ 用户自选镜像的 API / atom
-     * ④ GitHub API（匿名，60 次/小时/IP）
-     * ⑤ releases.atom（普通 RSS）
+     * ① releases/latest 的 302 重定向  ← 普通网页端点，没有 API 限额，只指向已发布 Release
+     * ② 用户自选镜像的 API / atom
+     * ③ GitHub API（匿名，60 次/小时/IP）
+     * ④ releases.atom（普通 RSS）
      * </pre>
+     *
+     * <p>只认 GitHub Release（正式发布的版本）。以前会先读仓库 main 上的
+     * version.json，但本地开发构建也会把它改成新版本号；一旦 main 先于
+     * Release 推送，用户就会收到一个「还没发布、也没有安装包」的更新提示
+     * （2026-12 的 1.8.418 事故）。所以不再读 version.json，未发布版本
+     * 永远不会被当成更新。
      *
      * <p>为什么把 API 排到后面：GitHub 的匿名 API 按**出口 IP** 限流。
      * 挂 VPN 时出口是共享 IP，那 60 次/小时早被别人用光 → 403，
-     * 于是「挂了代理反而查不到更新」。前两级都不碰 API，绕开这个限额。
+     * 于是「挂了代理反而查不到更新」。第一级不碰 API，绕开这个限额。
      *
      * <p>全部失败时把每个来源的原因拼成一句可读错误（而非静默「GitHub 不可达」）。
      */
@@ -167,15 +173,8 @@ public final class ShellUpdater {
         StringBuilder err = new StringBuilder();
         String mirror = Prefs.shellMirror(ctx);
 
-        // ① 版本清单（jsDelivr CDN）：不限流、国内一般可达。
-        //    这是「GitHub API 403 匿名限流」的根本解法 —— 根本不碰 API。
-        Attempt man = fetchManifest(ctx, "版本清单");
-        if (man.result != null) {
-            return man.result;
-        }
-        appendErr(err, man.error);
-
-        // ② releases/latest 的 302 重定向：普通网页端点，同样没有 API 限额。
+        // ① releases/latest 的 302 重定向：普通网页端点，同样没有 API 限额。
+        //    只指向已经创建的 Release，未发布的版本号不会出现在这里。
         Attempt lr = fetchLatestRedirect(ctx, mirror == null ? "" : mirror, "latest 重定向");
         if (lr.result != null) {
             return lr.result;
@@ -244,91 +243,6 @@ public final class ShellUpdater {
             when = (mins / (24 * 60)) + " 天前";
         }
         return "上次成功检查：" + when + "，当时最新是 " + tag;
-    }
-
-    /**
-     * 第零级：读仓库里的 version.json（放 CDN 上，不限流）。
-     *
-     * <p>为什么这是首选：GitHub 的**匿名 API** 按出口 IP 限流 60 次/小时。
-     * 用户挂 VPN 时出口是共享 IP，那 60 次早就被人用光 → 403，
-     * 于是「挂了代理反而查不到更新」。而 jsDelivr 是普通 CDN，
-     * 没有这个限额，国内一般也能连上 —— 一次改动同时解决
-     * 「API 被限流」和「直连不了 GitHub」两个问题。
-     *
-     * <p>清单只有几百字节，由构建脚本按当前版本生成：
-     * {@code {"version":"1.8.362","tag":"v1.8.362"}}。
-     * 允许带 {@code assets} 覆盖按命名约定拼出来的直链。
-     */
-    private static Attempt fetchManifest(Context ctx, String label) {
-        // 两个入口：主域和备用域（主域被墙时经常另一个还活着）
-        String[] urls = {
-                "https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO + "@main/version.json",
-                "https://fastly.jsdelivr.net/gh/" + OWNER + "/" + REPO + "@main/version.json",
-        };
-        String lastErr = null;
-        for (String url : urls) {
-            HttpURLConnection c = null;
-            try {
-                c = (HttpURLConnection) new URL(url).openConnection();
-                c.setRequestProperty("User-Agent", "magpie-android-shell");
-                // CDN 会缓存，别让它拿太旧的
-                c.setRequestProperty("Cache-Control", "no-cache");
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
-                int code = c.getResponseCode();
-                if (code != 200) {
-                    lastErr = label + " " + code;
-                    continue;
-                }
-                String body = readAll(c.getInputStream());
-                org.json.JSONObject o = new org.json.JSONObject(body);
-                String ver = o.optString("version", "");
-                String tag = o.optString("tag", "");
-                if (tag.isEmpty() && !ver.isEmpty()) {
-                    tag = "v" + ver;
-                }
-                if (ver.isEmpty() && tag.startsWith("v")) {
-                    ver = versionOfTag(tag);
-                }
-                if (ver.isEmpty() || tag.isEmpty()) {
-                    lastErr = label + " 内容不完整";
-                    continue;
-                }
-                String page = o.optString("page",
-                        "https://github.com/" + OWNER + "/" + REPO + "/releases/tag/" + tag);
-                String dl = "";
-                org.json.JSONObject assets = o.optJSONObject("assets");
-                if (assets != null) {
-                    String k = bundledBun(ctx) ? "bun"
-                            : (GatewayService.kernelInstalled(ctx) ? "shell" : "full");
-                    dl = assets.optString(k, "");
-                    if (dl.isEmpty()) {
-                        dl = assets.optString("full", "");
-                    }
-                }
-                if (dl.isEmpty()) {
-                    // 清单没给直链：按发布命名约定拼（见 class 注释）
-                    String asset;
-                    if (bundledBun(ctx)) {
-                        asset = REPO + "-" + ver + "-bun.apk";
-                    } else if (GatewayService.kernelInstalled(ctx)) {
-                        asset = REPO + "-" + ver + "-shell.apk";
-                    } else {
-                        asset = REPO + "-" + ver + ".apk";
-                    }
-                    dl = "https://github.com/" + OWNER + "/" + REPO
-                            + "/releases/download/" + tag + "/" + asset;
-                }
-                return new Attempt(new Result(ver, page, dl, null), null);
-            } catch (Exception e) {
-                lastErr = label + " " + describe(e);
-            } finally {
-                if (c != null) {
-                    c.disconnect();
-                }
-            }
-        }
-        return new Attempt(null, lastErr);
     }
 
     /**
@@ -473,7 +387,7 @@ public final class ShellUpdater {
     /**
      * 从 assets 里挑一个 APK 下载直链：
      * <ul>
-     *   <li>有内核（老用户）：优先 {@code -shell.apk}（壳子包，792K，不带内核）</li>
+     *   <li>有内核（老用户）：优先 {@code -shell.apk}（轻量包，792K，不带内核）</li>
      *   <li>无内核（全新/清空）：优先完整包（{@code .apk} 且不以 {@code -shell.apk} 结尾）</li>
      *   <li>首选那种没有就退回另一种，再没有就退回第一个 .apk</li>
      * </ul>

@@ -1289,7 +1289,7 @@ public class GatewayService extends Service {
         }
         if (!hasAsset) {
             throw new IOException(
-                    "这个安装包是壳子包（不含内核），而手机上没有已安装的内核。"
+                    "这个安装包是轻量包（不含内核），而手机上没有已安装的内核。"
                     + "请先安装完整版（内含内核），或在设置里完成内核更新后再使用。");
         }
 

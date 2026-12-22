@@ -189,7 +189,7 @@ final class ShellUpdateFlow {
         dlg.show();
     }
 
-    /** 提示本次下载哪种包：壳子包（不换内核）/ 完整包。没有可下 APK 时返回空串。 */
+    /** 提示本次下载哪种包：轻量包（不换内核）/ 完整包。没有可下 APK 时返回空串。 */
     private static String pkgNote(ShellUpdater.Result r) {
         if (r == null || !r.hasApk()) {
             return "";
@@ -202,7 +202,7 @@ final class ShellUpdateFlow {
     }
 
     private static String pkgKindLabel(String url) {
-        return isShellApk(url) ? "壳子包（不换内核）" : "完整包";
+        return isShellApk(url) ? "轻量包（不换内核）" : "完整包";
     }
 
     private static void openPage(Activity act, String url) {
@@ -287,7 +287,7 @@ final class ShellUpdateFlow {
                     AlertDialog dlg = new AlertDialog.Builder(act)
                             .setTitle(R.string.shell_update_title)
                             .setMessage(act.getString(R.string.shell_download_failed, why)
-                                    + "\n\n可到 Release 页手动下载完整包（没装内核、或壳子包不适用时，请下完整包）。")
+                                    + "\n\n可到 Release 页手动下载完整包（没装内核、或轻量包不适用时，请下完整包）。")
                             .setPositiveButton(android.R.string.ok, null)
                             .setNeutralButton(R.string.shell_open_page,
                                     (d, w) -> openPage(act, ShellUpdater.releasesPage()))
