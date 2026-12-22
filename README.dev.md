@@ -107,38 +107,93 @@ magpie 自己算资产名用的是 `runtime.GOOS`，于是会挑 **`magpie-cli-l
 
 ---
 
-## 界面（1.0.12）
+## 界面
 
-顶栏是一张**矮**卡片（34dp 图标 / 16sp 标题 / 上下各 8dp 内边距），不是网页：鸟图标 + 名字 + 状态点（绿＝运行中 / 灰＝已停止）+ 网关胶囊 + 三个点。整个壳 `paddingTop = status_bar_height`，卡片不会钻进状态栏；卡片与内容之间只留 6dp。
+主界面是**原生绘制**，不是 WebView。1.0.12 ~ 1.8.2xx 早期确实是套网页，
+现在五个标签页全部自己画，直接读 magpie 的 HTTP 接口。网页版仍然留着，
+从 ⋮ →「打开控制后台」进，插件安装 / 隐私脱敏 / 同步备份这些深度功能用它。
 
-下面那块 Web UI 是**四角 20dp 圆弧**：容器和 WebView 各自挂一个圆角 `ViewOutlineProvider` + `setClipToOutline`，布局变化时 `invalidateOutline()` —— 只裁容器的话，WebView 的滚动条和浮动按钮会画到圆角外面。
+### 页面结构
 
-- **点胶囊** → 复制 `http://127.0.0.1:3425/v1`；长按 → 用浏览器打开
-- **点三个点** → 底部弹层（重新加载界面 / 用浏览器打开 / 复制网关地址 / 重启网关 / 停止网关 / 查看日志 / 设置 / 检查 magpie 更新 / 忽略电池优化 / 关于）
-- **关于**：外壳版本 + 内核版本、magpie 官方仓库（`github.com/yetone/magpie`）、APK 移植制作者（酷安 @图图没耳朵，`coolapk.com/u/1642567`）、MIT 许可与非官方声明；链接行点一下直接开浏览器
-- **设置 → 外观**：莫奈取色（Android 12+，从系统壁纸取强调色）、**顶栏卡片颜色** 与 **内容区背景颜色** 两组 8 色板（第一块＝跟随系统/莫奈），换了立刻生效；状态栏图标会按背景深浅自动翻黑/翻白
+```
+NativeHome（Activity）
+  ├─ 顶栏        鸟图标 + 名字 + 状态点 + 可配置胶囊（网关地址/插件/局域网/控制后台）+ ⋮
+  ├─ SwipePager  横向滑动切 tab 的容器
+  │   └─ NativePage 子类（每页一个 ScrollView + PullToRefresh）
+  │        NativePageOverview   概览：汇总卡 / 趋势图 / 额度卡
+  │        NativePageUsage      用量：周期切换 / 模型排行 / 使用者 / 最近请求
+  │        NativePageAccounts   账号：供应商两级折叠 / 签到 / 添加供应商
+  │        NativePageMasking    脱敏：请求列表 / 单条详情
+  │        NativePageRoutes     路由：LivePanel + TraceLog
+  └─ 底栏        5 个 tab（概览/用量/账号/脱敏/路由），上滑隐藏、下滑出现
+```
 
-> 内容区变色为什么要动页面的 CSS：那页 magpie 的每一个白块（顶栏、工具栏、卡片、底部条、输入框）都是**自己带背景色**的，只把 html/body 弄透明，它们照样白。所以壳是直接覆盖它自己的主题变量：
->
-> ```css
-> :root,html,body{
->   --bg: 你选的颜色;            /* 页面底 */
->   --card: 底色×0.14 + 白×0.86; /* 卡片，留一点白才有层次 */
->   --card-2 / --bar / --pill    /* 次级块、工具栏、胶囊 */
->   --fg / --muted / --faint / --line  /* 文字与分割线按底色深浅翻 */
-> }
-> ```
->
-> 变量名是从二进制里的 CSS 里抠出来的（`grep -- '--[a-z]*:#'`）。选「跟随系统」就把注入的 `<style>` 摘掉，页面恢复原样。
->
-> 另外 WebView 里的浮动按钮会画到圆角外面，壳在容器上盖了一层 `CornerMask`（`Path.Op.DIFFERENCE` 画四个角），用底色把溢出的部分压住。
-- **沉浸**：状态栏、导航栏都透明，`SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|LAYOUT_HIDE_NAVIGATION` + 顶栏自己让出 `status_bar_height`，所以上下没有黑边；弹层底部还会让出 `navigation_bar_height`
+`NativePage` 是基类，提供 `content`（内容层）、`scroll`、`layout`（PullToRefresh 包装）、
+`load()` / `refresh()` / `onAttach()` / `onDetach()` 生命周期。
+子类只管 `load()` 里拉数据、往 `content` 加 View。
 
-外观只改外壳（顶栏、弹层、设置页）。**页面本身的深浅色跟随 magpie 自己的 Settings → 外观**，壳不越权去改它。
+### 视觉系统
+
+- **主题**：`M3.THEMES` 里五套 —— 玻璃（glass）/ 原版（original）/ 仪器（instrument）/
+  墨（ink）/ 天光（daylight，默认）。每套是一组 34 个颜色 + 一个 `Style` 参数对象
+  （圆角、描边、阴影、数字字号、是否等宽数字、是否轨道式分段控件…）。
+- **字号**：`Ui.SP_TINY` 10.5 / `SP_CAPTION` 11.5 / `SP_BODY` 12.5 / `SP_BODY_LG` 14 /
+  `SP_TITLE` 15.5 / `SP_SUBTITLE` 21 / `SP_HERO` 30。**全项目只用这七档**，
+  早期有 26 种字号（9 / 9.5 / 10.5 / 11.5 / 13.5 …），1.8.339 一次性收敛掉了。
+- **间距**：统一 4 的倍数。直觉值（13 / 19 / 7）在 1.8.339 批量吸附过一次，
+  但**紧凑布局是例外** —— 顶栏胶囊、底栏 tab 这类横向空间紧张的地方不要盲套规范，
+  曾经把 10dp 改成 12dp，三个胶囊累计多出 12px 就把最右边的 ⋮ 挤出屏幕了。
+- **卡片背景**：`Ui.cardBg()` 返回 `GlassCardDrawable`（自绘）。四个要点：
+  1. **主体内缩** `SHADOW_INSET_DP = 2.5dp`（顶部 0.5 倍、底部 1.6 倍，做成下厚上薄），
+     四周留出的空白归投影用 —— Drawable 的绘制范围就是 View 边界，不内缩的话
+     投影画不出去、会被裁成一条直边。
+  2. 三层 caustic 投影从主体下缘往下逐层扩大、逐层变淡。
+  3. 顶左高光棱：clip 掉下半部分，只描左上轮廓 1dp。
+  4. 描边按主题可选（原版/仪器要，天光不要）。
+  > 试过 `setElevation`，**不行** —— 卡片自己有白色背景，elevation 的投影画在卡片
+  > 下面会被完全遮住。也试过「收进卡片内部画」，那会变成贯穿整条底边的暗带，
+  > 和真实投影完全不像。
+
+### 交互
+
+- **按压反馈**：`Ui.autoPressScale(root)` 递归遍历 View 树，凡是
+  `isClickable()` 且没设过 `OnTouchListener` 的，全部挂 `Motion.press`。
+  这是兜底 —— 全项目 224 处 `setOnClickListener`，靠人工包一层只覆盖了 47 处。
+  - 有 `OnTouchListener` 的一律跳过（拖动、长按菜单、自定义手势）。
+    靠反射读 `mListenerInfo.mOnTouchListener` 判断。
+  - 用 `tag(R.id.tag_press_scale)` 打标记防重复挂。
+  - 按尺寸分档：`ViewGroup` 和大块（>72dp）缩 0.98 不震，小按钮缩 0.87 + 震动。
+- **触感**：`Motion.haptic(view)` 直接拿 `Vibrator` 发 15ms 短震。
+  **不要用 `performHapticFeedback`** —— MIUI 上经常静默失效；
+  而且必须声明 `android.permission.VIBRATE`（曾经漏了这个，震动一直不生效）。
+  总开关在 `Prefs.HAPTIC`，`NativeData.hapticEnabled()` 是运行时缓存。
+- **下拉刷新**：`PullToRefresh.dispatchTouchEvent` 在拖动接管时
+  `return true` 会吞掉 MOVE/UP，子 View 只收到 DOWN、收不到 CANCEL，
+  前景涟漪和缩放都会卡住。所以接管前必须给子 View 补发合成的 `ACTION_CANCEL`
+  （`sendCancelToChildren`，一轮手势只发一次）。
+- **涟漪**：`Ui.pressable(v, bg, color)` 会用与背景同圆角的 mask 裁剪。
+  贴边的图标按钮**不要用 `selectableItemBackgroundBorderless`** ——
+  那是无界的，按对角线扩散会超出 View，变成被屏幕切掉大半的灰圆。
+
+### 沉浸
+
+状态栏、导航栏都透明，`Ui.setupImmersive(act, ui)` + `Ui.clearSystemBarContrast(window)`。
+顶栏自己让出 `status_bar_height`，弹层底部让出 `navigation_bar_height`。
+
+弹层的系统栏区域仍由身后 Activity 绘制，加上 `backgroundDimEnabled` 的 DIM 层
+盖在上面，所以 Dialog 类弹层**做不到真正的沉浸**（会有黑边）。
+根治要把弹层改成 Activity 内 overlay，代价很大，暂不做。
 
 ---
 
 ## 构建
+
+### 所以本项目不用 Gradle
+
+`build.gradle` / `settings.gradle` / `gradle.properties` 从来没用过
+（`gradlew` 也不存在），1.8.360 起已从仓库删除，避免误导。
+AGP 会从 Google Maven 拉一份 linux-**x86_64** 的 aapt2，arm64 机器上跑不了；
+本项目零第三方依赖，手工五步更快。
 
 ### 路 A：没有 Gradle 也能出包（arm64 Linux / 本容器）
 

@@ -4,6 +4,7 @@ import android.content.Context;
 
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +39,14 @@ final class ProviderIcons {
         BY_ICON.put("antigravity-color", "pv_antigravity_color");
         BY_ICON.put("antigravity", "pv_antigravity_color");
         BY_ICON.put("trae", "pv_trae");
+        // 这几个以前缺映射，账号页只能显示首字母：
+        // qwenwork 的 icon 是 qoder，zcode / sensenova-color 是各自的品牌图标，
+        // generic 是网页里那个立方体占位（所有没专属图标的供应商都用它）。
+        BY_ICON.put("qoder", "pv_qoder");
+        BY_ICON.put("zcode", "pv_zcode");
+        BY_ICON.put("sensenova-color", "pv_sensenova");
+        BY_ICON.put("sensenova", "pv_sensenova");
+        BY_ICON.put("generic", "pv_generic");
         BY_ICON.put("qwen-color", "pv_qwen_color");
         BY_ICON.put("qwen", "pv_qwen_color");
         BY_ICON.put("openai", "pv_openai");
@@ -184,6 +193,235 @@ final class ProviderIcons {
             n = BY_ID.get(k);
         }
         return n;
+    }
+
+    // ------------------------------------------------------------------
+    // 用户自己上传的供应商图标（magpie 的 icon 形如 file:<hash>.png）
+    // ------------------------------------------------------------------
+
+    /**
+     * 远程图标的本地缓存目录。
+     *
+     * <p>为什么不用内存缓存：列表滚动会反复渲染同一批图标，内存里存一份
+     * Bitmap 几十个就是几 MB；落盘之后每次解码很快，进程重启也不用重下。
+     */
+    private static File iconCacheDir(Context ctx) {
+        File d = new File(ctx.getFilesDir(), "provider-icons");
+        if (!d.isDirectory()) {
+            d.mkdirs();
+        }
+        return d;
+    }
+
+    /** {@code file:<hash>.<ext>} → {@code <hash>.<ext>}；不是这种格式返回 null。 */
+    static String remoteName(String icon) {
+        if (icon == null) {
+            return null;
+        }
+        String k = icon.trim();
+        if (!k.startsWith("file:")) {
+            return null;
+        }
+        String n = k.substring(5).trim();
+        // 只认纯文件名，挡住 ../ 之类
+        if (n.isEmpty() || n.contains("/") || n.contains("\\") || n.contains("..")) {
+            return null;
+        }
+        return n;
+    }
+
+    /**
+     * 取一张已经缓存好的远程图标；没有（或解不出来）返回 null。
+     *
+     * <p>只解 PNG / JPEG / WebP —— 这几种 BitmapFactory 原生支持。
+     * {@code .ico} 和 {@code .svg} 解不了，返回 null 让调用方退回占位图标：
+     * ico 是 Windows 图标容器，svg 要专门解析器，为两个供应商引一套解析器不值。
+     */
+    static android.graphics.drawable.BitmapDrawable cachedRemote(Context ctx, String icon) {
+        String name = remoteName(icon);
+        if (name == null) {
+            return null;
+        }
+        String lower = name.toLowerCase(Locale.US);
+        if (!(lower.endsWith(".png") || lower.endsWith(".jpg")
+                || lower.endsWith(".jpeg") || lower.endsWith(".webp"))) {
+            return null;
+        }
+        File f = new File(iconCacheDir(ctx), name);
+        if (!f.isFile() || f.length() <= 0) {
+            return null;
+        }
+        // 内存缓存：账号页每轮渲染（缓存渲染 + 网络渲染 + 40 秒自动刷新）
+        // 都会问一次，每次都从磁盘全量解码会明显掉帧。
+        String key = f.getAbsolutePath() + ":" + f.lastModified() + ":" + f.length();
+        android.graphics.Bitmap hit = memoryCache.get(key);
+        if (hit != null && !hit.isRecycled()) {
+            return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), hit);
+        }
+        try {
+            android.graphics.Bitmap bmp = decodeSampled(f, TARGET_PX);
+            if (bmp == null) {
+                return null;
+            }
+            memoryCache.put(key, bmp);
+            return new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 图标实际显示约 34dp，按 2x~3x 采样到 144px 足够，不必解原图。 */
+    private static final int TARGET_PX = 144;
+
+    /** 用户上传图标的内存缓存上限。按 144px RGBA 算，一张约 80KB。 */
+    private static final int CACHE_BYTES = 4 * 1024 * 1024;
+
+    /** 单个图标文件的下载上限，超过就不收（防止一个超大图把内存打爆）。 */
+    private static final long MAX_ICON_BYTES = 2 * 1024 * 1024;
+
+    private static final android.util.LruCache<String, android.graphics.Bitmap> memoryCache =
+            new android.util.LruCache<String, android.graphics.Bitmap>(CACHE_BYTES) {
+                @Override
+                protected int sizeOf(String k, android.graphics.Bitmap v) {
+                    return v == null ? 0 : v.getByteCount();
+                }
+            };
+
+    /** 按目标尺寸采样解码（先读 bounds，再算 inSampleSize），避免解全尺寸大图。 */
+    private static android.graphics.Bitmap decodeSampled(File f, int targetPx) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int w = o.outWidth;
+            int h = o.outHeight;
+            if (w <= 0 || h <= 0) {
+                return null;
+            }
+            int sample = 1;
+            while (Math.max(w, h) / (sample * 2) >= targetPx) {
+                sample *= 2;
+            }
+            android.graphics.BitmapFactory.Options d = new android.graphics.BitmapFactory.Options();
+            d.inSampleSize = sample;
+            d.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), d);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 统一入口：优先远程位图，其次内置矢量/PNG，都没有返回 null。 */
+    static android.graphics.drawable.Drawable drawable(Context ctx,
+                                                       String icon, String id, String preset) {
+        android.graphics.drawable.BitmapDrawable bmp = cachedRemote(ctx, icon);
+        if (bmp != null) {
+            return bmp;
+        }
+        int res = of(ctx, icon, id, preset);
+        if (res != 0) {
+            try {
+                return ctx.getDrawable(res);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 后台把一批供应商的远程图标下到本地（已缓存的跳过）。
+     *
+     * <p>调用方在拿到 {@code /api/providers} 之后调一次即可；下完再刷新页面，
+     * 用户就能看到自己上传的图标，而不用等下一次进页面。
+     */
+    static void prefetch(Context ctx, org.json.JSONArray providers) {
+        if (providers == null || providers.length() == 0) {
+            return;
+        }
+        final java.util.List<String> todo = new java.util.ArrayList<>();
+        File dir = iconCacheDir(ctx);
+        for (int i = 0; i < providers.length(); i++) {
+            JSONObject p = NativeData.at(providers, i);
+            if (p == null) {
+                continue;
+            }
+            String n = remoteName(NativeData.str(p, "icon", ""));
+            if (n == null) {
+                continue;
+            }
+            String lower = n.toLowerCase(Locale.US);
+            if (!(lower.endsWith(".png") || lower.endsWith(".jpg")
+                    || lower.endsWith(".jpeg") || lower.endsWith(".webp"))) {
+                continue;   // ico / svg 解不了，不下
+            }
+            if (!new File(dir, n).isFile()) {
+                todo.add(n);
+            }
+        }
+        if (todo.isEmpty()) {
+            return;
+        }
+        final Context app = ctx.getApplicationContext() == null ? ctx : ctx.getApplicationContext();
+        Thread t = new Thread(() -> {
+            for (String n : todo) {
+                downloadIcon(app, n, dir);
+            }
+        }, "provider-icons");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 从网关的 /api/icons/ 拉一张图标存到本地。失败静默（下次再试）。 */
+    private static void downloadIcon(Context ctx, String name, File dir) {
+        java.net.HttpURLConnection c = null;
+        try {
+            java.net.URL url = new java.net.URL("http://"
+                    + Prefs.browserHost(ctx) + ":" + GatewayService.webPort(ctx)
+                    + "/api/icons/" + java.net.URLEncoder.encode(name, "UTF-8"));
+            c = (java.net.HttpURLConnection) url.openConnection();
+            c.setConnectTimeout(3000);
+            c.setReadTimeout(6000);
+            c.setRequestProperty("Cookie",
+                    "magpie_web_" + GatewayService.webPort(ctx) + "=" + Prefs.webKey(ctx));
+            if (c.getResponseCode() != 200) {
+                return;
+            }
+            File tmp = new File(dir, "." + name + ".tmp");
+            long total = 0;
+            boolean tooBig = false;
+            try (java.io.InputStream in = c.getInputStream();
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                byte[] buf = new byte[8192];
+                int r;
+                while ((r = in.read(buf)) > 0) {
+                    total += r;
+                    if (total > MAX_ICON_BYTES) {
+                        // 超过上限：不完整收下，删临时文件
+                        tooBig = true;
+                        break;
+                    }
+                    out.write(buf, 0, r);
+                }
+            }
+            if (tooBig) {
+                tmp.delete();
+                AppTrace.add("icons", "图标超过 " + (MAX_ICON_BYTES / 1024)
+                        + "KB 上限，已拒绝: " + name);
+                return;
+            }
+            File dst = new File(dir, name);
+            if (!tmp.renameTo(dst)) {
+                tmp.delete();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) {
+                try {
+                    c.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     /** 首字母兜底：没有图标时画一个字母圆底。 */

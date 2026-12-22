@@ -33,7 +33,7 @@ final class FloatingBallSheet {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(16);
-        root.setPadding(pad, ui.dp(4), pad, ui.dp(10));
+        root.setPadding(pad, ui.dp(4), pad, ui.dp(12));
         scroll.addView(root, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -43,13 +43,13 @@ final class FloatingBallSheet {
         GradientDrawable heroBg = ui.glowStroke(ui.col(M3.PRIMARY_CONTAINER), 20,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         hero.setBackground(heroBg);
-        hero.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        hero.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         hero.setLayoutParams(ui.matchWrap(12));
 
         LinearLayout heroHead = ui.row();
         heroHead.setGravity(Gravity.CENTER_VERTICAL);
         heroHead.addView(ui.icon(R.drawable.ic_aperture, M3.ON_PRIMARY_CONTAINER, 22));
-        TextView heroTitle = ui.text("为什么要开这个", 14, M3.ON_PRIMARY_CONTAINER, true);
+        TextView heroTitle = ui.text("为什么要开这个", Ui.SP_BODY_LG, M3.ON_PRIMARY_CONTAINER, true);
         LinearLayout.LayoutParams htlp = ui.wrap();
         htlp.leftMargin = ui.dp(8);
         heroHead.addView(heroTitle, htlp);
@@ -58,7 +58,7 @@ final class FloatingBallSheet {
         TextView heroBody = ui.text(
                 "部分系统（MIUI / 澎湃）即使电源设置选了「无限制」，息屏后仍会掐掉网关，"
                         + "AI 请求就断了。屏幕上有悬浮窗的应用，系统的冻结判定会宽松很多。",
-                11.5f, M3.ON_PRIMARY_CONTAINER, false);
+                Ui.SP_CAPTION, M3.ON_PRIMARY_CONTAINER, false);
         heroBody.setLineSpacing(ui.dp(2), 1f);
         heroBody.setLayoutParams(ui.matchWrap(6));
         hero.addView(heroBody);
@@ -69,7 +69,7 @@ final class FloatingBallSheet {
         ballCard.addView(cardHead(act, ui, R.drawable.ic_aperture,
                 "悬浮球", "屏幕上一个小圆球，可拖动、点击进 App"));
 
-        final android.widget.Switch ballSw = switchRow(act, ui, "显示悬浮球",
+        final Toggle ballSw = switchRow(act, ui, "显示悬浮球",
                 Prefs.ballEnabled(act));
         ballCard.addView(ballSw);
 
@@ -88,6 +88,16 @@ final class FloatingBallSheet {
                     FloatingBall.refresh(act);
                 })));
 
+        // 允许拖到屏幕外：默认开（原有行为）。关掉后拖动会被夹在可视区域内，
+        // 就不会出现「拖出去够不着、只能靠复位拉回来」的情况。
+        final Toggle offSw = switchRow(act, ui, "允许拖到屏幕外",
+                Prefs.ballAllowOffscreen(act));
+        offSw.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setBallAllowOffscreen(act, checked);
+            toast(act, checked ? "可以把球拖到屏幕边缘外" : "拖动会被限制在屏幕内");
+        });
+        ballCard.addView(offSw);
+
         // 复位位置：球拖到屏幕外（比如状态栏里）够不着时用这个拉回来
         TextView resetValue = valueText(act, ui, "复位");
         ballCard.addView(paramRow(act, ui, "位置",
@@ -104,7 +114,7 @@ final class FloatingBallSheet {
         keepCard.addView(cardHead(act, ui, R.drawable.ic_shield_check,
                 "保活窗口", "一个几乎看不见的小窗口，专门用来防冻结"));
 
-        final android.widget.Switch keepSw = switchRow(act, ui, "启用保活窗口",
+        final Toggle keepSw = switchRow(act, ui, "启用保活窗口",
                 Prefs.keepAliveEnabled(act));
         keepCard.addView(keepSw);
 
@@ -172,7 +182,7 @@ final class FloatingBallSheet {
     private static LinearLayout card(Activity act, Ui ui) {
         LinearLayout c = ui.column();
         c.setBackground(ui.cardBg());
-        c.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(8));
+        c.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(8));
         LinearLayout.LayoutParams lp = ui.matchWrap(10);
         c.setLayoutParams(lp);
         return c;
@@ -191,28 +201,28 @@ final class FloatingBallSheet {
         LinearLayout texts = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(10);
+        tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
-        texts.addView(ui.text(title, 14.5f, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
         return row;
     }
 
-    private static android.widget.Switch switchRow(Activity act, Ui ui, String label, boolean on) {
-        android.widget.Switch sw = new android.widget.Switch(act);
+    private static Toggle switchRow(Activity act, Ui ui, String label, boolean on) {
+        Toggle sw = ui.toggle(false);
         sw.setText(label);
         sw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
         sw.setTextColor(ui.col(M3.ON_SURFACE));
         sw.setChecked(on);
-        sw.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        sw.setPadding(0, ui.dp(8), 0, ui.dp(8));
         return sw;
     }
 
     private static TextView valueText(Activity act, Ui ui, String s) {
         TextView v = ui.pill(s, M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        v.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5));
+        v.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         return v;
     }
 
@@ -228,8 +238,8 @@ final class FloatingBallSheet {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(texts, tlp);
-        texts.addView(ui.text(label, 13, M3.ON_SURFACE, false));
-        TextView s = ui.text(sub, 10.5f, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(label, Ui.SP_BODY_LG, M3.ON_SURFACE, false));
+        TextView s = ui.text(sub, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(1));
         texts.addView(s);
 

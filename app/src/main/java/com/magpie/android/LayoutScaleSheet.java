@@ -54,7 +54,7 @@ final class LayoutScaleSheet {
                                         on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH,
                                         on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE);
                                 chip.setGravity(android.view.Gravity.CENTER);
-                                chip.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+                                chip.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
                                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                                 if (col == 1) {
@@ -84,7 +84,7 @@ final class LayoutScaleSheet {
 
                         TextView tip = ui.text("提示：调到「大」后如果某些地方还是挤，"
                                         + "可以再配合「界面主题」里的排版风格一起调。",
-                                11, M3.ON_SURFACE_VARIANT, false);
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                         tip.setLineSpacing(ui.dp(2), 1f);
                         list.addView(tip);
 
@@ -92,7 +92,7 @@ final class LayoutScaleSheet {
                         TextView reset = ui.pill("恢复默认（自适应）",
                                 M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
                         reset.setGravity(android.view.Gravity.CENTER);
-                        reset.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+                        reset.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
                         reset.setLayoutParams(ui.matchWrap(16));
                         reset.setOnClickListener(new View.OnClickListener() {
                             @Override

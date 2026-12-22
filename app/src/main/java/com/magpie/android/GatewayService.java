@@ -72,6 +72,8 @@ public class GatewayService extends Service {
         return CHANNEL_ID;
     }
     public static final String ACTION_RESTART = "com.magpie.android.action.RESTART";
+    /** 独立守护（root）拉起时带这个 action：若用户手动停过网关就不复活。 */
+    public static final String ACTION_WATCHER = "com.magpie.android.action.WATCHER";
     public static final String EXTRA_FORCE = "force";
 
     /** Ports above this are the gateway's own range; the Web UI sits P+5
@@ -80,8 +82,19 @@ public class GatewayService extends Service {
 
     private static final Object LOCK = new Object();
     private static Process process;
-    private static boolean ready;
-    private static boolean starting;
+    private static volatile boolean ready;
+    /** 启动被挡下时置位：当前这轮结束后再跑一次（不丢请求、也不并发）。 */
+    private static volatile boolean pendingRestart;
+
+    /**
+     * 正在启动的守卫。
+     *
+     * <p>用 AtomicBoolean 而不是普通 boolean：restart() 和自动重试会从
+     * 不同线程同时进来，普通 boolean 的「读-判断-写」不是原子的，
+     * 两边都判 false 就各自 fork 一个内核 —— 双内核抢同一个端口。
+     */
+    private static final java.util.concurrent.atomic.AtomicBoolean starting =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private static int exitCode = -1;
     private static String bootError = "";
     /** 已经为「旧内核占网关」自愈过几次；只允许一次，防重启死循环。 */
@@ -130,6 +143,73 @@ public class GatewayService extends Service {
 
     static File binary(Context ctx) {
         return new File(rootDir(ctx), "magpie");
+    }
+
+    /**
+     * 是不是「内置 bun 版」：APK 自带 {@code lib/arm64-v8a/libmagpiebun.so}。
+     *
+     * <p>这个变体的内核也打包在 {@code libmagpie.so} 里，走 nativeLibraryDir，
+     * 用户再手动替换 {@code files/magpie/magpie} 反而会退回 app 私有目录、
+     * 撞上 Android 10+ 的 W^X 限制。所以内置版干脆不支持用户自己升级内核。
+     */
+    static boolean isBundledBun(Context ctx) {
+        try {
+            String dir = ctx.getApplicationInfo().nativeLibraryDir;
+            if (dir == null || dir.isEmpty()) {
+                return false;
+            }
+            File f = new File(dir, "libmagpiebun.so");
+            return f.isFile() && f.length() > 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 这个文件在当前系统上能不能真的 exec？
+     *
+     * <p>Android 10+ 对 app 私有目录有 W^X：文件明明在、权限也对，exec 仍会被拒。
+     * 光看「文件存在 + 是 ELF」判断不出来，只能真跑一次。用 {@code --version}，
+     * 1.5 秒超时，失败就返回 false。
+     */
+    static boolean canExec(File f) {
+        if (f == null || !f.isFile()) {
+            return false;
+        }
+        Process p = null;
+        try {
+            p = new ProcessBuilder(f.getAbsolutePath(), "--version")
+                    .redirectErrorStream(true).start();
+            final Process proc = p;
+            final boolean[] done = {false};
+            Thread t = new Thread(() -> {
+                try {
+                    proc.waitFor();
+                } catch (Throwable ignored) {
+                } finally {
+                    done[0] = true;
+                }
+            }, "magpie-exec-probe");
+            t.setDaemon(true);
+            t.start();
+            long end = System.currentTimeMillis() + 1500;
+            while (System.currentTimeMillis() < end && !done[0]) {
+                Thread.sleep(50);
+            }
+            if (!done[0]) {
+                return false;
+            }
+            return p.exitValue() == 0;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (p != null) {
+                try {
+                    p.destroy();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     /**
@@ -250,9 +330,28 @@ public class GatewayService extends Service {
         // 而下面的纠正分支若因 process 引用过期 / starting 残留没执行，就永久卡在「正在启动」。
         // 所以这里按「当前真实状态」决定文案，并起一个对账线程兜底。
         int st = startState();
-        startForeground(NOTIF_ID, stateNotification(this, st));
+        startForegroundCompat(stateNotification(this, st));
         lastPostedState = st;
         startNotifTicker();
+
+        // 独立守护（root）拉起时带 ACTION_WATCHER：
+        //   · 用户手动停过（有 gateway.off）→ 立刻退出，别复活
+        //   · 否则正常启动
+        // 其它任何启动（用户点启动 / 重启 / 开机）都清掉「主动停止」标记。
+        java.io.File off = new java.io.File(getFilesDir(), "gateway.off");
+        boolean fromWatcher = intent != null && ACTION_WATCHER.equals(intent.getAction());
+        if (fromWatcher) {
+            if (off.exists()) {
+                stopForeground(true);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+        } else {
+            try {
+                off.delete();
+            } catch (Throwable ignored) {
+            }
+        }
 
         if (intent != null && ACTION_RESTART.equals(intent.getAction())) {
             // 显式重启 = 有人要求它在跑（磁贴、菜单、保活脚本都走 intent）
@@ -272,10 +371,11 @@ public class GatewayService extends Service {
             }
             // 注意：不再根据 st==ST_RUNNING 早退——st 可能被错误的判断弄脏；
             // 真正「已在运行」的判断交给后台 boot() 里的 gatewayIsOurs()，这里只靠 starting 防重入。
-            if (starting) {
+            // CAS 抢占：只有第一个进来的继续，其余记 pendingRestart 后返回。
+            if (!starting.compareAndSet(false, true)) {
+                pendingRestart = true;
                 return START_STICKY;
             }
-            starting = true;
             ready = false;
             bootError = "";
             exitCode = -1;
@@ -296,10 +396,15 @@ public class GatewayService extends Service {
             }
             process = null;
             ready = false;
-            starting = false;
+            starting.set(false);
         }
         DiagServer.stop();
         LocalProxy.stop();
+        // 记下「用户是主动停的」：root 独立守护看到这个标记就不会把网关又拉起来
+        try {
+            new java.io.File(ctx.getFilesDir(), "gateway.off").createNewFile();
+        } catch (Throwable ignored) {
+        }
         try {
             ctx.stopService(new Intent(ctx, GatewayService.class));
         } catch (Exception ignored) {
@@ -308,6 +413,10 @@ public class GatewayService extends Service {
 
     /** Stops magpie and starts it again in one go. */
     public static void restart(Context ctx) {
+        try {
+            Prefs.bumpKaRestart(ctx);
+        } catch (Throwable ignored) {
+        }
         synchronized (LOCK) {
             if (process != null && process.isAlive()) {
                 process.destroy();
@@ -340,6 +449,24 @@ public class GatewayService extends Service {
                 Prefs.setLastSweepKey(this, key);
             }
 
+            // ===== 1.5 数据目录统一（清扫旧内核之后、读配置之前）=====
+            //
+            // 为什么必须排在清扫之后：迁移会对 B 目录做「改名 → 建软链 → 删暂存」，
+            // 旧内核若还活着并正在读写 B，改名会失败、写到一半的文件会丢。
+            // 清扫（sweepKernels）先把所有旧内核干掉，这里才是安全的落点。
+            //
+            // 1.8.302 起内核改从 nativeLibraryDir 启动，那里没有 .portable 标记，
+            // 内核于是把配置目录从 files/magpie/data 换成了 files/home/.config/magpie。
+            // 老用户升级上来，WorkBuddy 账号和插件授权看起来"全没了"——其实还在老目录。
+            try {
+                DataDirMigration.Result mr = DataDirMigration.ensureLinked(this);
+                if (mr != DataDirMigration.Result.NOTHING) {
+                    appendLog("数据目录迁移：" + mr);
+                }
+            } catch (Throwable t) {
+                appendLog("数据目录迁移失败（不影响启动）：" + t);
+            }
+
             // ===== 2. 已有内核在服务？判断能不能直接复用 =====
             if (portOpen(Prefs.browserHost(this), webPort(this))
                     && gatewayIsOurs(this, webPort(this))) {
@@ -351,7 +478,7 @@ public class GatewayService extends Service {
                 if (gwHolder <= 0 || gwHolder == webHolder) {
                     synchronized (LOCK) {
                         ready = true;
-                        starting = false;
+                        starting.set(false);
                     }
                     postState(this, ST_RUNNING);
                     portConflict = 0;
@@ -389,6 +516,22 @@ public class GatewayService extends Service {
                     appendLog("端口 " + port + " 被其他应用占用："
                             + (portConflictOwner.isEmpty() ? "未知" : portConflictOwner)
                             + "（uid=" + ownerUid + "）；没有 root 权限，无法自动清理");
+                } else {
+                    // ownerUid < 0：读不到 /proc/net/tcp（Android 10+ 常见，hidepid/SELinux 限制）。
+                    // 以前这里什么都不做，于是「旧内核还占着端口、新内核绑不上」会一直卡住，
+                    // 表现为内核自己报「由更旧的 magpie 提供」，而按钮点了也关不掉。
+                    // 兜底：不看端口归属，直接按 cmdline 扫同 uid 的 magpie 进程并清掉。
+                    appendLog("读不到端口归属（/proc/net/tcp 不可读），按进程名兜底清理");
+                    int n = sweepKernels(this);
+                    appendLog("按名字清理 " + n + " 个旧内核进程");
+                    for (int i = 0; i < 30 && portBusy(port); i++) {
+                        sleep(150);
+                    }
+                    if (portBusy(port)) {
+                        portConflict = port;
+                        portConflictOwner = "";
+                        appendLog("端口 " + port + " 仍被占用（旧内核可能属于别的应用）");
+                    }
                 }
             }
 
@@ -407,7 +550,7 @@ public class GatewayService extends Service {
         } catch (Exception e) {
             Log.e(TAG, "boot failed", e);
             synchronized (LOCK) {
-                starting = false;
+                starting.set(false);
                 bootError = e.toString();
             }
             postNotice(this, "Magpie 启动失败", e.toString());
@@ -573,7 +716,25 @@ public class GatewayService extends Service {
 
         synchronized (LOCK) {
             process = p;
-            starting = false;
+            starting.set(false);
+            // 记录 pid：ourKernelPid 以它为准（不靠 exe 名，
+            // bundled 版 exe 是 libmagpie.so、回退时是 linker64）
+            int pid = pidOf(p);
+            kernelPid = pid > 0 ? pid : -1;
+        }
+
+        // 启动期间被挡下的请求（restart / 自动重试）在这里补跑一次。
+        // 放在 starting 放开之后、post 到主线程，避免和本次 boot 抢 LOCK。
+        if (pendingRestart) {
+            pendingRestart = false;
+            appendLog("启动期间有排队请求，本轮结束后补跑一次");
+            new Thread(() -> {
+                try {
+                    Thread.sleep(800);   // 让本次 boot 的善后（Diag/Proxy）先跑完
+                } catch (InterruptedException ignored) {
+                }
+                restart(ctx);
+            }, "magpie-boot-queued").start();
         }
 
         // 诊断端口跟着内核走：内核在，端口就在（AI 排查用，见 DiagServer 注释）
@@ -701,6 +862,28 @@ public class GatewayService extends Service {
         }, "magpie-takeover").start();
     }
 
+    /**
+     * 前台服务启动。
+     *
+     * <p>targetSdk 34（Android 14）起，两参 {@code startForeground(id, notification)}
+     * 会因为「没声明前台服务类型」直接抛 {@code MissingForegroundServiceTypeException}，
+     * 网关当场起不来。所以 34+ 走三参并传 specialUse（manifest 里已声明）。
+     * 31~33 三参 API 存在但 specialUse 常量是 34 才加的，用字面量传值。
+     */
+    private void startForegroundCompat(android.app.Notification n) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            // FOREGROUND_SERVICE_TYPE_SPECIAL_USE = 0x40000000（API 34 常量，用字面量兼容低版本）
+            final int specialUse = 0x40000000;
+            try {
+                startForeground(NOTIF_ID, n, specialUse);
+                return;
+            } catch (Throwable ignored) {
+                // 个别 ROM 对 specialUse 不认，退回两参（仅 targetSdk<=33 时可行）
+            }
+        }
+        startForeground(NOTIF_ID, n);
+    }
+
     /** magpie 启动横幅带真实 key：抓到就对齐本地，避免 key 不同步导致全站 401。 */
     private void syncKeyFromLine(Context ctx, String line) {
         try {
@@ -806,6 +989,18 @@ public class GatewayService extends Service {
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
+        // 只有当「当前 process 还是我们等的这个 p」时，才动全局状态和发通知。
+        // 否则我们是已被接管的旧 watch：贸然 ready=false + notifyDown 会把
+        // 刚起来的新内核状态清掉，而新 watch 的就绪循环已 break，
+        // 没人再置 ready=true —— isReady() 会一直假阴性到下次启动。
+        boolean stillMine;
+        synchronized (LOCK) {
+            stillMine = process == p;
+        }
+        if (!stillMine) {
+            appendLog("旧 watch 退出（已被新流程接管），不改全局状态");
+            return;
+        }
         synchronized (LOCK) {
             exitCode = code;
             ready = false;
@@ -835,7 +1030,7 @@ public class GatewayService extends Service {
                 }
                 if (mine) {
                     synchronized (LOCK) {
-                        starting = false;
+                        starting.set(false);
                     }
                     boot();
                     return;
@@ -877,7 +1072,7 @@ public class GatewayService extends Service {
                 waitPortsFree();
                 retries.set(0);
                 synchronized (LOCK) {
-                    starting = false;
+                    starting.set(false);
                 }
                 stopping.set(false);
                 boot();
@@ -943,6 +1138,7 @@ public class GatewayService extends Service {
         }
         synchronized (LOCK) {
             process = null;
+            kernelPid = -1;
             ready = false;
         }
         LocalProxy.stop();
@@ -987,9 +1183,10 @@ public class GatewayService extends Service {
             stopping.set(true);
             // 复位状态：服务被系统销毁再重建（同一个 App 进程内）时，别让旧的
             // starting/process 残留把新实例堵在「正在启动」的早退分支上。
-            starting = false;
+            starting.set(false);
             p = process;
             process = null;
+            kernelPid = -1;
             ready = false;
         }
         if (p != null && p.isAlive()) {
@@ -1049,10 +1246,45 @@ public class GatewayService extends Service {
         }
 
         File dst = binary(ctx);
-        // 已安装的内核存在且能认出来是 ELF 就直接用，不覆盖。
+
+        // 内核来源按包类型分流（用户 2026-12-13 定的规则）：
+        //
+        //   · 内置 bun 版 → 只用包内 libmagpie.so，且禁止用户在 App 内替换内核
+        //     （它的内核随安装包走 nativeLibraryDir，换到私有目录会 exec 不了）
+        //
+        //   · 完整版 / 轻量包 → 和以前完全一样：已装内核优先，用户点
+        //     「检查更新」下的新内核立刻生效。这两个包 targetSdk 仍是 28，
+        //     私有目录 exec 不受 Android 10+ W^X 限制。
+        //
+        // 之前的错误：把「一律优先 libmagpie.so」做成了对所有包生效，
+        // 完整版用户更新内核后不会被采用，还会把旧内核顶回去 ——
+        // 表现为「更新完供应商和插件都没了」（内核回退到包内旧版本的配置）。
+        boolean bundled = isBundledBun(ctx);
+        if (bundled) {
+            File fromLib = nativeLib(ctx, "libmagpie.so");
+            if (fromLib != null) {
+                appendLog("内置 bun 版：使用包内内核 " + fromLib.getAbsolutePath());
+                return fromLib;
+            }
+        }
+
+        // ① 已安装内核（含用户自己更新的版本）优先 —— 完整版/轻量包的正常路径
         if (dst.exists() && dst.length() >= 4 && looksLikeElf(dst)) {
             return dst;
         }
+
+        // ② 完整版 / 轻量包：**不再从 nativeLibraryDir 取内核**。
+        //
+        // 2026-12-15 定（用户要求回归 assets 老做法）：完整版的内核改成打在
+        // assets/bin/magpie.bin，由下面的 assets 分支释放到 files/magpie/magpie。
+        // 那里的 .portable 标记会让内核走便携模式，数据稳定在 files/magpie/data。
+        //
+        // 以前的错误：完整版首装时直接 return nativeLibraryDir/libmagpie.so，
+        // 内核旁边没有 .portable → 数据落到 files/home/.config/magpie；
+        // 用户手动更新内核后文件进私有目录 → 目录切回 data → 「账号用量全没了」。
+        //
+        // 内置 bun 版必须留在 nativeLibraryDir（targetSdk 34 下私有目录 exec 被拒），
+        // 它在上面已经提前 return，走不到这里。
 
         // 壳子包（SKIP_KERNEL=1 构建产物）里没有 assets/bin/magpie.bin：
         // 手机上又没有已装内核 → 明确报错，而不是 AssetsNotFoundException 崩
@@ -1066,7 +1298,7 @@ public class GatewayService extends Service {
         }
         if (!hasAsset) {
             throw new IOException(
-                    "这个安装包是壳子包（不含内核），而手机上没有已安装的内核。"
+                    "这个安装包是轻量包（不含内核），而手机上没有已安装的内核。"
                     + "请先安装完整版（内含内核），或在设置里完成内核更新后再使用。");
         }
 
@@ -1236,7 +1468,7 @@ public class GatewayService extends Service {
 
     static boolean isStarting() {
         synchronized (LOCK) {
-            return starting;
+            return starting.get();
         }
     }
 
@@ -1261,7 +1493,7 @@ public class GatewayService extends Service {
     static void resetState() {
         synchronized (LOCK) {
             ready = false;
-            starting = false;
+            starting.set(false);
             bootError = "";
             exitCode = -1;
         }
@@ -1301,13 +1533,50 @@ public class GatewayService extends Service {
             c.setReadTimeout(2500);
             c.setRequestProperty("Cookie",
                     "magpie_web_" + webPort + "=" + Prefs.webKey(ctx));
-            return c.getResponseCode() == 200;
+            if (c.getResponseCode() != 200) {
+                return false;
+            }
+            // 光看 200 不够：本机任何 App 抢先占了 3430，只要对任何请求回 200
+            // 就能骗过这里 —— 而这一步已经把 webKey 当 Cookie 发过去了（S10）。
+            // 所以还要确认响应体真是 magpie 的 /api/state（含它特有的字段）。
+            String body = readHead(c, 8192);
+            if (body == null || body.isEmpty()) {
+                return false;
+            }
+            return body.startsWith("{")
+                    && (body.contains("\"agents\"") || body.contains("\"usage\"")
+                    || body.contains("\"routes\"") || body.contains("\"accounts\"")
+                    || body.contains("\"version\""));
         } catch (Throwable t) {
             return false;
         } finally {
             try {
                 if (c != null) {
                     c.disconnect();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 读响应体前 n 字节（判特征用，不整包读）。 */
+    private static String readHead(java.net.HttpURLConnection c, int n) {
+        java.io.InputStream in = null;
+        try {
+            in = c.getInputStream();
+            byte[] buf = new byte[n];
+            int got = 0;
+            int r;
+            while (got < n && (r = in.read(buf, got, n - got)) > 0) {
+                got += r;
+            }
+            return new String(buf, 0, got, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            try {
+                if (in != null) {
+                    in.close();
                 }
             } catch (Throwable ignored) {
             }
@@ -1524,12 +1793,11 @@ public class GatewayService extends Service {
     }
 
     private static String procCmdline(int pid) {
-        try {
+        // try-with：进程在扫描途中消失时 read() 会抛，旧写法 in.close() 走不到，FD 就漏了
+        try (java.io.FileInputStream in = new java.io.FileInputStream(
+                new File("/proc/" + pid + "/cmdline"))) {
             byte[] b = new byte[1024];
-            java.io.FileInputStream in = new java.io.FileInputStream(
-                    new File("/proc/" + pid + "/cmdline"));
             int len = in.read(b);
-            in.close();
             if (len <= 0) {
                 return null;
             }
@@ -1539,14 +1807,27 @@ public class GatewayService extends Service {
         }
     }
 
-    /** 这个路径/命令行是不是落在我们自己的数据目录里。 */
+    /**
+     * 这个路径/命令行是不是「我们自己的东西」。
+     *
+     * <p>除了数据目录，还必须认安装目录：内核现在打包成
+     * {@code lib/arm64-v8a/libmagpie.so}，从 {@code nativeLibraryDir} 启动时
+     * exe 是 {@code /data/app/~~xxx==/<pkg>-yyy==/lib/arm64/libmagpie.so}，
+     * 既不在 {@code /data/data/<pkg>} 下，basename 也不是 {@code magpie} 开头
+     * ——以前两条规则都命中不了，于是**旧内核占着端口杀不掉**，
+     * 新内核绑不上，界面上就显示「由更旧的 magpie 0.1.5916 提供」且按钮点了没反应。
+     */
     private boolean underOwnData(String s) {
         if (s == null || s.isEmpty()) {
             return false;
         }
-        return s.contains("/" + getPackageName() + "/")
-                || s.contains("/data/data/" + getPackageName())
-                || s.contains("/data/user/0/" + getPackageName());
+        String pkg = getPackageName();
+        return s.contains("/" + pkg + "/")
+                || s.contains("/data/data/" + pkg)
+                || s.contains("/data/user/0/" + pkg)
+                // APK 安装目录：/data/app/~~hash==/<pkg>-hash==/lib/arm64/libmagpie.so
+                || s.contains("/data/app/") && s.contains(pkg + "-")
+                || s.contains("/data/app/" + pkg);
     }
 
     private static boolean basenameStartsWithMagpie(String exe) {
@@ -1557,7 +1838,11 @@ public class GatewayService extends Service {
         if (base.endsWith(" (deleted)")) {
             base = base.substring(0, base.length() - " (deleted)".length());
         }
-        return base.startsWith("magpie");
+        if (base.startsWith("magpie")) {
+            return true;
+        }
+        // jniLibs 里的名字：libmagpie.so / libmagpiebun.so
+        return base.startsWith("libmagpie");
     }
 
     /**
@@ -1675,8 +1960,36 @@ public class GatewayService extends Service {
         return -1;
     }
 
-    /** 我们 exec 出来的那个内核进程的 pid（PPID 是本 App）；找不到返回 -1。 */
+    /**
+     * spawn 时记下的内核 pid（以它为准）。
+     *
+     * <p>为什么不再靠 exe 名扫描：内置 bun 变体 exe 是 libmagpie.so、
+     * W^X 回退时 exe 是 linker64，name=="magpie" 恒不成立 → 返回 -1。
+     * 后果是自杀式清理：sweepKernels 的「保护当前内核」条件不成立，
+     * 连正在跑的新内核一起杀掉；verify 每轮空转 6 秒后把健康内核
+     * 报成「仍由别人服务」；接管循环永远等不到「已接管」再重启一次。
+     *
+     * <p>反向误认也存在：execQuiet 调 `magpie settings set` 也是直接
+     * 子进程、basename 同为 magpie，/proc 遍历无序，可能选中它而当
+     * 成内核 pid，保护错对象、真内核被杀。
+     */
+    private static volatile int kernelPid = -1;
+
+    /** 我们 exec 出来的那个内核进程的 pid；找不到返回 -1。 */
     private static int ourKernelPid() {
+        // 首选 spawn 时记录的 pid（不依赖 exe 名，覆盖 bundled / linker64 两种）
+        int recorded = kernelPid;
+        if (recorded > 0) {
+            if ("1".equals(String.valueOf(recorded)) || procExe(recorded) == null) {
+                // 记的 pid 已经没了（进程退出，/proc 条目消失）
+                kernelPid = -1;
+            } else {
+                return recorded;
+            }
+        }
+
+        // 兜底：扫 /proc，但必须同时满足「PPID 是本 App」和「cmdline 含 serve」，
+        // 避免把 execQuiet 的 `magpie settings set` 误认成 serve 内核。
         int myPid = android.os.Process.myPid();
         File[] all = new File("/proc").listFiles();
         if (all == null) {
@@ -1697,11 +2010,46 @@ public class GatewayService extends Service {
                 continue;
             }
             String exe = procExe(pid);
-            if (exe != null && "magpie".equals(new File(exe).getName())) {
-                return pid;
+            if (exe == null) {
+                continue;
             }
+            String base = new File(exe).getName();
+            // 三种可能的 exe：magpie（完整版）/
+            // libmagpie.so（内置 bun）/ linker64（W^X 回退）
+            boolean likelyKernel = "magpie".equals(base)
+                    || base.startsWith("libmagpie")
+                    || "linker64".equals(base);
+            if (!likelyKernel) {
+                continue;
+            }
+            // 必须是 serve 子命令，排除 `magpie settings set` 这类工具调用
+            if (!cmdlineHasServe(pid)) {
+                continue;
+            }
+            kernelPid = pid;
+            return pid;
         }
         return -1;
+    }
+
+    /** 读 /proc/<pid>/cmdline，判断是否含 serve 子命令。 */
+    private static boolean cmdlineHasServe(int pid) {
+        try {
+            byte[] b = java.nio.file.Files.readAllBytes(
+                    java.nio.file.Paths.get("/proc/" + pid + "/cmdline"));
+            if (b == null || b.length == 0) {
+                return false;
+            }
+            String all = new String(b, "UTF-8");
+            for (String part : all.split("\0")) {
+                if ("serve".equals(part)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 读 /proc/<pid>/status 里的 PPid 行；读不到返回 -1。 */
@@ -2189,10 +2537,6 @@ public class GatewayService extends Service {
                     MARVIS_ANCHOR, MARVIS_REPLACEMENT, MARVIS_HELPER),
             new Patch("magpie-yuankongai", YK_FILE, YK_MARK, YK_HELPER_MARK,
                     YK_ANCHOR, YK_REPLACEMENT, YK_HELPER),
-            new Patch("magpie-mclaw-weblogin", MC_FILE, MC_MARK, MC_HELPER_MARK,
-                    MC_ANCHOR, MC_REPLACEMENT, MC_HELPER),
-            new Patch("magpie-mclaw-weblogin-start", MC_FILE, MC_START_MARK, MC_START_HELPER_MARK,
-                    MC_START_ANCHOR, MC_START_REPLACEMENT, ""),
     };
 
     /** 补丁出问题时留给 UI 的一句话（一次性，读完即清）。 */
@@ -2212,6 +2556,8 @@ public class GatewayService extends Service {
         for (Patch p : PATCHES) {
             applyPatch(ctx, p);
         }
+        // MClaw 单独走：它的补丁要按函数名/调用点定位，不能靠整段原文锚点
+        patchMclaw(ctx);
         // Antigravity 桥接插件的 install.mjs 装在版本化目录里，路径不固定，单独扫描补。
         patchAntigravityPlugin(ctx);
     }
@@ -2246,6 +2592,59 @@ public class GatewayService extends Service {
                 appendLog("插件补丁升级：magpie-yuankongai v1 → 已还原，准备重打 v2（带请求文件）");
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * MClaw 插件的 Android 接管补丁（按结构定位，见 {@link McLawPatch}）。
+     *
+     * <p>老实现把插件源码整段当锚点抄下来，插件一改版就失效：2026-12-20 实测
+     * 两个 MClaw 补丁一个都没打上，用户点登录仍然报「找不到 Chrome」。
+     * 现在改成按函数名定位，结构没大改就能命中；命中不了会留一句话给 UI。
+     */
+    private static void patchMclaw(Context ctx) {
+        File f = new File(rootDir(ctx), MC_FILE);
+        if (!f.isFile()) {
+            return;   // 没装这个插件
+        }
+        String src;
+        try {
+            src = readText(f);
+        } catch (IOException e) {
+            appendLog("插件补丁：读不到 magpie-mclaw-weblogin（" + e.getMessage() + "）");
+            return;
+        }
+        if (McLawPatch.looksPatched(src)) {
+            return;
+        }
+        String out = McLawPatch.apply(src);
+        if (out == null || out.equals(src) || !McLawPatch.looksPatched(out)) {
+            patchNote = "MClaw 的 Android 接管补丁没生效：插件已改版，需要更新这个 App";
+            appendLog("插件补丁跳过：magpie-mclaw-weblogin 结构变了，定位不到改造点");
+            return;
+        }
+        writePatched(f, src, out, "magpie-mclaw-weblogin");
+    }
+
+    /** 写补丁：先留 .bak，再写临时文件、原子替换，任何一步失败都不留半截文件。 */
+    private static void writePatched(File f, String src, String out, String id) {
+        try {
+            File parent = f.getParentFile();
+            File bak = new File(parent, f.getName() + ".bak");
+            try (FileOutputStream bo = new FileOutputStream(bak)) {
+                bo.write(src.getBytes(StandardCharsets.UTF_8));
+            }
+            File tmp = new File(parent, f.getName() + ".magpie-tmp");
+            try (FileOutputStream o = new FileOutputStream(tmp)) {
+                o.write(out.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+                throw new IOException("临时文件 rename 失败");
+            }
+            appendLog("插件补丁已写入：" + id);
+        } catch (IOException e) {
+            appendLog("插件补丁写入失败：" + id + "（" + e.getMessage() + "）");
         }
     }
 
@@ -2439,17 +2838,32 @@ public class GatewayService extends Service {
     // wake lock
     // ------------------------------------------------------------------
 
+    /**
+     * 取唤醒锁。
+     *
+     * <p>必须同步：亮屏广播、日志线程、启动线程都可能同时调进来。原来只判
+     * {@code wakeLock == null}，两个线程能同时通过检查各建一把，后赋值的覆盖前一把，
+     * 前一把再没人 release —— 后果是设备一直不睡、耗电。
+     */
+    /**
+     * 唤醒锁自己的锁。不要复用 {@code synchronized (GatewayService.class)}：
+     * 那把还被启动流程用着，混在一起容易把自己绕进死锁（01 #13）。
+     */
+    private static final Object WAKE_LOCK_GUARD = new Object();
+
     private static void acquireWakeLock(Context ctx) {
         try {
-            if (wakeLock == null) {
-                PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
-                if (pm != null) {
-                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "magpie:gateway");
-                    wakeLock.setReferenceCounted(false);
+            synchronized (WAKE_LOCK_GUARD) {
+                if (wakeLock == null) {
+                    PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                    if (pm != null) {
+                        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "magpie:gateway");
+                        wakeLock.setReferenceCounted(false);
+                    }
                 }
-            }
-            if (wakeLock != null && !wakeLock.isHeld()) {
-                wakeLock.acquire();
+                if (wakeLock != null && !wakeLock.isHeld()) {
+                    wakeLock.acquire();
+                }
             }
         } catch (Exception ignored) {
         }
@@ -2457,8 +2871,12 @@ public class GatewayService extends Service {
 
     private static void releaseWakeLock() {
         try {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                wakeLock.release();
+            // 同一把锁：原来这里没加锁，「判断 isHeld + release」中间可能被
+            // 另一个线程插进来，重复释放或漏释放（01 #13）
+            synchronized (WAKE_LOCK_GUARD) {
+                if (wakeLock != null && wakeLock.isHeld()) {
+                    wakeLock.release();
+                }
             }
         } catch (Exception ignored) {
         }
@@ -2488,32 +2906,21 @@ public class GatewayService extends Service {
         }
         sleeperRunning = true;
 
-        // 息屏/亮屏广播：壳自己维护状态，比轮询 isInteractive 稳
-        if (screenReceiver == null) {
-            screenReceiver = new android.content.BroadcastReceiver() {
-                @Override
-                public void onReceive(Context c, android.content.Intent in) {
-                    String a = in == null ? "" : in.getAction();
-                    if (android.content.Intent.ACTION_SCREEN_OFF.equals(a)) {
-                        screenOff = true;
-                        lastActivityAt = System.currentTimeMillis();
-                    } else if (android.content.Intent.ACTION_SCREEN_ON.equals(a)) {
-                        screenOff = false;
-                        // 亮屏立刻恢复唤醒锁
-                        acquireWakeLock(c);
-                    }
-                }
-            };
-            android.content.IntentFilter f = new android.content.IntentFilter();
-            f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
-            f.addAction(android.content.Intent.ACTION_SCREEN_ON);
-            try {
-                ctx.registerReceiver(screenReceiver, f);
-            } catch (Exception ignored) {
+        // 初始息屏状态：原来 screenOff 一律从 false（当作亮屏）开始，如果
+        // App 是在息屏状态下起来的，要等下一次息屏事件才会改对 —— 在那之前
+        // 省电根本不会触发。这里直接问一次系统。
+        try {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && Build.VERSION.SDK_INT >= 20) {
+                screenOff = !pm.isInteractive();
             }
+        } catch (Throwable ignored) {
         }
 
+        registerScreenReceiver(ctx);
+
         Thread t = new Thread(() -> {
+            int lastEnabled = 1;
             while (sleeperRunning) {
                 try {
                     Thread.sleep(30_000); // 30 秒看一次，够用且省电
@@ -2521,6 +2928,21 @@ public class GatewayService extends Service {
                     return;
                 }
                 try {
+                    // 关掉要立刻生效：原来这个循环只读「分钟数」，一次都没查
+                    // 开关，所以用户把开关关掉以后线程照样释放唤醒锁（01 #13）
+                    boolean enabled = Prefs.wakeSaverEnabled(ctx);
+                    if (!enabled) {
+                        if (lastEnabled == 1) {
+                            lastEnabled = 0;
+                            releaseWakeLockSafelyOff(ctx);
+                        }
+                        continue;
+                    }
+                    lastEnabled = 1;
+                    // 广播注册曾经失败过（某些 ROM 会抛），这里每 30 秒补一次
+                    if (screenReceiver == null) {
+                        registerScreenReceiver(ctx);
+                    }
                     int minutes = Prefs.wakeSaverMinutes(ctx);
                     if (minutes <= 0 || !screenOff) {
                         continue;
@@ -2540,6 +2962,77 @@ public class GatewayService extends Service {
         wakeSleeperThread = t;
         t.start();
         appendLog("息屏省电已启用：闲置 " + Prefs.wakeSaverMinutes(ctx) + " 分钟后释放唤醒锁");
+    }
+
+    /**
+     * 用户把省电开关关掉时的收尾：把被省电放掉的唤醒锁拿回来。
+     *
+     * <p>必须做这一步：{@link #ensureWakeLockForActivity} 在「开关关着」时
+     * 直接 early-return，所以谁都不会再把锁拿回来 —— 结果是开关关了、
+     * 锁却永远放掉（比不修还糟）。
+     */
+    private static void releaseWakeLockSafelyOff(Context ctx) {
+        try {
+            if (wakeLock == null || !wakeLock.isHeld()) {
+                acquireWakeLock(ctx);
+                appendLog("息屏省电已关闭，重新持有 CPU 唤醒锁");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 注册息屏/亮屏广播。失败时把 {@code screenReceiver} 置回 null，让调用方
+     * 下次还能重试 —— 原来是先赋值再注册、失败也不清空，于是永远跳过（01 #13）。
+     */
+    private static void registerScreenReceiver(final Context ctx) {
+        if (screenReceiver != null) {
+            return;
+        }
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, android.content.Intent in) {
+                String a = in == null ? "" : in.getAction();
+                if (android.content.Intent.ACTION_SCREEN_OFF.equals(a)) {
+                    screenOff = true;
+                    lastActivityAt = System.currentTimeMillis();
+                } else if (android.content.Intent.ACTION_SCREEN_ON.equals(a)) {
+                    screenOff = false;
+                    acquireWakeLock(c);   // 亮屏立刻恢复
+                }
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter();
+        f.addAction(android.content.Intent.ACTION_SCREEN_OFF);
+        f.addAction(android.content.Intent.ACTION_SCREEN_ON);
+        try {
+            // targetSdk 34 起动态注册非系统广播必须声明导出标志，否则抛
+            // SecurityException。常量值 0x4 = RECEIVER_NOT_EXPORTED（API 33 才有，
+            // 用字面量兼容）。这里只收系统屏幕开关广播，不需要导出。
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(r, f, 0x4);
+            } else {
+                ctx.registerReceiver(r, f);
+            }
+            screenReceiver = r;      // 注册成功之后才记下来
+        } catch (Throwable t) {
+            screenReceiver = null;   // 失败：留空，等下一轮重试
+            appendLog("注册息屏广播失败（会每 30 秒重试）：" + t);
+        }
+    }
+
+    /**
+     * 设置页改了省电开关后立刻生效，不用重启网关。
+     *
+     * <p>原来只在启动时决定要不要起省电线程，所以「开」也要等重启才生效。
+     */
+    static void onWakeSaverChanged(Context ctx) {
+        if (Prefs.wakeSaverEnabled(ctx)) {
+            startWakeSleeper(ctx);
+        } else {
+            stopWakeSleeper(ctx);
+            releaseWakeLockSafelyOff(ctx);
+        }
     }
 
     private static void stopWakeSleeper(Context ctx) {
@@ -2671,7 +3164,7 @@ public class GatewayService extends Service {
             return ST_RUNNING;
         }
         synchronized (LOCK) {
-            if (starting || (process != null && process.isAlive())) {
+            if (starting.get() || (process != null && process.isAlive())) {
                 return ST_STARTING;
             }
         }
@@ -2750,6 +3243,28 @@ public class GatewayService extends Service {
         }
         try (OutputStream out = new FileOutputStream(f)) {
             out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * 流式复制文件（8K 缓冲）。用于把包内内核从 nativeLibraryDir 释放到私有目录。
+     *
+     * <p>不用 {@code java.nio.file.Files}：那是 API 26，minSdk 24 的 7.x 上会抛 Error。
+     */
+    static void copyFile(File src, File dst) throws IOException {
+        File dir = dst.getParentFile();
+        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("无法创建目录 " + dir);
+        }
+        try (InputStream in = new BufferedInputStream(
+                new java.io.FileInputStream(src), 1 << 16);
+             OutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
         }
     }
 }

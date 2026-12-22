@@ -139,7 +139,7 @@ final class CtxSheet {
         LinearLayout head = new LinearLayout(act);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = ui.text("上下文窗口", 16, M3.ON_SURFACE, true);
+        TextView t = ui.text("上下文窗口", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         head.addView(t, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -147,10 +147,10 @@ final class CtxSheet {
         String ref = group == null ? "" : NativeData.str(group, "ref",
                 NativeData.str(group, "name", ""));
         if (!ref.isEmpty()) {
-            TextView g = ui.mono(ref, 10, M3.ON_SURFACE_VARIANT);
+            TextView g = ui.mono(ref, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            glp.rightMargin = ui.dp(6);
+            glp.rightMargin = ui.dp(8);
             head.addView(g, glp);
         }
         if (counted) {
@@ -165,9 +165,9 @@ final class CtxSheet {
         usedRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ulp.topMargin = ui.dp(14);
+        ulp.topMargin = ui.dp(16);
         usedRow.setLayoutParams(ulp);
-        usedRow.addView(ui.text("已用上下文", 12, M3.ON_SURFACE_VARIANT, false));
+        usedRow.addView(ui.text("已用上下文", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
 
         double share = window > 0 ? tokens * 100.0 / window : -1;
         String health;
@@ -207,14 +207,14 @@ final class CtxSheet {
                 : " token", 13, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        olp.bottomMargin = ui.dp(5);
+        olp.bottomMargin = ui.dp(4);
         big.addView(of, olp);
         root.addView(big);
 
         if (share >= 0) {
             String sub = "已用 " + NativeData.percent(share) + " · 剩余 "
                     + NativeData.tokens(Math.max(0, window - tokens));
-            TextView s = ui.text(sub, 12, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLayoutParams(mlp(ui, 4));
             root.addView(s);
         }
@@ -229,7 +229,7 @@ final class CtxSheet {
         long promptTokens = tokens > 0 ? tokens : 1;
         double hit = Math.max(0, Math.min(100, cacheRead * 100.0 / promptTokens));
 
-        TextView cacheTitle = ui.text("提示词缓存", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView cacheTitle = ui.text("提示词缓存", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         cacheTitle.setLayoutParams(mlp(ui, 18));
         root.addView(cacheTitle);
 
@@ -237,10 +237,10 @@ final class CtxSheet {
         cacheBig.setOrientation(LinearLayout.HORIZONTAL);
         cacheBig.setGravity(Gravity.BOTTOM);
         cacheBig.addView(ui.text(NativeData.percent(hit), 30, M3.ON_SURFACE, true));
-        TextView hitLabel = ui.text(" 命中", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView hitLabel = ui.text(" 命中", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.bottomMargin = ui.dp(5);
+        clp.bottomMargin = ui.dp(4);
         cacheBig.addView(hitLabel, clp);
         root.addView(cacheBig);
 
@@ -272,7 +272,7 @@ final class CtxSheet {
             bar.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(10));
-            blp.topMargin = ui.dp(14);
+            blp.topMargin = ui.dp(16);
             bar.setLayoutParams(blp);
             bar.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 999));
             bar.setClipToOutline(true);
@@ -315,7 +315,7 @@ final class CtxSheet {
 
         // ---- 内容：按 kind 分组的明细 ----
         if (!kinds.isEmpty()) {
-            TextView contentTitle = ui.text("内容", 12, M3.ON_SURFACE_VARIANT, false);
+            TextView contentTitle = ui.text("内容", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             contentTitle.setLayoutParams(mlp(ui, 16));
             root.addView(contentTitle);
 
@@ -339,7 +339,7 @@ final class CtxSheet {
                 TextView gt = ui.text(kindNameOf(kind), 13, M3.ON_SURFACE, true);
                 LinearLayout.LayoutParams gtlp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                gtlp.leftMargin = ui.dp(7);
+                gtlp.leftMargin = ui.dp(8);
                 gh.addView(gt, gtlp);
                 gh.addView(ui.text(NativeData.tokens(NativeData.num(p, "tokens")),
                         12.5f, M3.ON_SURFACE, true));
@@ -386,7 +386,7 @@ final class CtxSheet {
         ContextMap map = new ContextMap(act, ui, route, kinds, window, used);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(172));
-        lp.topMargin = ui.dp(10);
+        lp.topMargin = ui.dp(12);
         map.setLayoutParams(lp);
         return map;
     }
@@ -756,13 +756,13 @@ final class CtxSheet {
         dot.setBackground(d);
         row.addView(dot, new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)));
 
-        TextView t = ui.text(name, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(name, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(7);
+        tlp.leftMargin = ui.dp(8);
         row.addView(t, tlp);
 
-        row.addView(ui.mono(value, 11.5f, M3.ON_SURFACE_VARIANT));
+        row.addView(ui.mono(value, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT));
         return row;
     }
 
@@ -772,7 +772,7 @@ final class CtxSheet {
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.dp(5);
+        lp.topMargin = ui.dp(4);
         lp.leftMargin = ui.dp(2);
         row.setLayoutParams(lp);
 
@@ -783,7 +783,7 @@ final class CtxSheet {
         dot.setBackground(d);
         row.addView(dot, new LinearLayout.LayoutParams(ui.dp(7), ui.dp(7)));
 
-        TextView t = ui.text(name, 12, M3.ON_SURFACE, false);
+        TextView t = ui.text(name, Ui.SP_BODY, M3.ON_SURFACE, false);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(

@@ -75,6 +75,11 @@ final class MagpieApi {
         /** magpie 说「额度正读着，这还只是旧卡」时为 true（X-Magpie-Reading: 1）。 */
         boolean reading;
 
+        /** 失败原因：优先用 error，没有就给一句兜底文案。 */
+        String detail() {
+            return error == null || error.isEmpty() ? "核心未响应" : error;
+        }
+
         boolean ok() {
             // 截断的响应 body 是残缺串，解析会失败：当成失败走 why() 提示，别让调用方进成功分支后拿到 null。
             return error == null && code == 200 && body != null && !truncated;
@@ -105,13 +110,46 @@ final class MagpieApi {
                 return "密钥不对（magpie 拒绝了这次请求）";
             }
             if (code != 200) {
-                return "magpie 返回 " + code;
+                // 非 200 的响应体里常有具体原因（captcha / own-app / 上游报错），
+                // 原来只报状态码，真正的原因到不了 UI
+                String detail = bodyError(body);
+                return detail.isEmpty() ? ("magpie 返回 " + code)
+                        : ("magpie 返回 " + code + "：" + detail);
             }
             if (truncated) {
                 return "返回内容超过 " + (MAX_BODY >> 20) + "MB 被截断";
             }
             return "返回内容读不出来";
         }
+    }
+
+    /**
+     * 从响应体里抠出人可读的错误信息。
+     *
+     * <p>magpie 的错误体有多种形状：{@code {"error":"..."}}、
+     * {@code {"msg":"..."}}、{@code {"message":"..."}}、
+     * 或者 {@code {"ok":false,"message":"..."}}。只在前 4KB 里找，
+     * 不解析整棵大树。
+     */
+    static String bodyError(String body) {
+        if (body == null || body.isEmpty()) {
+            return "";
+        }
+        String head = body.length() > 4096 ? body.substring(0, 4096) : body;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(head);
+            for (String k : new String[]{"error", "msg", "message", "detail"}) {
+                String v = o.optString(k, "");
+                if (!v.isEmpty() && !"null".equals(v)) {
+                    return v;
+                }
+            }
+            if (o.has("ok") && !o.optBoolean("ok", true)) {
+                return "操作未成功";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     static String base(Context ctx) {
@@ -244,10 +282,13 @@ final class MagpieApi {
 
     /** 原始 GET：不做 401 自愈（自愈/探活内部用它，避免递归）。 */
     private static Result getOnce(Context ctx, String path, int connectMs, int readMs) {
+        warnIfMainThread("GET", path);
         Result r = req(ctx, "GET", path, null, connectMs, readMs);
-        // 成功的 GET 自动写页面缓存（供「先缓存后刷新」）；失败/异常不影响返回
+        // 成功的 GET 自动写页面缓存（供「先缓存后刷新」）；失败/异常不影响返回。
+        // 但「额度还在读」的部分响应不能写：它带 X-Magpie-Reading:1，
+        // 内容只填了一部分账号，原来会覆盖掉上一次的完整缓存。
         try {
-            if (r != null && r.ok() && r.body != null) {
+            if (r != null && r.ok() && r.body != null && !r.reading) {
                 PageCache.put(ctx, path, r.body);
             }
         } catch (Throwable ignored) {
@@ -258,6 +299,15 @@ final class MagpieApi {
     /** GET + 401 自愈：检测到 401 就重启网关对齐 key，然后只重试一次。 */
     static Result get(Context ctx, String path, int connectMs, int readMs) {
         Result r = getOnce(ctx, path, connectMs, readMs);
+        // req 在异常时返回 null（见 req 末尾的 catch）。以前这里直接摸
+        // r.code，网络一抖就 NPE —— 调用方的 catch 又把异常吞掉，
+        // 表现为「请求没发出去、界面没反应」，极难定位。
+        if (r == null) {
+            Result fail = new Result();
+            fail.code = -1;
+            fail.error = "连不上核心（网关可能没起）";
+            return fail;
+        }
         if (r.code != 401) {
             return r;
         }
@@ -342,6 +392,12 @@ final class MagpieApi {
 
     static Result post(Context ctx, String path, String json, int readMs) {
         Result r = req(ctx, "POST", path, json, CONNECT_MS, readMs);
+        if (r == null) {
+            Result fail = new Result();
+            fail.code = -1;
+            fail.error = "连不上核心（网关可能没起）";
+            return fail;
+        }
         if (r.code == 401 && GatewayService.portConflict == 0 && claimHeal()) {
             final Context app = ctx.getApplicationContext();
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -351,6 +407,16 @@ final class MagpieApi {
             }
         }
         return r;
+    }
+
+    /** 主线程调用记一次（不抛，避免把已有调用方直接打断）。 */
+    private static void warnIfMainThread(String method, String path) {
+        try {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                AppTrace.add("api", "主线程发起网络请求: " + method + " " + path);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static Result req(Context ctx, String method, String path, String body,

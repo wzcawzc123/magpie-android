@@ -337,8 +337,43 @@ final class CacheCleaner {
         return total;
     }
 
+    /** 是不是符号链接。Java 的 isDirectory() 会跟随链接，递归删除前必须单独判。 */
+    private static boolean isSymlink(File f) {
+        try {
+            android.system.StructStat st = android.system.Os.lstat(f.getAbsolutePath());
+            return st != null && android.system.OsConstants.S_ISLNK(st.st_mode);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 删除一个节点。
+     *
+     * <p><b>最后一道闸</b>：受保护的关键配置（providers.json / logins.json /
+     * plugin-auth.json / settings.json 等）在这里被硬拦下 —— 调用方即使漏了
+     * {@link #isProtected} 判断也删不掉，防止「误传一个目录把用户配置全删光」。
+     */
     private static void delete(File f) {
         if (f == null || !f.exists()) {
+            return;
+        }
+        // 拿不到 Context 时一律不删：isProtected 在 ctx 为 null 时会因异常返回
+        // false（等于「不受保护」），那就成了闸门失效。清理任务都在 App 初始化
+        // 之后才跑，正常情况不会走到这里。
+        Context app = App.context();
+        if (app == null) {
+            AppTrace.add("clean", "skip (no context) " + f.getName());
+            return;
+        }
+        if (isProtected(app, f)) {
+            AppTrace.add("clean", "skip protected " + f.getName());
+            return;
+        }
+        if (isSymlink(f)) {
+            // 只删链接本身，绝不跟进目标
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
             return;
         }
         if (f.isDirectory()) {
@@ -377,15 +412,15 @@ final class CacheCleaner {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(18);
-        root.setPadding(pad, ui.dp(6), pad, pad);
+        root.setPadding(pad, ui.dp(8), pad, pad);
         scroll.addView(root, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // ---- 标题 ----
-        root.addView(ui.text("存储分析", 17, M3.ON_SURFACE, true));
-        final TextView overview = ui.text("正在统计…", 16, M3.ON_SURFACE, true);
-        overview.setPadding(0, ui.dp(6), 0, ui.dp(2));
+        root.addView(ui.text("存储分析", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
+        final TextView overview = ui.text("正在统计…", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
+        overview.setPadding(0, ui.dp(8), 0, ui.dp(2));
         root.addView(overview);
         final int[] keepDays = {7};
         final Runnable[] loadRef = new Runnable[1];
@@ -403,7 +438,7 @@ final class CacheCleaner {
         root.addView(statusBox);
 
         TextView refresh = ui.pill("重新扫描", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        refresh.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        refresh.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         refresh.setLayoutParams(ui.matchWrap(8));
         root.addView(refresh);
 
@@ -426,8 +461,8 @@ final class CacheCleaner {
         LinearLayout keepRow = ui.row();
         for (int i = 0; i < keepVals.length; i++) {
             final int v = keepVals[i];
-            TextView b = ui.text(keepLabels[i], 12, M3.ON_SURFACE_VARIANT, true);
-            b.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
+            TextView b = ui.text(keepLabels[i], Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
+            b.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
             b.setOnClickListener(x -> {
                 keepDays[0] = v;
                 paintKeep[0].run();
@@ -436,14 +471,14 @@ final class CacheCleaner {
                 }
             });
             LinearLayout.LayoutParams lp = ui.wrap();
-            lp.rightMargin = ui.dp(6);
+            lp.rightMargin = ui.dp(8);
             keepRow.addView(b, lp);
             keepBtns.add(b);
         }
         paintKeep[0].run();
         root.addView(keepRow, ui.matchWrap(10));
         TextView keepHint = ui.text("用量/脱敏记录只保留最近所选天数，更早的移入 Download 备份；「全部」则不清这两类。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         keepHint.setLineSpacing(ui.dp(2), 1f);
         keepHint.setLayoutParams(ui.matchWrap(8));
         root.addView(keepHint);
@@ -466,7 +501,7 @@ final class CacheCleaner {
         renderStorage[0] = () -> {
             storageBox.removeAllViews();
             if (treeRef[0] == null) {
-                storageBox.addView(ui.text("扫描中…", 11.5f, M3.ON_SURFACE_VARIANT, false));
+                storageBox.addView(ui.text("扫描中…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
                 return;
             }
             renderStorageRows(act, ui, storageBox, treeRef[0], 0, renderStorage[0]);
@@ -484,7 +519,7 @@ final class CacheCleaner {
         final Runnable[] reloadStorage = new Runnable[1];
         reloadStorage[0] = () -> {
             storageBox.removeAllViews();
-            storageBox.addView(ui.text("扫描中…", 11.5f, M3.ON_SURFACE_VARIANT, false));
+            storageBox.addView(ui.text("扫描中…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
             new Thread(() -> {
                 java.util.List<SNode> t = buildStorageTree(act, sizeCache);
                 long dataS = 0, cacheS = 0;
@@ -504,7 +539,7 @@ final class CacheCleaner {
             }, "magpie-storage-scan").start();
         };
         TextView delBtn = ui.pill("删除选中（0 项，共 0 B）", M3.PRIMARY, M3.ON_PRIMARY);
-        delBtn.setPadding(ui.dp(16), ui.dp(9), ui.dp(16), ui.dp(9));
+        delBtn.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         delBtn.setLayoutParams(ui.matchWrap(10));
         delBtnRef[0] = delBtn;
         root.addView(delBtn);
@@ -554,7 +589,7 @@ final class CacheCleaner {
 
         // ---- 定时清理 ----
         root.addView(ui.groupTitle(R.drawable.ic_clock, "定时清理"));
-        final android.widget.TextView autoHint = ui.text("", 11.5f,
+        final android.widget.TextView autoHint = ui.text("", Ui.SP_CAPTION,
                 M3.ON_SURFACE_VARIANT, false);
         autoHint.setLineSpacing(ui.dp(2), 1f);
         autoHint.setLayoutParams(ui.matchWrap(6));
@@ -576,7 +611,7 @@ final class CacheCleaner {
         updateAutoHint.run();
 
         LinearLayout autoRow = ui.row();
-        final android.widget.Switch autoSw = new android.widget.Switch(act);
+        final Toggle autoSw = ui.toggle(false);
         autoSw.setText("开启定时清理");
         autoSw.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(13.5f));
         autoSw.setTextColor(ui.col(M3.ON_SURFACE));
@@ -586,7 +621,7 @@ final class CacheCleaner {
         final android.widget.TextView daysBtn = ui.pill(
                 intervalDays(act) > 0 ? intervalDays(act) + " 天" : "间隔",
                 M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        daysBtn.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        daysBtn.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         daysBtn.setOnClickListener(v -> {
             final android.widget.EditText input = new android.widget.EditText(act);
             input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -623,13 +658,13 @@ final class CacheCleaner {
         root.addView(ui.groupTitle(R.drawable.ic_check, "清理"));
         TextView hint = ui.text("打勾选择要清的项，取消勾选的会保留。"
                 + "清理过程中界面会卡一下，属正常。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         hint.setLayoutParams(ui.matchWrap(4));
         root.addView(hint);
 
         final TextView clean = ui.pill("清理勾选项", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        clean.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        clean.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         clean.setLayoutParams(ui.matchWrap(10));
         root.addView(clean);
 
@@ -645,7 +680,7 @@ final class CacheCleaner {
         loadRef[0] = () -> {
             statusBox.removeAllViews();
             listBox.removeAllViews();
-            statusBox.addView(ui.text("正在扫描…", 11.5f, M3.ON_SURFACE_VARIANT, false));
+            statusBox.addView(ui.text("正在扫描…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
 
             new Thread(() -> {
                 File cacheDir = cacheRoot(act);
@@ -673,7 +708,7 @@ final class CacheCleaner {
 
                     listBox.removeAllViews();
                     if (fTs.isEmpty()) {
-                        listBox.addView(ui.text("没有可清理的东西。", 11.5f,
+                        listBox.addView(ui.text("没有可清理的东西。", Ui.SP_CAPTION,
                                 M3.ON_SURFACE_VARIANT, false));
                         clean.setEnabled(false);
                         return;
@@ -869,7 +904,7 @@ final class CacheCleaner {
     // ==================================================================
 
     private static TextView sectionTitle(Activity act, Ui ui, String s) {
-        TextView t = ui.text(s, 12.5f, M3.PRIMARY, true);
+        TextView t = ui.text(s, Ui.SP_BODY, M3.PRIMARY, true);
         t.setLayoutParams(ui.matchWrap(14));
         return t;
     }
@@ -881,12 +916,12 @@ final class CacheCleaner {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setLayoutParams(ui.matchWrap(4));
 
-        TextView l = ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         r.addView(l, lp);
 
-        TextView v = ui.text(value, 12, M3.ON_SURFACE, true);
+        TextView v = ui.text(value, Ui.SP_BODY, M3.ON_SURFACE, true);
         r.addView(v);
         return r;
     }
@@ -900,8 +935,8 @@ final class CacheCleaner {
         box.setPadding(p, p, p, p);
         box.setLayoutParams(ui.matchWrap(6));
 
-        box.addView(ui.text(title, 12, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 10.5f, M3.ON_SURFACE_VARIANT, false);
+        box.addView(ui.text(title, Ui.SP_BODY, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         s.setPadding(0, ui.dp(2), 0, 0);
         box.addView(s);
         return box;
@@ -1166,7 +1201,13 @@ final class CacheCleaner {
             String abs = f.getAbsolutePath();
             java.io.File data = GatewayService.dataDir(ctx).getAbsoluteFile();
             String dp = data.getAbsolutePath();
-            if (abs.equals(dp) || abs.startsWith(dp + java.io.File.separator)) {
+            // 根目录本身必须保护：以前这里直接去 substring(dp.length()+1)，
+            // abs 恰好等于 dp 时越界抛异常、被 catch 吞掉，于是返回「不受保护」，
+            // 用户勾上「magpie 数据」就能把整个 data 删光。
+            if (abs.equals(dp)) {
+                return true;
+            }
+            if (abs.startsWith(dp + java.io.File.separator)) {
                 String rel = abs.substring(dp.length() + 1);
                 String base = f.getName();
                 if (base.equals("plugin-auth.json") || base.startsWith("plugin-auth.json.")) return true;
@@ -1184,7 +1225,8 @@ final class CacheCleaner {
                 if (base.equals("plugins-local")) return true;
             }
             java.io.File root = GatewayService.rootDir(ctx).getAbsoluteFile();
-            String rp = root.getAbsolutePath();
+            if (abs.equals(root.getAbsolutePath())) return true;
+            if (abs.equals(GatewayService.homeDir(ctx).getAbsoluteFile().getAbsolutePath())) return true;
             if (abs.equals(new java.io.File(root, "magpie").getAbsolutePath())) return true;
             // magpie.bak 允许删除（删前单独二次确认，见删除逻辑），不列入保护
         } catch (Throwable ignored) {
@@ -1281,9 +1323,9 @@ final class CacheCleaner {
                 row.addView(cb);
 
                 if (n.dir && !n.children.isEmpty()) {
-                    TextView arrow = ui.text(n.expanded ? "\u25BE" : "\u25B8", 12,
+                    TextView arrow = ui.text(n.expanded ? "\u25BE" : "\u25B8", Ui.SP_BODY,
                             M3.ON_SURFACE_VARIANT, false);
-                    arrow.setPadding(0, 0, ui.dp(6), 0);
+                    arrow.setPadding(0, 0, ui.dp(8), 0);
                     arrow.setOnClickListener(v -> {
                         n.expanded = !n.expanded;
                         rerender.run();
@@ -1301,7 +1343,7 @@ final class CacheCleaner {
                 name.setSingleLine(true);
                 name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 texts.addView(name);
-                TextView rel = ui.text(n.rel, 10.5f, M3.ON_SURFACE_VARIANT, false);
+                TextView rel = ui.text(n.rel, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 rel.setSingleLine(true);
                 rel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 texts.addView(rel);
@@ -1319,12 +1361,33 @@ final class CacheCleaner {
         }
     }
 
+    /** 这棵子树里有没有受保护的项（自己算一个）。 */
+    private static boolean hasProtectedChild(SNode n) {
+        if (n == null) {
+            return false;
+        }
+        if (n.prot) {
+            return true;
+        }
+        if (n.children == null) {
+            return false;
+        }
+        for (SNode c : n.children) {
+            if (hasProtectedChild(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 收集“最上层”被勾选且未保护的文件/目录（选中父项就跳过其子项）。 */
     private static void collectSelected(java.util.List<SNode> nodes, java.util.List<SNode> out,
                                         boolean hasBak, boolean[] bak) {
         if (nodes == null) return;
         for (SNode n : nodes) {
-            if (n.selected && !n.prot) {
+            // 选中的父目录里只要有一个受保护的子项，就不能整块删 ——
+            // 退化成逐个子项判断，把安全的那些选出来。
+            if (n.selected && !n.prot && !hasProtectedChild(n)) {
                 out.add(n);
                 if (n.file.getName().equals("magpie.bak")) bak[0] = true;
             } else {
@@ -1337,6 +1400,11 @@ final class CacheCleaner {
         if (f == null || !f.exists()) return 0;
         long sz = 0;
         try {
+            if (isSymlink(f)) {
+                sz = f.length();
+                f.delete();
+                return sz;
+            }
             if (f.isDirectory()) {
                 java.io.File[] kids = f.listFiles();
                 if (kids != null) {

@@ -21,7 +21,7 @@ import android.widget.TextView;
  * <p>用法：
  * <pre>
  *   Dialog d = SheetPanel.show(act, ui, "标题", "副标题", (list, dlg) -&gt; {
- *       list.addView(ui.text("内容", 13, M3.ON_SURFACE, false));
+ *       list.addView(ui.text("内容", Ui.SP_BODY_LG, M3.ON_SURFACE, false));
  *   });
  * </pre>
  */
@@ -44,7 +44,7 @@ final class SheetPanel {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 拖拽条：整条可点，点一下关闭统一面板
@@ -66,14 +66,14 @@ final class SheetPanel {
         root.addView(handleWrap);
 
         if (title != null && !title.isEmpty()) {
-            TextView t = ui.text(title, 21, M3.ON_SURFACE, true);
+            TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
             t.setPadding(ui.dp(4), 0, 0, ui.dp(4));
             root.addView(t);
         }
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView s = ui.text(subtitle, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(subtitle, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             s.setLineSpacing(ui.dp(2), 1f);
-            s.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+            s.setPadding(ui.dp(4), 0, 0, ui.dp(12));
             root.addView(s);
         }
 
@@ -92,11 +92,22 @@ final class SheetPanel {
             AppTrace.add("ui", "sheet !! " + t.getClass().getSimpleName());
         }
 
+        // 弹层里的按钮同样要按压反馈 —— 它们不走 NativePage，
+        // 页面那层的 autoPressScale 覆盖不到。
+        ui.autoPressScale(root);
+
         dlg.setContentView(root);
         Window w = dlg.getWindow();
         if (w != null) {
             w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setGravity(Gravity.BOTTOM);
+            // 沉浸必需：系统会在透明的状态栏/导航条底下垫一层「对比度遮罩」，
+            // 浅色弹层上显成一条黑边。系统栏区域由身后的 Activity 绘制，
+            // 不关掉这层遮罩，弹层自己的底色再白也透不出来。
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            }
             int hp = act.getResources().getDisplayMetrics().heightPixels;
             int maxH = (int) (hp * 0.88f);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(maxH, hp));

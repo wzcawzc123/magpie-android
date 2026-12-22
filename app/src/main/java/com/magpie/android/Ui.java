@@ -2,9 +2,14 @@ package com.magpie.android;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.app.Activity;
+import android.os.Build;
+import android.view.Window;
+import android.view.WindowManager;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -33,8 +38,26 @@ final class Ui {
 
     // ---- 视觉令牌（4pt 网格 / 字号阶梯 / 圆角），全站统一取值 ----
     static final int GAP_4 = 4, GAP_8 = 8, GAP_12 = 12, GAP_16 = 16, GAP_20 = 20, GAP_24 = 24;
-    static final float SP_CAPTION = 11f, SP_BODY = 12.5f, SP_BODY_LG = 13f,
-            SP_TITLE = 15f, SP_SUBTITLE = 17f;
+    // ---- 字号阶梯（七档，来源 ui-ux-pro-max 的 12/14/16/18/24/32 模块化尺度，
+    // 按中文界面的可读性微调）。全项目只用这几档，禁止再写 11.5 / 13.5 这种
+    // 拍脑袋数字 —— 之前统计到 26 种字号，视觉上全是毛边。
+    /** 最小辅助信息：时间戳、计数单位、极次要标注。 */
+    static final float SP_TINY = 10.5f;
+    /** 辅助信息：来源、副标题、行内说明。 */
+    static final float SP_CAPTION = 11.5f;
+    /** 正文（界面主力）：列表副标题、卡片描述。 */
+    static final float SP_BODY = 12.5f;
+    /** 正文偏大：卡片标题、按钮文字。 */
+    static final float SP_BODY_LG = 14f;
+    /** 区块标题。 */
+    static final float SP_TITLE = 15.5f;
+    /** 页面大标题。 */
+    static final float SP_SUBTITLE = 21f;
+    /** 数据重点：大数字。 */
+    static final float SP_HERO = 30f;
+    /** 卡片四周给阴影留的空白（dp）。主体内缩这么多，阴影才有地方画。 */
+    static final float SHADOW_INSET_DP = 2.5f;
+
     static final float R_PILL = 999f, R_CARD = 16f, R_CARD_LG = 20f,
             R_CHIP = 12f, R_SMALL = 8f;
 
@@ -348,6 +371,218 @@ final class Ui {
         return (aa << 24) | (cr << 16) | (cg << 8) | cb;
     }
 
+    /**
+     * 让弹层的系统栏真透明：系统会在透明的状态栏/导航条底下垫一层「对比度遮罩」，
+     * 浅色弹层上看起来就是一条黑边/灰边。系统栏区域由身后的 Activity 绘制，
+     * 弹层自己的底色再白也透不出来 —— 必须在弹层自己的 Window 上关掉这层遮罩。
+     *
+     * <p>只有 Android 10+ 有这个 API，低版本没有遮罩层，跳过即可。
+     */
+    /**
+     * 全站统一的开关（药丸轨道 + ON/OFF 字）。行为和平台 Switch 完全一致，
+     * 各处只要把 {@code new android.widget.Switch(act)} 换成这个。
+     *
+     * <p>关态轨道与描边跟随主题：浅色主题用极浅底，深色主题用稍亮底，
+     * 免得深色页面上开关还是一块刺眼的白。
+     */
+    Toggle toggle(boolean checked) {
+        Toggle t = new Toggle(ctx);
+        int surfaceVariant = c[M3.SURFACE_VARIANT];
+        int outline = c[M3.OUTLINE_VARIANT];
+        // 关态整体比卡片略亮一档，才有「凹进去」的感觉，而不是一块白贴纸。
+        t.style(surfaceVariant, outline);
+        t.setChecked(checked);
+        return t;
+    }
+
+    /** 分段控件的选中回调。 */
+    interface OnSegment {
+        void onSegment(int index);
+    }
+
+    /**
+     * 分段控件：一条浅色轨道，等分的几个标签，选中那格是「白底 + 轻阴影」凸起。
+     *
+     * <p>为什么不用一排 RadioButton：系统单选是灰色圆圈 + 文字，五六个选项竖排
+     * 下来像表单，占地方又不精致；两三个选项时更是浪费一整行高度。
+     * 分段控件把「选哪个」压成一行，状态一眼可见。
+     *
+     * @param labels   等分标签
+     * @param selected 当前下标
+     * @param onSelect 切换回调（可空）
+     */
+    LinearLayout segmented(String[] labels, int selected, final OnSegment onSelect) {
+        final LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setBackground(round(c[M3.SURFACE_CONTAINER_HIGHEST], 12));
+        box.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        final TextView[] btns = new TextView[labels.length];
+        final int[] cur = {selected};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView b = text(labels[i], 13,
+                    idx == cur[0] ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, true);
+            b.setGravity(Gravity.CENTER);
+            // 一律单行：窄格子里宁可省略，也不折成两行把轨撑高。
+            b.setSingleLine(true);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            b.setLayoutParams(lp);
+            b.setClickable(true);
+            b.setOnClickListener(v -> {
+                if (idx == cur[0]) {
+                    return;
+                }
+                cur[0] = idx;
+                refreshSegmented(btns, cur[0]);
+                if (onSelect != null) {
+                    onSelect.onSegment(idx);
+                }
+            });
+            btns[i] = b;
+            box.addView(b);
+        }
+        refreshSegmented(btns, cur[0]);
+        return box;
+    }
+
+    /** 重画分段控件的选中态：选中格白底凸起，其余透明。 */
+    void refreshSegmented(TextView[] btns, int selected) {
+        for (int i = 0; i < btns.length; i++) {
+            TextView b = btns[i];
+            if (i == selected) {
+                b.setBackground(round(c[M3.SURFACE_CONTAINER_LOWEST], 9));
+                b.setElevation(dp(1));
+                b.setTextColor(col(M3.ON_SURFACE));
+            } else {
+                b.setBackground(null);
+                b.setElevation(0);
+                b.setTextColor(col(M3.ON_SURFACE_VARIANT));
+            }
+        }
+    }
+
+    /**
+     * 药丸单选列表：一列选项，选中的那条是主色填充 + 白字，未选的是描边胶囊。
+     *
+     * <p>比 RadioButton 更适合「四五个平级选项」：不用画圈，靠整行的填充色
+     * 表达状态，点哪行都是一次大目标点击。
+     */
+    LinearLayout pillGroup(String[] labels, int selected, final OnSegment onSelect) {
+        final LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView[] pills = new TextView[labels.length];
+        final int[] cur = {selected};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView p = text(labels[i], 14, M3.ON_SURFACE, false);
+            p.setGravity(Gravity.CENTER_VERTICAL);
+            p.setPadding(dp(20), dp(12), dp(20), dp(12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            p.setLayoutParams(lp);
+            p.setClickable(true);
+            p.setOnClickListener(v -> {
+                if (idx == cur[0]) {
+                    return;
+                }
+                cur[0] = idx;
+                refreshPills(pills, cur[0]);
+                if (onSelect != null) {
+                    onSelect.onSegment(idx);
+                }
+            });
+            pills[i] = p;
+            box.addView(p);
+        }
+        refreshPills(pills, cur[0]);
+        return box;
+    }
+
+    void refreshPills(TextView[] pills, int selected) {
+        for (int i = 0; i < pills.length; i++) {
+            TextView p = pills[i];
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(26));
+            if (i == selected) {
+                bg.setColor(col(M3.PRIMARY));
+                p.setTextColor(col(M3.ON_PRIMARY));
+            } else {
+                bg.setColor(0x00000000);
+                bg.setStroke(Math.max(1, dp(1)), col(M3.OUTLINE_VARIANT));
+                p.setTextColor(col(M3.ON_SURFACE));
+            }
+            p.setBackground(bg);
+        }
+    }
+
+    /**
+     * 让内容铺到系统栏下面（沉浸式）。
+     *
+     * <p>和 {@code clearSystemBarContrast} 配套：这里负责「系统栏本身透明」，
+     * 那边负责「系统栏不要再叠一层半透明遮罩」。两个都做才真的透。
+     */
+    static void setupImmersive(Activity act, Ui ui) {
+        Window w = act.getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android 10+ 关掉系统栏的对比度遮罩，不然透明系统栏底下会垫一层
+            // 半透明的深色/白色，缝就是这么来的。
+            w.setNavigationBarContrastEnforced(false);
+            w.setStatusBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // 刘海/挖孔屏也让内容铺到短边下面。
+            w.getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+    }
+
+    /** 状态栏高度（px）。 */
+    static int statusBarHeight(Activity act) {
+        return MainActivity.barHeightOf(act, "status_bar_height");
+    }
+
+    /** 导航栏高度（px）。 */
+    static int navBarHeight(Activity act) {
+        return MainActivity.barHeightOf(act, "navigation_bar_height");
+    }
+
+    /** 关掉系统栏对比度遮罩的共用入口（见方法体注释）。 */
+    static void clearSystemBarContrast(android.view.Window w) {
+        if (w == null) {
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            try {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /**
+     * 同心圆角：内层圆角 = 外层圆角 - 内边距（不得小于 0）。
+     *
+     * <p>来源 app-craft-pro / clear 的硬规矩 {@code R_inner = max(0, R_outer - Pad)}。
+     * 卡片里嵌输入框、胶囊、小方块时，如果内外用同一个圆角值，视觉上内层的
+     * 弧会比外层「更弯」，边框看起来不平行 —— 这就是所谓的套娃感。
+     *
+     * @param outerDp 外层圆角
+     * @param padDp   外层到内层的间距（一般是内边距，不是外边距）
+     */
+    static float innerRadius(float outerDp, float padDp) {
+        return Math.max(0f, outerDp - padDp);
+    }
+
     GradientDrawable round(int color, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -446,7 +681,15 @@ final class Ui {
     }
 
     /** 卡片底：surface container low + 1dp outline variant 描边。 */
-    GradientDrawable cardBg() {
+    /**
+     * 卡片底：圆角填充 + 顶左高光棱 + 同色焦散底影。
+     *
+     * <p>返回类型从 {@link GradientDrawable} 放宽到 {@link Drawable}，
+     * 因为高光棱需要自己画（GradientDrawable 只能画一圈均匀描边，
+     * 做不出「顶边亮底边暗」的单侧入射光）。调用方都是 setBackground()，
+     * 不关心具体类型。
+     */
+    Drawable cardBg() {
         // 卡片填充：浅色主题比页面亮一档（页面 SURFACE_CONTAINER_LOW、卡片 LOWEST
         // = 纯白），深色主题比页面亮一档（页面 SURFACE、卡片 CONTAINER_HIGH）。
         // 这样层次来自明度而不是描边，一屏十几张卡片也不会糊成一片线框。
@@ -464,8 +707,23 @@ final class Ui {
         }
         // 天光这类「无描边」主题：只靠填充色差 + 阴影把卡片从页面底上分出来，
         // 和设计稿 magpie-fi.html 的 .card 一致（那里只有 box-shadow，没有 border）。
+        // 高光棱与焦散影的取值：浅色主题用纯白高光（模拟斜上方打光），
+        // 深色主题用极淡冷白（深底上纯白会过曝）；焦散影取同色系最深一档，
+        // 8~10% 透明度，太浓会像脏污。
+        boolean dark = M3.dark(ctx);
+        // 深色主题：卡片比页面亮一档，高光是主要层次来源，用 0x2E（之前 0x18 太淡，
+        //   截图里完全看不出边缘）。
+        // 浅色主题：卡片是纯白，白高光在纯白上等于没画 —— 浅色的层次交给
+        //   下方的三层柔和阴影，高光只留极弱一层（0x1A）当作上边缘的收边。
+        int hi = dark ? 0x2EFFFFFF : 0x1AFFFFFF;
+        // 焦散影：浅色用带蓝的灰（0x1B2A40）而不是死灰 —— 在暖屏上死灰会发脏。
+        int ca = dark ? 0x40000000 : 0x1E1B2A40;
         if (!style.cardBorder) {
-            return round(fill, style.cardRadius);
+            // 天光这类「无描边」主题：原来只靠明度差分层，卡片和背景在最亮
+            // 屏幕下会糊在一起。现在加一道顶左高光 + 一层淡焦散影，
+            // 不用画边框也能把卡片边缘交代清楚。
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca, 0, 0f,
+                    dp(1f), dp(SHADOW_INSET_DP));
         }
         if (style.borderWidth <= 0) {
             // 柔和主题：纯白填充 + 一圈极淡的发丝描边。
@@ -473,24 +731,244 @@ final class Ui {
             // 对比度差很多，只靠明度会出现「卡片和背景糊一起」（用户实测反馈）。
             // 8% 的 on-surface 几乎看不见线，但能保证边缘始终分得开。
             int hair = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x26000000;
-            return roundStroke(fill, style.cardRadius, hair, 1);
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
+                    hair, Math.max(1f, dp(1f)), dp(1f), dp(SHADOW_INSET_DP));
         }
         if (design) {
             // 玻璃：主色低透明描边，边缘像在发光
             int stroke = (c[M3.PRIMARY] & 0x00FFFFFF) | 0x52000000;
-            return roundStroke(fill, style.cardRadius, stroke, style.borderWidth);
+            return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
+                    stroke, dp(style.borderWidth), dp(1f), dp(SHADOW_INSET_DP));
         }
         // 其它：中性发丝线
-        return roundStroke(fill, style.cardRadius,
-                c[M3.OUTLINE_VARIANT], style.borderWidth);
+        return new GlassCardDrawable(dp(style.cardRadius), fill, hi, ca,
+                c[M3.OUTLINE_VARIANT], dp(style.borderWidth), dp(1f), dp(SHADOW_INSET_DP));
     }
 
     /** 点得动的卡片：叠一层涟漪。 */
     void clickable(View v, GradientDrawable bg) {
-        int ripple = c[M3.ON_SURFACE] & 0x22FFFFFF;
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), bg, null));
+        pressable(v, bg, rippleOn(bg));
+    }
+
+    /**
+     * 可点元素的统一入口：涟漪（按圆角裁剪）+ 按压缩放。
+     *
+     * <p>老实现有三个问题，一并修掉：
+     * <ol>
+     *   <li>涟漪色固定 0x22，浅色主题下几乎看不见 —— 靠 {@link #rippleOn} 按底色调</li>
+     *   <li>mask 传 null，涟漪不按圆角裁剪，会溢出到卡片圆角外面</li>
+     *   <li>只覆盖了 32 处，全项目 224 处监听大部分没有反馈</li>
+     * </ol>
+     */
+    /**
+     * 给整棵视图树里所有「已可点击但没有触摸反馈」的 View 补上按压缩小。
+     *
+     * <p><b>为什么需要这个</b>：全项目 224 处 setOnClickListener，靠人工逐个
+     * 包一层只覆盖了 47 处。剩下的按钮点下去毫无反应 —— 用户的原话是
+     * 「像点在一个画上去的图上」。与其一处处改（改了还会漏），不如在 View 树
+     * 层面兜一次底：凡是 clickable 且没有 OnTouchListener 的，全部挂缩放。
+     *
+     * <p><b>不动已有的</b>：已经设过 OnTouchListener 的（拖动、长按菜单、
+     * 自定义手势）一律跳过，否则会把人家的监听顶掉。
+     *
+     * <p>调用时机：页面内容重建之后。遍历一次几百个 View 约 1~2ms，可以接受。
+     *
+     * @param root 遍历起点，通常是页面根容器
+     */
+    /**
+     * 图标按钮的圆形涟漪背景（有界，不外扩）。
+     *
+     * <p><b>为什么不用 selectableItemBackgroundBorderless</b>：那是无界的，
+     * 涟漪按 View 对角线扩散、会超出边界。贴着屏幕右边缘的按钮（顶栏 ⋮）
+     * 就变成一个被切掉大半的灰色大圆，很难看。
+     *
+     * <p>这里用 OVAL 遮罩把涟漪锁在按钮范围内，颜色取主题 ON_SURFACE
+     * 的 12%，和整体配色一致。
+     */
+    android.graphics.drawable.Drawable iconButtonBg() {
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(0x00000000);          // 静止时透明
+
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(0xFFFFFFFF);
+
+        int ripple = (c[M3.ON_SURFACE] & 0x00FFFFFF) | 0x1F000000;
+        return new RippleDrawable(ColorStateList.valueOf(ripple), circle, mask);
+    }
+
+    void autoPressScale(android.view.View root) {
+        if (root == null) {
+            return;
+        }
+        // 只跳过「自己再挂一次」，不能整棵子树一起 return ——
+        // 原来这里直接 return，一个已标记的可点容器（卡片、弹层行）会把
+        // 后来新增的子按钮全部漏掉：刷新一次之后新加的按钮就没反馈了。
+        boolean alreadyMarked = root.getTag(R.id.tag_press_scale) != null;
+        if (!alreadyMarked && root.isClickable() && !hasTouchListener(root)) {
+            root.setTag(R.id.tag_press_scale, Boolean.TRUE);
+            // 按尺寸分档：大块（卡片、列表行、弹层行）缩 2% 就够，
+            // 缩 13% 会像被捏扁；小按钮/胶囊才用 13%。
+            // 大块也不震 —— 在列表里每按一张卡都震会很烦。
+            final int w = root.getWidth();
+            final int h = root.getHeight();
+            final boolean big = (w > 0 && h > 0 && Math.min(w, h) > dp(72))
+                    || root instanceof android.view.ViewGroup;
+            if (big) {
+                Motion.pressQuiet(root, 0.98f);
+            } else {
+                Motion.press(root, Motion.PRESS_SCALE, true);
+            }
+        }
+        // 无论自己是否已标记，都要继续往下遍历
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                autoPressScale(g.getChildAt(i));
+            }
+        }
+    }
+
+    /**
+     * 兜底：递归清掉子 View 的 pressed 态和残留缩放。
+     *
+     * <p>任何路径没收到的 UP/CANCEL 都会让 View 停在按下状态（灰色 + 缩小）。
+     * 正常情况由 PullToRefresh 补发 CANCEL 解决；这里再加一层，
+     * 在刷新完成、页面重建时统一复位，保证不会永久卡住。
+     */
+    void resetPressState(android.view.View root) {
+        if (root == null) {
+            return;
+        }
+        if (root.isPressed()) {
+            root.setPressed(false);
+        }
+        if (root.getScaleX() != 1f || root.getScaleY() != 1f) {
+            root.animate().cancel();
+            root.setScaleX(1f);
+            root.setScaleY(1f);
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                resetPressState(g.getChildAt(i));
+            }
+        }
+    }
+
+    private static boolean traceLogged;
+
+    /** View 有没有设过 OnTouchListener（反射取，公开 API 查不到）。 */
+    private static boolean hasTouchListener(android.view.View v) {
+        try {
+            java.lang.reflect.Field f = android.view.View.class
+                    .getDeclaredField("mListenerInfo");
+            f.setAccessible(true);
+            Object info = f.get(v);
+            if (info == null) {
+                return false;
+            }
+            java.lang.reflect.Field t = info.getClass()
+                    .getDeclaredField("mOnTouchListener");
+            t.setAccessible(true);
+            return t.get(info) != null;
+        } catch (Throwable t) {
+            // 反射失败（字段被改名的 ROM）就当成没有 listener：
+            // 宁可重复挂一次缩放，也别让整页按钮都没反馈。
+            // 记一次 trace，万一某台机器上出现「原有手势被顶掉」能查到这里。
+            if (!traceLogged) {
+                traceLogged = true;
+                AppTrace.add("ui", "autoPressScale 反射失败，按无 listener 处理: "
+                        + t.getClass().getSimpleName());
+            }
+            return false;
+        }
+    }
+
+    void pressable(View v, GradientDrawable bg, int rippleColor) {
+        if (v == null || bg == null) {
+            return;
+        }
+        // mask 必须和背景同形状，涟漪才会被裁成圆角。用圆角矩形做遮罩。
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(bg.getCornerRadius());
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), bg, mask));
         v.setClickable(true);
         v.setFocusable(true);
+        // 打标记：autoPressScale 遍历时会跳过，否则挂两次动画会互相打断
+        v.setTag(R.id.tag_press_scale, Boolean.TRUE);
+        Motion.press(v);
+    }
+
+    /**
+     * 按底色挑一个看得见的涟漪色。
+     *
+     * <p>深底上用白色涟漪、浅底上用深色涟漪 —— 一律 0x22 的 ON_SURFACE
+     * 在白卡上根本看不出（这就是「点了没反应」的主要原因之一）。
+     *
+     * @param bg 目标背景，用来判断深浅；可传 null（按当前主题取默认）
+     */
+    int rippleOn(GradientDrawable bg) {
+        boolean darkBg = M3.dark(ctx);
+        int base = darkBg ? 0xFFFFFFFF : (c[M3.ON_SURFACE] & 0x00FFFFFF);
+        // 深色主题白涟漪 0x33、浅色主题深涟漪 0x1F —— 都比原来的 0x22 明显
+        return base | (darkBg ? 0x33000000 : 0x1F000000);
+    }
+
+    /**
+     * 把触摸热区撑大，视觉尺寸不变。
+     *
+     * <p>用于小于 48dp 的图标按钮（无障碍建议的最小可点尺寸）。
+     * 用 TouchDelegate 在父容器范围内接管触摸，不改 padding、不改布局。
+     */
+    void expandTouch(final View v, final int extraDp) {
+        if (v == null || extraDp <= 0) {
+            return;
+        }
+        v.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
+            android.view.ViewParent p = view.getParent();
+            if (!(p instanceof View)) {
+                return;
+            }
+            View parent = (View) p;
+            int dx = dp(extraDp);
+            android.graphics.Rect hit = new android.graphics.Rect();
+            view.getHitRect(hit);
+            hit.left -= dx;
+            hit.right += dx;
+            hit.top -= dx;
+            hit.bottom += dx;
+            parent.setTouchDelegate(new android.view.TouchDelegate(hit, view));
+        });
+    }
+
+    /**
+     * 透明背景的可点元素（顶栏胶囊、底栏 tab、图标按钮）：用系统无边框涟漪。
+     *
+     * @param withScale 是否同时挂按压缩放。**已经有自己的 OnTouchListener 时
+     *                  必须传 false** —— setOnTouchListener 会互相覆盖，
+     *                  后设的把前一个顶掉（底栏 tab 的长按监听就是这种）。
+     */
+    void rippleForeground(View v, boolean withScale) {
+        if (v == null) {
+            return;
+        }
+        android.util.TypedValue tv = new android.util.TypedValue();
+        if (ctx.getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless, tv, true)) {
+            v.setForeground(ctx.getDrawable(tv.resourceId));
+        }
+        v.setClickable(true);
+        if (withScale) {
+            v.setTag(R.id.tag_press_scale, Boolean.TRUE);
+            Motion.press(v);
+        }
+    }
+
+    void rippleForeground(View v) {
+        rippleForeground(v, true);
     }
 
     // ------------------------------------------------------------------
@@ -502,18 +980,15 @@ final class Ui {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(cardBg());
         // 设计稿 panel-padding 是 18pt；其它主题维持 16。
-        int p = dp(style.console ? 18 : 16);
-        box.setPadding(p, p, p, p);
-        if (style.elevationDp > 0) {
-            // 悬浮感：经典主题的卡片要有柔和阴影，从背景里浮起来
-            box.setElevation(dp(style.elevationDp));
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                box.setOutlineAmbientShadowColor(0x22000000);
-                box.setOutlineSpotShadowColor(0x33000000);
-            }
-        } else {
-            box.setElevation(0);
-        }
+        // 内容内边距 = 设计值 + 背景内缩量（背景主体比 View 小一圈，
+        // 内容得跟着往里让，不然会压到阴影区显得贴边）。
+        int ins = Math.round(dp(SHADOW_INSET_DP));
+        int p = dp(style.console ? 18 : 16) + ins;
+        box.setPadding(p, p + ins, p, p + ins * 2);
+        // 投影不交给 elevation：卡片自己有白色背景，elevation 的阴影画在
+        // 卡片下面会被背景完全遮住（实测加了一点都看不见）。
+        // 现在由 GlassCardDrawable 在底部两侧画椭圆投影，见那边的注释。
+        box.setElevation(0);
         return box;
     }
 
@@ -522,7 +997,7 @@ final class Ui {
         LinearLayout box = card();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(GAP_16), dp(6), dp(GAP_16), dp(6));
+        lp.setMargins(dp(GAP_16), dp(8), dp(GAP_16), dp(8));
         box.setLayoutParams(lp);
         return box;
     }
@@ -544,14 +1019,16 @@ final class Ui {
         LinearLayout iconBox = new LinearLayout(ctx);
         iconBox.setGravity(android.view.Gravity.CENTER);
         iconBox.setBackground(round(c[M3.SECONDARY_CONTAINER], 12));
-        iconBox.addView(icon(iconRes, M3.ON_SECONDARY_CONTAINER, 18));
-        row.addView(iconBox, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        iconBox.addView(icon(iconRes, M3.ON_SECONDARY_CONTAINER, 17));
+        // 30dp 而非 32dp：和参考实现对齐，行高 11dp×2 + 30 = 52dp，
+        // 一行标题+副标题正好放下，比 32dp 更紧凑，列表整体不显松散。
+        row.addView(iconBox, new LinearLayout.LayoutParams(dp(30), dp(30)));
 
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = dp(10);
+        tlp.leftMargin = dp(12);
         row.addView(texts, tlp);
         texts.addView(text(title, 14.5f, M3.ON_SURFACE, true));
         if (sub != null && !sub.isEmpty()) {
@@ -582,7 +1059,7 @@ final class Ui {
         if (iconRes != 0) {
             android.widget.ImageView ic = icon(iconRes, M3.ON_SURFACE_VARIANT, 13);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(13), dp(13));
-            ilp.rightMargin = dp(6);
+            ilp.rightMargin = dp(8);
             head.addView(ic, ilp);
         }
         TextView t = text(title, 11f, M3.ON_SURFACE_VARIANT, false);
@@ -639,7 +1116,7 @@ final class Ui {
         GradientDrawable bg = glowStroke(c[M3.PRIMARY_CONTAINER], 18f,
                 c[M3.OUTLINE_VARIANT], 1f);
         box.setBackground(bg);
-        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         LinearLayout head = row();
         head.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -665,7 +1142,7 @@ final class Ui {
     View settingRow(String label, String sub, View right) {
         LinearLayout row = row();
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
+        row.setPadding(0, dp(12), 0, dp(12));
 
         LinearLayout texts = new LinearLayout(ctx);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -698,7 +1175,7 @@ final class Ui {
     /** 可点的值胶囊：显示当前值，点一下改。 */
     TextView valuePill(String s) {
         TextView v = pill(s, M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        v.setPadding(dp(12), dp(5), dp(12), dp(5));
+        v.setPadding(dp(12), dp(4), dp(12), dp(4));
         v.setBackground(roundStroke(c[M3.SURFACE_CONTAINER_HIGH], 999f,
                 c[M3.OUTLINE_VARIANT], 1f));
         return v;
@@ -710,14 +1187,14 @@ final class Ui {
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), dp(16), 0, dp(6));
+        lp.setMargins(dp(4), dp(16), 0, dp(8));
         row.setLayoutParams(lp);
         if (iconRes != 0) {
             row.addView(icon(iconRes, M3.PRIMARY, 15));
             TextView t = text(s, SP_BODY_LG, M3.PRIMARY, true);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tlp.leftMargin = dp(6);
+            tlp.leftMargin = dp(8);
             row.addView(t, tlp);
         } else {
             row.addView(text(s, SP_BODY_LG, M3.PRIMARY, true));
@@ -934,14 +1411,17 @@ final class Ui {
             if (hue >= 0) {
                 // 有指定色相：该色相的淡底 + 饱和文字
                 bg = round(Pastel.fill(ctx, hue, 0x4A), 999);
-                b.setBackground(bg);
+                // 必须走 pressable 而不是裸 setBackground —— 之前这里直接
+                // setBackground 然后 return，绕过了按压反馈，账号页那排彩色
+                // 按钮（刷新模型/全部模型/添加供应商）点了完全没反应。
+                pressable(b, bg, rippleOn(bg));
                 if (iconRes != 0) {
                     android.widget.ImageView ic = icon(iconRes, M3.ON_SURFACE, small ? 14 : 15);
                     ic.setColorFilter(Pastel.fgFilter(ctx, hue));
                     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.WRAP_CONTENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT);
-                    ilp.rightMargin = dp(5);
+                    ilp.rightMargin = dp(4);
                     b.addView(ic, ilp);
                 }
                 TextView tt = textColor(text, small ? 12f : 12.5f,
@@ -965,7 +1445,7 @@ final class Ui {
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            ilp.rightMargin = dp(5);
+            ilp.rightMargin = dp(4);
             b.addView(ic, ilp);
         }
         TextView t = text(text, small ? 12f : 12.5f, fg, true);
@@ -993,6 +1473,70 @@ final class Ui {
         int px = dp(16), py = dp(8);
         t.setPadding(px, py, px, py);
         t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    /**
+     * 可点的胶囊（按钮用法）。标签用法请继续用 {@link #pill}。
+     *
+     * <p>不无差别给所有 pill 加涟漪：它们一半是「标签/状态徽章」，
+     * 点了本来就没反应，加了波纹反而让人以为能点。
+     */
+    /**
+     * 异步按钮的即时状态：点了立刻变「处理中…」并禁用，结束（成功或失败）
+     * 一定恢复。
+     *
+     * <p>解决的是「点了到底生效没」—— 原来刷新模型、保存、检查更新这类按钮
+     * 点击后到接口返回之间屏幕毫无变化，用户会连点三四次。
+     *
+     * <p>用 try/finally 保证恢复：某个分支忘了 return 也不会把按钮永久禁用。
+     *
+     * @param btn      按钮视图（TextView 才有文字可换）
+     * @param busyText 处理中的文字，如「刷新中…」
+     * @param task     后台任务，在主线程外执行
+     */
+    void runWithBusy(final android.view.View btn, final String busyText, final Runnable task) {
+        if (btn == null || task == null) {
+            return;
+        }
+        final CharSequence oldText = (btn instanceof TextView)
+                ? ((TextView) btn).getText() : null;
+        btn.setEnabled(false);
+        btn.setAlpha(0.6f);
+        if (btn instanceof TextView && busyText != null) {
+            ((TextView) btn).setText(busyText);
+        }
+        final android.app.Activity act = (ctx instanceof android.app.Activity)
+                ? (android.app.Activity) ctx : null;
+        new Thread(() -> {
+            try {
+                task.run();
+            } finally {
+                Runnable restore = () -> {
+                    btn.setEnabled(true);
+                    btn.setAlpha(1f);
+                    if (btn instanceof TextView && oldText != null) {
+                        ((TextView) btn).setText(oldText);
+                    }
+                };
+                if (act != null && !act.isFinishing()) {
+                    act.runOnUiThread(restore);
+                } else {
+                    restore.run();
+                }
+            }
+        }, "ui-busy").start();
+    }
+
+    TextView pillButton(String s, int bgRole, int fgRole) {
+        TextView t = pill(s, bgRole, fgRole);
+        // pill 的背景是 GradientDrawable，取出来重建一个带涟漪的
+        android.graphics.drawable.Drawable bg = t.getBackground();
+        if (bg instanceof GradientDrawable) {
+            pressable(t, (GradientDrawable) bg, rippleOn((GradientDrawable) bg));
+        } else {
+            rippleForeground(t);
+        }
         return t;
     }
 
@@ -1118,6 +1662,16 @@ final class Ui {
      * 拆开：{@code fillPct} 是条的长度（0..100），{@code remainingPct} 只用来
      * 选颜色（快用完了变红）。
      */
+    /**
+     * 带固定高度的额度条（第三方页面移植过来的调用口径）。
+     *
+     * <p>heightDp 忽略：这里的条高一直跟着行高走，多传一个高度没有意义。
+     * 保留这个重载只是为了不改上游调用点。
+     */
+    View quotaBar(double fillPct, double remainingPct, float heightDp) {
+        return quotaBar(fillPct, remainingPct);
+    }
+
     View quotaBar(double fillPct, double remainingPct) {
         LinearLayout wrapBox = new LinearLayout(ctx);
         wrapBox.setOrientation(LinearLayout.VERTICAL);
@@ -1199,7 +1753,7 @@ final class Ui {
         HorizontalScrollView h = new HorizontalScrollView(ctx);
         h.setHorizontalScrollBarEnabled(false);
         h.setClipToPadding(false);
-        h.setPadding(dp(14), 0, dp(14), 0);
+        h.setPadding(dp(16), 0, dp(16), 0);
         // 默认会把焦点交给第一个子 View 并自动滚过去 —— 一排卡片就会自己
         // 滑到中间，看起来像左边被截掉了。整棵子树的焦点一律挡掉。
         h.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
@@ -1330,6 +1884,15 @@ final class Ui {
         private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint selPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** 复用的坐标数组（按需扩容，不每帧分配）。 */
+        private float[] xsCache = new float[0];
+        private float[] ysCache = new float[0];
+        /** 复用的渐变，只在尺寸或颜色变化时重建。 */
+        private android.graphics.LinearGradient fillShader;
+        private float shaderW;
+        private float shaderH;
+        private int shaderColor;
         private final android.graphics.Path line = new android.graphics.Path();
         private final android.graphics.Path area = new android.graphics.Path();
         private int accent, grid, text, surface;
@@ -1550,8 +2113,14 @@ final class Ui {
             // ---- 计算各点坐标 ----
             int n = values.length;
             float step = n > 1 ? cw / (n - 1) : 0;
-            float[] xs = new float[n];
-            float[] ys = new float[n];
+            // 复用数组：原来每次 onDraw 都 new 两个 float[n]，
+            // 选中态拖动 tooltip 时每帧都分配
+            if (xsCache.length < n) {
+                xsCache = new float[n];
+                ysCache = new float[n];
+            }
+            float[] xs = xsCache;
+            float[] ys = ysCache;
             for (int i = 0; i < n; i++) {
                 xs[i] = padL + step * i;
                 ys[i] = padT + ch * (1f - values[i] / max);
@@ -1571,11 +2140,18 @@ final class Ui {
             area.lineTo(xs[n - 1], padT + ch);
             area.lineTo(xs[0], padT + ch);
             area.close();
-            fillPaint.setShader(new android.graphics.LinearGradient(
-                    0, padT, 0, padT + ch,
-                    (accent & 0x00FFFFFF) | 0x55000000,
-                    (accent & 0x00FFFFFF) | 0x00000000,
-                    android.graphics.Shader.TileMode.CLAMP));
+            if (fillShader == null || shaderW != w || shaderH != h
+                    || shaderColor != accent) {
+                fillShader = new android.graphics.LinearGradient(
+                        0, padT, 0, padT + ch,
+                        (accent & 0x00FFFFFF) | 0x55000000,
+                        (accent & 0x00FFFFFF) | 0x00000000,
+                        android.graphics.Shader.TileMode.CLAMP);
+                shaderW = w;
+                shaderH = h;
+                shaderColor = accent;
+            }
+            fillPaint.setShader(fillShader);
             canvas.drawPath(area, fillPaint);
             fillPaint.setShader(null);
 
@@ -1584,7 +2160,7 @@ final class Ui {
 
             // ---- 选中态：竖线 + 高亮点 ----
             if (selectedIndex >= 0 && selectedIndex < n) {
-                Paint sel = new Paint(Paint.ANTI_ALIAS_FLAG);
+                Paint sel = selPaint;
                 sel.setStyle(Paint.Style.STROKE);
                 sel.setStrokeWidth(1.5f * density);
                 sel.setColor((accent & 0x00FFFFFF) | 0x66000000);
@@ -1721,6 +2297,14 @@ final class Ui {
 
         @Override
         protected void onDetachedFromWindow() {
+            // 长按后 120ms 才弹浮窗；这期间切页/返回的话，延迟任务还在，
+            // 会对着已经离开窗口的图表 show —— 先把它撤掉。
+            try {
+                if (touchHandler != null && showTooltipRunnable != null) {
+                    touchHandler.removeCallbacks(showTooltipRunnable);
+                }
+            } catch (Throwable ignored) {
+            }
             closeTooltipPopup();
             super.onDetachedFromWindow();
         }

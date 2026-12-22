@@ -58,9 +58,14 @@ final class Checkins {
         String p = providerId == null ? "" : providerId.toLowerCase(Locale.US);
         // 内置四家 & 它们的变体 id（上游 PLUGIN_CHECKIN_INHERITS 同款映射）
         switch (p) {
+            // 只有国内版 workbuddy 有签到。国际版 workbuddy-ai 在上游
+            // /api/state → settings.pluginCheckins 里根本不出现，说明它没有
+            // 签到能力；以前这里把两者并成同一个 vendor，导致国际版也冒出
+            // 一个「签到」按钮，点了必然失败。
             case "workbuddy":
-            case "workbuddy-ai":
                 return "workbuddy";
+            case "workbuddy-ai":
+                return "plugin:workbuddy-ai";
             case "trae":
             case "trae-cn":
                 return "trae";
@@ -170,7 +175,9 @@ final class Checkins {
                 String day = NativeData.str(c, "day", "");
                 String outcome = NativeData.str(c, "outcome", "");
                 boolean again = NativeData.flag(c, "again");
-                if (today.equals(day) && !"failed".equals(outcome) && !again) {
+                // 口径统一到 notClaimed：captcha / own-app / ineligible 之类
+                // 都不是「已签到」，以前只认 failed 会把它们当签完（01 #P2-9）
+                if (today.equals(day) && !notClaimed(outcome) && !again) {
                     return "done";
                 }
             }
@@ -202,12 +209,145 @@ final class Checkins {
         if (!r.ok()) {
             return r.why();
         }
+        // 200 不等于签到成功：插件型签到在响应体里**逐账号**回报。
+        //
+        // 关键坑：内核 `/api/usage/plugin-checkin` 返回的是**顶层 JSON 数组**
+        // （[{"user":…,"outcome":"failed","msg":…}, …]），而 Result.json()
+        // 只能解析对象 —— 数组解析出来是 null，于是 checkinFailure(null) 返回
+        // 空串，UI 一律 toast「签到完成」。百度/讯飞明明 failed 却报成功就是这条。
+        String fail;
+        org.json.JSONArray arr = r.array();
+        if (arr != null) {
+            fail = checkinFailureArray(arr);
+        } else {
+            fail = checkinFailure(r.json());
+        }
+        if (!fail.isEmpty()) {
+            return fail;
+        }
         // 签完重读 state（今天状态变了）
         MagpieApi.Result s = MagpieApi.stateLast(ctx);
         if (s.ok() && s.json() != null) {
             stateOut[0] = s.json();
         }
         return null;
+    }
+
+    /**
+     * 从签到响应里找出第一个失败原因；都成功返回空串。
+     *
+     * <p>兼容几种形状：直接是数组、{@code {"results":[...]}}、
+     * 或单个对象里的 {@code ok:false} / {@code outcome:"failed"}。
+     */
+    /** 数组形状的签到结果（内核 plugin-checkin 就是这种）。 */
+    static String checkinFailureArray(org.json.JSONArray arr) {
+        return scanFailed(arr);
+    }
+
+    /**
+     * 这个 outcome 是不是「没签成功」。
+     *
+     * <p>不能只认 failed：内核还会回报 captcha（要过验证码）、own-app（只能
+     * 在官方 App 里签）、inactive / ineligible（这账号没有可签活动）、
+     * need-session（缺网页会话）、expired（登录过期）。这些都不是「已签到」，
+     * 但旧代码只把 failed 当失败，其余一律算成功 —— ZCode 那种 captcha 会
+     * 被显示成「已签到」，用户以为签完了其实没有。
+     */
+    static boolean notClaimed(String outcome) {
+        if (outcome == null) {
+            return false;
+        }
+        String o = outcome.trim().toLowerCase(java.util.Locale.US);
+        if (o.isEmpty()) {
+            return false;
+        }
+        for (String bad : NOT_CLAIMED) {
+            if (o.equals(bad)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final String[] NOT_CLAIMED = {
+            "failed", "fail", "error", "captcha", "own-app", "ownapp", "inactive",
+            "ineligible", "need-session", "needsession", "expired", "blocked",
+            "unsupported", "no-plan", "noplan", "skipped", "pending"
+    };
+
+    static String checkinFailure(org.json.JSONObject o) {
+        if (o == null) {
+            return "";
+        }
+        if (o.has("ok") && !o.optBoolean("ok", true)) {
+            String m = firstNonEmpty(o, "error", "msg", "message");
+            return m.isEmpty() ? "签到失败（核心未说明原因）" : m;
+        }
+        org.json.JSONArray arr = o.optJSONArray("results");
+        if (arr == null) {
+            arr = o.optJSONArray("checkins");
+        }
+        if (arr == null) {
+            arr = o.optJSONArray("items");
+        }
+        String bad = scanFailed(arr);
+        if (!bad.isEmpty()) {
+            return bad;
+        }
+        // 有些插件把单个结果直接放在顶层
+        String single = failedReason(o);
+        return single;
+    }
+
+    private static String scanFailed(org.json.JSONArray arr) {
+        if (arr == null) {
+            return "";
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject it = arr.optJSONObject(i);
+            if (it == null) {
+                continue;
+            }
+            String why = failedReason(it);
+            if (!why.isEmpty()) {
+                String who = firstNonEmpty(it, "provider", "name", "id", "user");
+                return who.isEmpty() ? why : (who + "：" + why);
+            }
+        }
+        return "";
+    }
+
+    /** 单条结果是否失败（outcome/status/ok 三种口径都认）。 */
+    private static String failedReason(org.json.JSONObject it) {
+        if (it == null) {
+            return "";
+        }
+        boolean failed = notClaimed(it.optString("outcome", ""));
+        String status = it.optString("status", "");
+        if (notClaimed(status)) {
+            failed = true;
+        }
+        if (it.has("failed") && it.optBoolean("failed", false)) {
+            failed = true;
+        }
+        if (it.has("ok") && !it.optBoolean("ok", true)) {
+            failed = true;
+        }
+        if (!failed) {
+            return "";
+        }
+        String m = firstNonEmpty(it, "error", "msg", "message", "reason", "detail");
+        return m.isEmpty() ? "签到失败" : m;
+    }
+
+    private static String firstNonEmpty(org.json.JSONObject o, String... keys) {
+        for (String k : keys) {
+            String v = o.optString(k, "");
+            if (!v.isEmpty() && !"null".equals(v)) {
+                return v;
+            }
+        }
+        return "";
     }
 
     /**
@@ -511,9 +651,9 @@ final class Checkins {
         if ("trae".equals(vendor)) {
             pre.add("trae-cn");
         }
-        if ("workbuddy".equals(vendor)) {
-            pre.add("workbuddy-ai");
-        }
+        // 只有国内版 workbuddy 需要兼容 workbuddy-ai 前缀：历史上它俩
+        // 曾被当成同一家，落盘文件可能混用。国际版自己就是 plugin:workbuddy-ai，
+        // 上面那句已经加过了，这里不要重复。
         pre.add(providerId);
         return pre;
     }
@@ -542,7 +682,7 @@ final class Checkins {
                 any = true;
                 String day = NativeData.str(r, "day", "");
                 String outcome = NativeData.str(r, "outcome", "");
-                if (today.equals(day) && !"failed".equals(outcome)) {
+                if (today.equals(day) && !notClaimed(outcome)) {
                     done = true;
                     break;
                 }
@@ -576,7 +716,7 @@ final class Checkins {
                     continue;
                 }
                 if (today.equals(NativeData.str(r, "day", ""))
-                        && !"failed".equals(NativeData.str(r, "outcome", ""))) {
+                        && !notClaimed(NativeData.str(r, "outcome", ""))) {
                     return NativeData.str(r, "at", "");
                 }
             }

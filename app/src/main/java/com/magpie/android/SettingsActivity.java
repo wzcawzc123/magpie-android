@@ -38,16 +38,13 @@ import android.widget.Toast;
 public class SettingsActivity extends Activity {
 
     private EditText port;
-    private Switch lan;
     private RadioGroup unitsGroup;
     private RadioGroup themeGroup;
     private Switch shellAutoCheck;
-    private RadioGroup webReleaseGroup;
-    private RadioButton webReleaseNever;
-    private RadioButton webRelease10;
-    private RadioButton webRelease15;
-    private RadioButton webRelease30;
-    private RadioButton webReleaseCustom;
+    /** 释放时机药丸列表（选中态由 Ui.pillGroup 维护，这里只记下标）。 */
+    private LinearLayout webReleasePills;
+    /** 当前选中的释放档位：0 从不 / 1 十分钟 / 2 十五 / 3 三十 / 4 自定义。 */
+    private int webReleaseSelected;
     private EditText webReleaseCustomMinutes;
 
     private int[] c;
@@ -68,13 +65,6 @@ public class SettingsActivity extends Activity {
         }
 
         port = findViewById(R.id.port);
-        lan = findViewById(R.id.lan);
-        webReleaseGroup = findViewById(R.id.web_release_group);
-        webReleaseNever = findViewById(R.id.web_release_never);
-        webRelease10 = findViewById(R.id.web_release_10);
-        webRelease15 = findViewById(R.id.web_release_15);
-        webRelease30 = findViewById(R.id.web_release_30);
-        webReleaseCustom = findViewById(R.id.web_release_custom);
         webReleaseCustomMinutes = findViewById(R.id.web_release_custom_minutes);
         setupWebReleasePicker();
         findViewById(R.id.open_notification_settings).setOnClickListener(v -> openNotificationSettings());
@@ -85,49 +75,50 @@ public class SettingsActivity extends Activity {
         port.setText(String.valueOf(Prefs.port(this)));
         port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
 
-        lan.setChecked(Prefs.lan(this));
-        lan.setOnCheckedChangeListener((button, checked) -> {
-            // 两边一起写：壳这一侧决定下次启动的绑定地址，magpie 那一侧
-            // 决定它到底要不要对外服务（并生成默认网关密钥）。
-            LanSync.set(SettingsActivity.this, checked);
-            Toast.makeText(SettingsActivity.this,
-                    checked ? "已开启局域网共享（两侧同步）" : "已关闭局域网共享",
-                    Toast.LENGTH_SHORT).show();
-        });
-        // 打开设置时对一下：magpie 网页里改过共享的话，以那边为准回写壳
-        syncLanFromMagpie();
+        // 「允许局域网访问」已移到原生设置页（设置 → 网关），这里不再有入口。
 
         // 外观：深色 / 浅色 / 跟随系统
-        themeGroup = findViewById(R.id.theme_group);
-        RadioButton thSystem = findViewById(R.id.theme_system);
-        RadioButton thDark = findViewById(R.id.theme_dark);
-        RadioButton thLight = findViewById(R.id.theme_light);
+        // 外观：分段控件（跟随系统 / 深色 / 浅色）。
+        // 原来是三个 RadioButton 平铺 —— 灰色圆圈 + 文字，占一整行且不精致；
+        // 分段控件把状态压成一行，选中格白底凸起，深浅主题下都看得清。
         int tm = Prefs.themeMode(this);
-        (tm == 1 ? thDark : tm == 2 ? thLight : thSystem).setChecked(true);
-        themeGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            int mode = checkedId == R.id.theme_dark ? 1
-                    : checkedId == R.id.theme_light ? 2 : 0;
-            if (mode == Prefs.themeMode(SettingsActivity.this)) {
-                return;
-            }
-            Prefs.setThemeMode(SettingsActivity.this, mode);
-            recreate();
-        });
+        LinearLayout themeSlot = findViewById(R.id.theme_slot);
+        final Ui lui = new Ui(this);
+        themeSlot.addView(lui.segmented(
+                new String[]{"跟随系统", "深色", "浅色"},
+                tm == 1 ? 1 : tm == 2 ? 2 : 0,
+                idx -> {
+                    int mode = idx == 1 ? 1 : idx == 2 ? 2 : 0;
+                    if (mode == Prefs.themeMode(SettingsActivity.this)) {
+                        return;
+                    }
+                    Prefs.setThemeMode(SettingsActivity.this, mode);
+                    recreate();
+                }));
 
         // 数字单位：英文 K/M/B ↔ 中文 万/亿，选了立刻生效
-        unitsGroup = findViewById(R.id.units_group);
-        RadioButton uEn = findViewById(R.id.units_en);
-        RadioButton uZh = findViewById(R.id.units_zh);
-        if (Prefs.unitMode(this) == 1) {
-            uZh.setChecked(true);
-        } else {
-            uEn.setChecked(true);
-        }
-        unitsGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            int mode = checkedId == R.id.units_zh ? 1 : 0;
-            Prefs.setUnitMode(SettingsActivity.this, mode);
-            NativeData.setUnitMode(mode);
-        });
+        // 数字单位：分段控件（K/M/B ↔ 万/亿），选了立刻生效。
+        LinearLayout unitsSlot = findViewById(R.id.units_slot);
+        unitsSlot.addView(new Ui(this).segmented(
+                new String[]{"K / M / B", "万 / 亿"},
+                Prefs.unitMode(this) == 1 ? 1 : 0,
+                idx -> {
+                    int mode = idx == 1 ? 1 : 0;
+                    Prefs.setUnitMode(SettingsActivity.this, mode);
+                    NativeData.setUnitMode(mode);
+                }));
+
+        // 货币符号：$ ↔ ¥。只换符号不换数值 —— 内核计价是美元，
+        // 真要换算得接汇率，那是另一件事。
+        LinearLayout currencySlot = findViewById(R.id.currency_slot);
+        currencySlot.addView(new Ui(this).segmented(
+                new String[]{"$ 美元", "¥ 人民币"},
+                Prefs.currencyMode(this) == 1 ? 1 : 0,
+                idx -> {
+                    Prefs.setCurrencyMode(SettingsActivity.this, idx == 1 ? 1 : 0);
+                    // 立刻重画整页，让费用数字跟着变
+                    recreate();
+                }));
 
         // 保存并重启 App。
         //
@@ -170,36 +161,43 @@ public class SettingsActivity extends Activity {
     }
 
     /** 后台 WebView 释放时间：0/15/30/用户自定义分钟。 */
+    /**
+     * 后台释放管理页 WebView 的时机：五档，用药丸列表而不是 RadioButton。
+     *
+     * <p>五个圆圈竖排像表单；药丸靠整行填充表达选中，点哪行都是一次大目标点击，
+     * 也顺手把「自定义」那档的输入框显隐挂到同一条回调上。
+     */
     private void setupWebReleasePicker() {
         int minutes = Prefs.webReleaseMinutes(this);
-        if (minutes == 10) {
-            webRelease10.setChecked(true);
-        } else if (minutes == 15) {
-            webRelease15.setChecked(true);
-        } else if (minutes == 30) {
-            webRelease30.setChecked(true);
-        } else if (minutes > 0) {
-            webReleaseCustom.setChecked(true);
+        int sel = minutes == 10 ? 1 : minutes == 15 ? 2 : minutes == 30 ? 3
+                : minutes > 0 ? 4 : 0;
+        if (sel == 4) {
             webReleaseCustomMinutes.setText(String.valueOf(minutes));
             webReleaseCustomMinutes.setVisibility(View.VISIBLE);
-        } else {
-            webReleaseNever.setChecked(true);
         }
-        webReleaseGroup.setOnCheckedChangeListener((group, id) -> {
-            webReleaseCustomMinutes.setVisibility(id == R.id.web_release_custom
-                    ? View.VISIBLE : View.GONE);
-        });
+        LinearLayout slot = findViewById(R.id.web_release_slot);
+        final Ui ui = new Ui(this);
+        final LinearLayout pills = ui.pillGroup(
+                new String[]{"从不释放", "后台 10 分钟后释放", "后台 15 分钟后释放",
+                        "后台 30 分钟后释放", "自定义时间"},
+                sel,
+                idx -> webReleaseCustomMinutes.setVisibility(
+                        idx == 4 ? View.VISIBLE : View.GONE));
+        slot.addView(pills);
+        webReleasePills = pills;
+        webReleaseSelected = sel;
     }
 
     private boolean saveWebReleasePicker() {
         int minutes = 0;
-        if (webRelease10.isChecked()) {
+        int sel = webReleaseSelected;
+        if (sel == 1) {
             minutes = 10;
-        } else if (webRelease15.isChecked()) {
+        } else if (sel == 2) {
             minutes = 15;
-        } else if (webRelease30.isChecked()) {
+        } else if (sel == 3) {
             minutes = 30;
-        } else if (webReleaseCustom.isChecked()) {
+        } else if (sel == 4) {
             try {
                 minutes = Integer.parseInt(webReleaseCustomMinutes.getText().toString().trim());
             } catch (Exception ignored) {
@@ -236,10 +234,33 @@ public class SettingsActivity extends Activity {
     /** 查这个 App 在 GitHub 开源仓库里的新版本，只提示、跳到 Release 页。 */
     private void checkShellUpdate() {
         final String local = ShellUpdater.localVersion(this);
+        // 和菜单入口一致：先给个转圈，否则点了没反应会让人以为没点上
+        final BusyDialog spin = BusyDialog.show(this, null,
+                getString(R.string.shell_update_title),
+                getString(R.string.shell_checking), false);
+        final long started = System.currentTimeMillis();
         ShellUpdater.check(this, r -> {
+            try {
+                if (spin.isShowing()) {
+                    spin.dismiss();
+                }
+            } catch (Throwable ignored) {
+            }
             if (!r.ok()) {
-                Toast.makeText(this, getString(R.string.shell_update_failed, r.error),
-                        Toast.LENGTH_LONG).show();
+                // 只报错误的话用户完全不知道自己有没有落后。
+                // 带上「上次成功检查是多会儿、当时最新是哪个版本」。
+                String note = ShellUpdater.lastKnownNote(this);
+                String msg = getString(R.string.shell_update_failed, r.error);
+                if (!note.isEmpty()) {
+                    msg = msg + "\n\n" + note;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.shell_update_title)
+                        .setMessage(msg)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .setNeutralButton(R.string.shell_change_mirror,
+                                (d, w) -> openUpdateSettings())
+                        .show();
                 return;
             }
             final boolean newer = ShellUpdater.newer(r.latestTag, local);
@@ -259,6 +280,16 @@ public class SettingsActivity extends Activity {
             styleDialog(dlg);
             dlg.show();
         });
+    }
+
+    /** 打开「更新设置」页（换镜像 / 换渠道）。 */
+    private void openUpdateSettings() {
+        try {
+            startActivity(new android.content.Intent(this, UpdateSettingsActivity.class));
+        } catch (Throwable t) {
+            Toast.makeText(this, "打不开更新设置：" + t.getClass().getSimpleName(),
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** 给系统 AlertDialog 换 M3 底色，把标题/正文/按钮刷成对应前景。 */
@@ -299,47 +330,6 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    /**
-     * 打开设置时对一次：magpie 网页里改过局域网共享的话，以那边为准回写壳。
-     *
-     * <p>只在读到明确值时改，读不到（网关没起来）不动 —— 否则会把用户刚改的
-     * 值当成「对方是关的」又写回去。
-     */
-    private void syncLanFromMagpie() {
-        new Thread(() -> {
-            final Boolean now = LanSync.current(this);
-            if (now == null) {
-                return; // 网关没起来/读不到：什么都不动
-            }
-            final boolean shell = Prefs.lan(this);
-            if (now == shell) {
-                return; // 两边已一致
-            }
-            if (LanSync.hasPending()) {
-                // 壳这边有待同步的意图（用户刚拨/上次 POST 没成功）：把壳的值推过去，
-                // 绝不反过来用 magpie 旧值把开关改回去。
-                LanSync.pushIfNeeded(this);
-                runOnUiThread(() -> {
-                    if (lan.isChecked() != shell) {
-                        lan.setChecked(shell);
-                    }
-                    Toast.makeText(this, "正在把壳里的局域网设置同步到 magpie…",
-                            Toast.LENGTH_SHORT).show();
-                });
-                return;
-            }
-            // 壳没有待同步意图：说明是用户在 magpie 网页里改的，以 magpie 为准回写壳。
-            runOnUiThread(() -> {
-                Prefs.setLan(this, now);
-                lan.setChecked(now);
-                Toast.makeText(this,
-                        now ? "已按 magpie 的设置开启局域网共享"
-                                : "magpie 里的局域网共享是关的，已同步",
-                        Toast.LENGTH_SHORT).show();
-            });
-        }, "magpie-lan-read").start();
-    }
-
     private void openUrl(String url) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
@@ -356,25 +346,30 @@ public class SettingsActivity extends Activity {
         findViewById(R.id.settings_root).setBackgroundColor(surface);
         ((TextView) findViewById(R.id.settings_title)).setTextColor(c[M3.ON_SURFACE]);
 
-        int[] cards = {R.id.card_port, R.id.card_lan, R.id.card_background,
+        int[] cards = {R.id.card_port, R.id.card_background,
                 R.id.card_background_guide, R.id.card_appearance, R.id.card_units,
-                R.id.card_shell_update};
+                R.id.card_currency, R.id.card_shell_update};
         for (int id : cards) {
             View card = findViewById(id);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(M3.pageBg(this, c));
-            bg.setCornerRadius(dp(20));
+            // 以前这里用 pageBg —— 和页面底色完全一样，卡片等于隐形，
+            // 整页看起来就是一片灰底上浮着裸露的文字。改成比页面亮一档的
+            // 容器色 + 一圈极细描边，卡片才真的「浮」在浅灰底上。
+            bg.setColor(c[M3.SURFACE_CONTAINER_LOWEST]);
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(Math.max(1, dp(1)), c[M3.OUTLINE_VARIANT]);
             card.setBackground(bg);
         }
 
         int[] labels = {R.id.label_port, R.id.label_web_memory, R.id.label_background_guide,
-                R.id.label_appearance, R.id.label_units, R.id.label_shell_update};
+                R.id.label_appearance, R.id.label_units, R.id.label_currency,
+                R.id.label_shell_update};
         for (int id : labels) {
             ((TextView) findViewById(id)).setTextColor(c[M3.ON_SURFACE]);
         }
-        int[] hints = {R.id.hint_port, R.id.hint_lan, R.id.hint_web_memory,
+        int[] hints = {R.id.hint_port, R.id.hint_web_memory,
                 R.id.hint_background_guide, R.id.hint_appearance, R.id.hint_units,
-                R.id.hint_shell_auto_check,
+                R.id.hint_currency, R.id.hint_shell_auto_check,
                 R.id.hint_shell_lanzou};
         for (int id : hints) {
             ((TextView) findViewById(id)).setTextColor(c[M3.ON_SURFACE_VARIANT]);
@@ -382,16 +377,7 @@ public class SettingsActivity extends Activity {
 
         field(port);
         field(webReleaseCustomMinutes);
-        tintSwitch(lan);
-        tintRadio(webReleaseNever);
-        tintRadio(webRelease10);
-        tintRadio(webRelease15);
-        tintRadio(webRelease30);
-        tintRadio(webReleaseCustom);
-        tintRadio((RadioButton) findViewById(R.id.theme_system));
-        tintRadio((RadioButton) findViewById(R.id.theme_dark));
-        tintRadio((RadioButton) findViewById(R.id.theme_light));
-        ((Switch) lan).setTextColor(c[M3.ON_SURFACE]);
+        // 单选项已换成分段控件 / 药丸列表，选中态由 Ui 自己按令牌画，无需再 tint。
         ((Switch) shellAutoCheck).setTextColor(c[M3.ON_SURFACE]);
         tintSwitch(shellAutoCheck);
 
@@ -428,18 +414,12 @@ public class SettingsActivity extends Activity {
         sw.setTrackTintList(track);
     }
 
-    private void tintRadio(RadioButton rb) {
-        ColorStateList tint = new ColorStateList(
-                new int[][]{{android.R.attr.state_checked}, {-android.R.attr.state_checked}},
-                new int[]{c[M3.PRIMARY], c[M3.OUTLINE]});
-        rb.setButtonTintList(tint);
-        rb.setTextColor(c[M3.ON_SURFACE]);
-    }
 
     private void outlined(Button b) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(c[M3.SURFACE]);
-        bg.setCornerRadius(dp(20));
+        bg.setColor(c[M3.SURFACE_CONTAINER_LOWEST]);
+        // 药丸：半径取高度的一半（按钮高 48dp），比 20dp 更饱满
+        bg.setCornerRadius(dp(24));
         bg.setStroke(dp(1), c[M3.OUTLINE]);
         b.setBackground(bg);
         b.setTextColor(c[M3.PRIMARY]);
@@ -451,7 +431,7 @@ public class SettingsActivity extends Activity {
     private void filled(Button b) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(c[M3.PRIMARY]);
-        bg.setCornerRadius(dp(20));
+        bg.setCornerRadius(dp(26));
         b.setBackground(bg);
         b.setTextColor(c[M3.ON_PRIMARY]);
         b.setAllCaps(false);

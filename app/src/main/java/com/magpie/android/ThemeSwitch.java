@@ -35,7 +35,8 @@ final class ThemeSwitch {
     /** 把窗口底色铺成当前（新）主题的页面底色，避免重建瞬间闪白/闪黑。 */
     static void paintWindow(Activity act) {
         try {
-            int bg = M3.current(act)[M3.SURFACE];
+            int bg = Prefs.minimalMode(act) ? Minimal.windowBg(act)
+                    : M3.current(act)[M3.SURFACE];
             act.getWindow().setBackgroundDrawable(new ColorDrawable(bg));
         } catch (Exception ignored) {
         }

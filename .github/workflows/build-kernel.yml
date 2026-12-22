@@ -1,0 +1,66 @@
+name: Build Android kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "yetone/magpie tag or commit"
+        required: true
+        default: "v0.1.6437"
+      version:
+        description: "Kernel version stamped into main.version"
+        required: true
+        default: "0.1.6437"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream Magpie
+        run: |
+          git clone --depth 1 --branch "${{ inputs.upstream_ref }}" https://github.com/yetone/magpie.git magpie
+
+      - name: Set up Go 1.26.8
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.8"
+          cache: false
+
+      - name: Apply Android libmagpie.so self-heal patch
+        run: |
+          git -C magpie apply "$GITHUB_WORKSPACE/.github/kernel/self_here.patch"
+          git -C magpie diff --stat
+
+      - name: Build Android arm64 kernel
+        working-directory: magpie
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          make assets-pack conpty-pair
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build \
+            -tags "nogui packedassets conptypair grpcnotrace" \
+            -trimpath \
+            -ldflags="-s -w -X main.version=${VERSION}" \
+            -o dist/magpie-cli-android-arm64 .
+
+      - name: Show build metadata
+        working-directory: magpie
+        run: |
+          ls -l dist/magpie-cli-android-arm64
+          sha256sum dist/magpie-cli-android-arm64
+          go version -m dist/magpie-cli-android-arm64 | head -40
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: magpie-cli-android-arm64-${{ inputs.version }}-patched
+          path: magpie/dist/magpie-cli-android-arm64
+          retention-days: 7
+          compression-level: 0

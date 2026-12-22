@@ -76,19 +76,19 @@ final class TraceLog {
 
         LinearLayout head = ui.row();
         head.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(2));
-        head.addView(ui.text("请求", 13, M3.ON_SURFACE, true), ui.weight(1));
+        head.addView(ui.text("请求", Ui.SP_BODY_LG, M3.ON_SURFACE, true), ui.weight(1));
         root.addView(head, wrapLp());
 
         // 两个子块都要 wrap_content：不给 LayoutParams 的话，垂直 LinearLayout
         // 会把它们按 MATCH_PARENT 平分高度，中间就凭空多出一大段空白
         tabs = ui.row();
-        tabs.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(2));
+        tabs.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
         root.addView(tabs, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         list = ui.column();
-        list.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), 0);
+        list.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
         root.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -201,10 +201,10 @@ final class TraceLog {
         boolean on = (day == null && selected == null)
                 || (day != null && day.equals(selected));
         TextView t = on
-                ? ui.textColor(label, 11.5f, Pastel.fg(host, Pastel.SKY), true)
-                : ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, true);
+                ? ui.textColor(label, Ui.SP_CAPTION, Pastel.fg(host, Pastel.SKY), true)
+                : ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(ui.dp(11), ui.dp(6), ui.dp(11), ui.dp(6));
+        t.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         t.setBackground(on ? ui.round(Pastel.fill(host, Pastel.SKY, 0x42), 999) : null);
         t.setOnClickListener(v -> {
             if (day == null ? selected == null : day.equals(selected)) {
@@ -219,7 +219,7 @@ final class TraceLog {
             }
         });
         LinearLayout.LayoutParams lp = ui.wrap();
-        lp.rightMargin = ui.dp(6);
+        lp.rightMargin = ui.dp(8);
         tabs.addView(t, lp);
     }
 
@@ -274,22 +274,22 @@ final class TraceLog {
         // 几百条。这种情况下直接把视图切到最近有记录的那天，否则用户会以为
         // 整个请求区坏了。
 
-        TextView t = ui.text("magpie 启动以来还没有请求", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text("magpie 启动以来还没有请求", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, ui.dp(20), 0, ui.dp(8));
         list.addView(t, wrapLp());
 
         TextView hint = ui.text("agent 经 magpie 发出的每个请求都列在这里：由谁应答、"
                         + "为何选它，以及每次尝试。更早的请求按天保存，在上面的日期里查看。",
-                10.5f, M3.ON_SURFACE_VARIANT, false);
-        hint.setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(10));
+                Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
+        hint.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(12));
         hint.setLineSpacing(ui.dp(2), 1f);
         list.addView(hint, wrapLp());
     }
 
     private void loadDay(final String day) {
         list.removeAllViews();
-        TextView loading = ui.text("正在读取 " + day + " 的记录…", 11.5f,
+        TextView loading = ui.text("正在读取 " + day + " 的记录…", Ui.SP_CAPTION,
                 M3.ON_SURFACE_VARIANT, false);
         loading.setPadding(0, ui.dp(16), 0, 0);
         list.addView(loading);
@@ -327,7 +327,7 @@ final class TraceLog {
                 final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
                 host.post(() -> {
                     list.removeAllViews();
-                    TextView e = ui.text("记录解析失败：" + msg, 11.5f, M3.ERROR, false);
+                    TextView e = ui.text("记录解析失败：" + msg, Ui.SP_CAPTION, M3.ERROR, false);
                     e.setPadding(0, ui.dp(16), 0, 0);
                     list.addView(e);
                 });
@@ -336,7 +336,7 @@ final class TraceLog {
             host.post(() -> {
                 list.removeAllViews();
                 if (last.length() == 0) {
-                    TextView t = ui.text("这一天没有记录", 11.5f,
+                    TextView t = ui.text("这一天没有记录", Ui.SP_CAPTION,
                             M3.ON_SURFACE_VARIANT, false);
                     t.setPadding(0, ui.dp(16), 0, 0);
                     list.addView(t);
@@ -362,7 +362,7 @@ final class TraceLog {
         // 每条都加 elevation 会让一屏出现十几个视觉焦点，列表一长就糊成一片。
         box.setBackground(null);
         box.setElevation(0);
-        box.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), 0);
+        box.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), 0);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.bottomMargin = 0;
@@ -376,7 +376,7 @@ final class TraceLog {
         line.addView(t);
 
         String model = NativeData.str(r, "model", "?");
-        TextView m = ui.text(model, 11.5f, M3.ON_SURFACE, false);
+        TextView m = ui.text(model, Ui.SP_CAPTION, M3.ON_SURFACE, false);
         m.setSingleLine(true);
         m.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         line.addView(m, ui.weight(1));
@@ -389,7 +389,7 @@ final class TraceLog {
             TextView ch = ui.text("缓存 " + NativeData.percent(cacheHit), 10,
                     M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams chlp = ui.wrap();
-            chlp.leftMargin = ui.dp(6);
+            chlp.leftMargin = ui.dp(8);
             line.addView(ch, chlp);
         }
 
@@ -471,7 +471,7 @@ final class TraceLog {
                                 android.graphics.Typeface.BOLD),
                         costStart, costEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            TextView s = ui.textColor("", 10, ui.col(M3.ON_SURFACE_VARIANT), false);
+            TextView s = ui.textColor("", Ui.SP_TINY, ui.col(M3.ON_SURFACE_VARIANT), false);
             s.setText(rich);
             LinearLayout.LayoutParams slp = ui.matchWrap(2);
             // 和二行的时间列对齐：同一个常量，改一处两处同步（原来写死 50 差 12dp）
@@ -487,7 +487,7 @@ final class TraceLog {
         hair.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1)));
-        hlp.topMargin = ui.dp(11);
+        hlp.topMargin = ui.dp(12);
         box.addView(hair, hlp);
         return box;
     }

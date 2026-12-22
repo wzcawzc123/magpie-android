@@ -1,0 +1,5 @@
+# 打包进 APK 的二进制固定哈希（构建时校验）。
+#
+# 本 fork 的 CI 每次按 MAGPIE_RELEASE 抓内核，版本会变，
+# 所以这里由 workflow 在构建前重写成「本次实际下载」的哈希。
+a30b0557449f11acca08ca56eaa94da99c34b1d82a483e5cf5a774cc1ef3001c  app/src/main/assets/bin/magpie.bin

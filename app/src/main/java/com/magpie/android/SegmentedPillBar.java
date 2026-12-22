@@ -51,11 +51,11 @@ public final class SegmentedPillBar extends LinearLayout {
 
     /** 加一项：value 业务值不可改，label 显示文字，iconRes=0 表示无图标。 */
     public void addItem(String value, String label, int iconRes) {
-        TextView t = ui.text(label, 12.5f, M3.ON_SURFACE_VARIANT, true);
+        TextView t = ui.text(label, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
         t.setGravity(Gravity.CENTER);
         t.setSingleLine(true);
         t.setMaxLines(1);
-        t.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+        t.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         if (iconRes != 0) {
             Drawable d = host.getDrawable(iconRes);
             if (d != null) {

@@ -66,7 +66,7 @@ final class PullToRefresh extends FrameLayout {
         holder.addView(spinner, new android.widget.LinearLayout.LayoutParams(
                 ui.dp(18), ui.dp(18)));
 
-        label = ui.text("下拉刷新", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        label = ui.text("下拉刷新", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         label.setPadding(ui.dp(8), 0, 0, 0);
         holder.addView(label);
 
@@ -108,19 +108,88 @@ final class PullToRefresh extends FrameLayout {
         scroll.animate().translationY(0).setDuration(140).start();
     }
 
+    /** 本轮手势是否已经给子 View 补发过 ACTION_CANCEL。 */
+    private boolean cancelSent;
+
+    /** 按下点（用来算横向位移，判断是不是横滑）。 */
+    private float downX;
+
+    /** 当前跟随的手指 id（多指时只跟第一根）。 */
+    private int activePointer = -1;
+
+    /** 是否已经越过 touch slop 并确认是纵向下拉。 */
+    private boolean slopPassed;
+
+    /** 系统认定的最小滑动距离。没到这个距离的抖动不算下拉。 */
+    private int touchSlop = -1;
+
+    /** 给子 View 补发一个合成的 ACTION_CANCEL（只发一次）。 */
+    private void sendCancelToChildren(MotionEvent src) {
+        if (cancelSent) {
+            return;
+        }
+        cancelSent = true;
+        MotionEvent cancel = MotionEvent.obtain(src);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        try {
+            super.dispatchTouchEvent(cancel);
+        } catch (Throwable ignored) {
+        } finally {
+            cancel.recycle();
+        }
+    }
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (touchSlop < 0) {
+                    touchSlop = android.view.ViewConfiguration.get(getContext())
+                            .getScaledTouchSlop();
+                }
+                activePointer = ev.getPointerId(0);
                 downY = ev.getY();
+                downX = ev.getX();
+                slopPassed = false;
                 dragging = scroll.getScrollY() <= 0;
+                // 新一轮手势，重置补发标记
+                cancelSent = false;
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (!dragging || refreshing) {
                     break;
                 }
-                float dy = ev.getY() - downY;
+                // 多指：只跟按下那根手指。用它自己的坐标，别用 ev.getY()
+                // （那是第一根指针的，切换指针时坐标会跳变）
+                int idx = ev.findPointerIndex(activePointer);
+                if (idx < 0) {
+                    break;
+                }
+                float y = ev.getY(idx);
+                float x = ev.getX(idx);
+                float dy = y - downY;
+                float dx = x - downX;
+
+                if (!slopPassed) {
+                    // 没越过 touch slop 一律不接管：否则在顶部轻点卡片时
+                    // 手指有 1px 下移就把子 View 的点击取消掉了
+                    if (Math.hypot(dx, dy) <= touchSlop) {
+                        break;
+                    }
+                    // 横向位移占优 → 这是横滑切页，本轮放弃下拉
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        dragging = false;
+                        break;
+                    }
+                    slopPassed = true;
+                }
+
                 if (dy > 0 && scroll.getScrollY() <= 0) {
+                    // 接管手势前必须给子 View 补一个 ACTION_CANCEL，
+                    // 否则卡片只收到 DOWN、收不到 UP/CANCEL ——
+                    // 前景涟漪停在 pressed 态、Motion.press 的 scale 卡在 0.87，
+                    // 整张卡一直灰着（用户反馈的「下拉刷新后卡片卡住」）。
+                    sendCancelToChildren(ev);
                     offset = (int) Math.min(dy * 0.55f, ui.dp(MAX_DP));
                     applyOffset(offset);
                     return true;
@@ -136,7 +205,12 @@ final class PullToRefresh extends FrameLayout {
                     break;
                 }
                 dragging = false;
+                activePointer = -1;
+                slopPassed = false;
                 if (offset >= ui.dp(THRESHOLD_DP) && !refreshing) {
+                    // 快速下拉到阈值直接松手：MOVE 阶段可能还没接管过，
+                    // 这里同样要保证子 View 收到 CANCEL
+                    sendCancelToChildren(ev);
                     startRefresh();
                     offset = 0;
                     return true;
@@ -161,6 +235,9 @@ final class PullToRefresh extends FrameLayout {
     }
 
     private void startRefresh() {
+        // 兜底：开刷前先把所有子 View 的 pressed / 缩放复位，
+        // 防止任何路径漏掉 CANCEL 时卡片卡住
+        ui.resetPressState(this);
         refreshing = true;
         refreshStartedAt = System.currentTimeMillis();
         label.setText("正在刷新…");

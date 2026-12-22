@@ -71,9 +71,9 @@ abstract class NativePage {
         scroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        refreshHint = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        refreshHint = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         refreshHint.setGravity(android.view.Gravity.CENTER);
-        refreshHint.setPadding(0, ui.dp(2), 0, ui.dp(6));
+        refreshHint.setPadding(0, ui.dp(2), 0, ui.dp(8));
 
         // 下拉刷新：滚到顶再往下拽就重读这一页（60 秒内节流，只转动画）
         layout = new PullToRefresh(host, scroll, ui);
@@ -98,10 +98,7 @@ abstract class NativePage {
      */
     void onDetach() {
         attached = false;
-        if (pendingRecheck != null) {
-            host.post(() -> host.cancel(pendingRecheck));
-            pendingRecheck = null;
-        }
+        clearPendingRecheck();
         // 注意：这里只清 loading（让下拉圈收掉），但**不清 inFlight** ——
         // onDetach 时后台 load() 可能还在跑，清掉它会让快速回挂时又起一份
         // load（并发两份、数据错乱）。让在飞的 load 走自己的 done()/failed()
@@ -112,9 +109,27 @@ abstract class NativePage {
         }
     }
 
+    /**
+     * 把这一页的用户选择（周期、筛选、模式…）存进 bundle。
+     *
+     * <p>为什么需要：原来 NativeHome.onSaveInstanceState 只存了 tab，
+     * 切主题 recreate 或者进程被杀恢复之后，周期/筛选全部回到默认值，
+     * 用户得重新选一遍。子页按自己的字段覆盖即可。
+     */
+    void savePageState(android.os.Bundle out) {
+        // 默认什么都不存
+    }
+
+    /** 从 bundle 恢复用户选择（与 savePageState 对应）。 */
+    void restorePageState(android.os.Bundle in) {
+        // 默认什么都不恢复
+    }
+
     /** 重新挂上（切回这个 tab 时由 {@link NativeHome#selectTab} 调）。 */
     void onAttach() {
         attached = true;
+        // 切回本 tab 时补一次（内容可能是上次挂的，标记过就不会重复）
+        ui.autoPressScale(content);
     }
 
     /**
@@ -140,6 +155,10 @@ abstract class NativePage {
     void rebuildKeepingScroll(final Runnable rebuild) {
         final int y = scroll.getScrollY();
         rebuild.run();
+        // 内容重建后统一补一次按压反馈：全项目 224 处 setOnClickListener，
+        // 靠人工包一层只覆盖到 47 处，剩下的点下去像点在图片上。
+        // 在树层面兜底，新页面、新按钮都自动获得。
+        ui.autoPressScale(content);
         if (y > 0) {
             // 布局还没完成时 scrollTo 会被夹到 0，等一帧再滚
             scroll.post(() -> scroll.scrollTo(0, y));
@@ -162,6 +181,14 @@ abstract class NativePage {
 
     void refresh(boolean force) {
         if (loading || inFlight) {
+            // 正在加载时来的 force 刷新不要直接丢掉 —— 写操作（启停账号、
+            // 签到、刷额度、改模型）之后立刻 refresh(true)，如果正好撞上
+            // 一轮加载，这次刷新就没了，用户看到的是操作前的旧快照，
+            // 表现为「点了停用又变回启用」「签到完按钮还是『签到』」。
+            // 记下标记，本轮 done() 里补跑一次。
+            if (force) {
+                pendingForceRefresh = true;
+            }
             return;
         }
         if (!force && System.currentTimeMillis() - lastLoadAt < 30000) {
@@ -273,13 +300,28 @@ abstract class NativePage {
             return;
         }
         rechecks++;
-        pendingRecheck = () -> {
+        // 先取消上一份：原来直接覆盖字段，旧 Runnable 还挂在 handler 上，
+        // 切页/后台之后会继续打接口，越积越多。
+        if (pendingRecheck != null) {
+            host.cancel(pendingRecheck);
+            pendingRecheck = null;
+        }
+        final Runnable task = () -> {
             pendingRecheck = null;
             if (attached) {
                 refresh(true);
             }
         };
-        host.postDelayed(pendingRecheck, 3000L * rechecks);
+        pendingRecheck = task;
+        host.postDelayed(task, 3000L * rechecks);
+    }
+
+    /** 统一清理待执行的 recheck（done/failed/detach 都用它）。 */
+    private void clearPendingRecheck() {
+        if (pendingRecheck != null) {
+            host.cancel(pendingRecheck);
+            pendingRecheck = null;
+        }
     }
 
     /** 一次真正的刷新后，重提计数清零。 */
@@ -347,7 +389,7 @@ abstract class NativePage {
         target.removeAllViews();
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(24), ui.dp(60), ui.dp(24), ui.dp(24));
-        TextView t = ui.text("正在读取 magpie…", 14, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text("正在读取 magpie…", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         t.setGravity(android.view.Gravity.CENTER);
         box.addView(t);
         target.addView(box);
@@ -366,7 +408,7 @@ abstract class NativePage {
         box.setPadding(ui.dp(24), ui.dp(56), ui.dp(24), ui.dp(24));
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
 
-        TextView t = ui.text("网关正在启动…", 16, M3.ON_SURFACE, true);
+        TextView t = ui.text("网关正在启动…", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         t.setGravity(android.view.Gravity.CENTER);
         box.addView(t);
 
@@ -382,24 +424,24 @@ abstract class NativePage {
 
         TextView s = ui.text(hasKernel
                         ? "magpie 的内核第一次启动要解压二进制，通常十几秒。"
-                        : "没有检测到内核文件，当前安装的可能是「壳包」。",
-                12.5f, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
+                        : "没有检测到内核文件，当前安装的可能是「轻量包」。",
+                Ui.SP_BODY, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
         s.setGravity(android.view.Gravity.CENTER);
         s.setLayoutParams(ui.matchWrap(8));
-        s.setLineSpacing(ui.dp(3), 1f);
+        s.setLineSpacing(ui.dp(4), 1f);
         box.addView(s);
 
         TextView tip = ui.text(
                 "如果网关启动超过三分钟，请检查下载的是否是小于 1M 不带内核安装包；"
                         + "第一次使用请下载大于等于 98M 带内核的安装包。",
-                12, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
+                Ui.SP_BODY, hasKernel ? M3.ON_SURFACE_VARIANT : M3.ERROR, false);
         tip.setGravity(android.view.Gravity.CENTER);
         tip.setLineSpacing(ui.dp(4), 1f);
         tip.setLayoutParams(ui.matchWrap(10));
         box.addView(tip);
 
         TextView log = ui.pill("看日志", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        log.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        log.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         StringBuilder sb = new StringBuilder();
         String tail = GatewayService.lastLog(6);
         if (tail != null && !tail.trim().isEmpty()) {
@@ -407,7 +449,7 @@ abstract class NativePage {
         }
         String last = sb.length() > 240 ? sb.substring(sb.length() - 240) : sb.toString();
         if (!last.isEmpty()) {
-            TextView l = ui.mono(last, 10.5f, M3.ON_SURFACE_VARIANT);
+            TextView l = ui.mono(last, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
             l.setLayoutParams(ui.matchWrap(16));
             box.addView(l);
         }
@@ -417,38 +459,55 @@ abstract class NativePage {
     /** 读不到时：原因 + 重试 + 打开网页兜底。 */
     void failed(String why) {
         inFlight = false;
+        clearPendingRecheck();
+        // 失败后不应该再消费上一轮排下的「补刷」标记（否则下次成功后
+        // 会无缘无故多刷一轮）。
+        pendingForceRefresh = false;
         LinearLayout target = renderTarget();
         if (target == null) {
             return;
         }
         waiting = false;
+        headerSpinner(false);
+        if (layout != null) {
+            layout.finishRefresh();
+        }
+
+        // 已经有内容在屏幕上（自动刷新 / 切回页面时的一次超时）：
+        // 不要把它换成整页错误卡 —— 用户正在看的数据、展开状态和滚动位置
+        // 全都会丢，恢复后还要整页重建。只给一条非阻塞提示。
+        if (painted && target.getChildCount() > 0) {
+            host.toastPublic("更新失败：" + why + "（显示的是上一次的数据）");
+            return;
+        }
+
         target.removeAllViews();
 
         LinearLayout box = ui.cardWithMargin();
-        box.setPadding(ui.dp(18), ui.dp(20), ui.dp(18), ui.dp(20));
+        box.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20));
 
-        TextView title = ui.text("这一页现在读不出来", 16, M3.ON_SURFACE, true);
+        TextView title = ui.text("这一页现在读不出来", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         box.addView(title);
 
-        TextView body = ui.text(why, 12.5f, M3.ON_SURFACE_VARIANT, false);
-        body.setLineSpacing(ui.dp(3), 1f);
+        TextView body = ui.text(why, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        body.setLineSpacing(ui.dp(4), 1f);
         body.setLayoutParams(ui.matchWrap(8));
         box.addView(body);
 
         // 密钥/拒绝一类的问题，多数是内核刚换代而壳里还存着旧凭据：
         // 走一次「菜单 → 控制后台」会重新对齐 key，再回来通常就好了。
         TextView fix = ui.text("请尝试去 菜单 → 控制后台，然后返回主界面重试。",
-                12, M3.PRIMARY, true);
-        fix.setLineSpacing(ui.dp(3), 1f);
+                Ui.SP_BODY, M3.PRIMARY, true);
+        fix.setLineSpacing(ui.dp(4), 1f);
         fix.setLayoutParams(ui.matchWrap(10));
         box.addView(fix);
 
         // 密钥不对时：给一颗可直接点的「重启网关并重试」，比让用户自己去翻菜单快
         if (why != null && why.contains("密钥")) {
             TextView heal = ui.pill("重启网关并重试", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-            heal.setPadding(ui.dp(16), ui.dp(9), ui.dp(16), ui.dp(9));
+            heal.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             LinearLayout.LayoutParams hlp = ui.wrap();
-            hlp.topMargin = ui.dp(10);
+            hlp.topMargin = ui.dp(12);
             heal.setOnClickListener(v -> {
                 GatewayService.restart(host);
                 host.toastPublic("网关重启中，稍等几秒会自动重新读取");
@@ -461,16 +520,16 @@ abstract class NativePage {
         actions.setLayoutParams(ui.matchWrap(14));
 
         TextView retry = ui.pill("重试", M3.SECONDARY_CONTAINER, M3.ON_SECONDARY_CONTAINER);
-        retry.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        retry.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         retry.setOnClickListener(v -> refresh(true));
         actions.addView(retry);
 
         TextView web = ui.pill("打开网页", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
-        web.setPadding(ui.dp(18), ui.dp(9), ui.dp(18), ui.dp(9));
+        web.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(8));
         LinearLayout.LayoutParams wlp = ui.wrap();
         wlp.leftMargin = ui.dp(8);
-        web.setOnClickListener(v -> host.startActivity(
-                new android.content.Intent(host, MainActivity.class)));
+        // 走统一漏斗，让「控制后台跳转浏览器」开关也管到这里
+        web.setOnClickListener(v -> host.openWebViewFor(null));
         actions.addView(web, wlp);
 
         box.addView(actions);
@@ -478,8 +537,8 @@ abstract class NativePage {
 
         TextView hint = ui.text("magpie 的接口是内部接口，升级后字段可能变。"
                 + "网页界面永远是最全的，长按右上角地址栏也能直接进。",
-                11.5f, M3.ON_SURFACE_VARIANT, false);
-        hint.setPadding(ui.dp(24), ui.dp(14), ui.dp(24), 0);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        hint.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
         hint.setLineSpacing(ui.dp(2), 1f);
         target.addView(hint);
     }
@@ -487,7 +546,7 @@ abstract class NativePage {
     /** 空数据时的一句提示。 */
     View empty(String s) {
         LinearLayout box = ui.cardWithMargin();
-        TextView t = ui.text(s, 13, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(s, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         t.setGravity(android.view.Gravity.CENTER);
         t.setPadding(0, ui.dp(24), 0, ui.dp(24));
         box.addView(t);

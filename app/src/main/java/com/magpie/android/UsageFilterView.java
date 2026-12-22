@@ -189,7 +189,7 @@ final class UsageFilterView {
             android.widget.ImageView iv = ui.icon(periodIcon(value), M3.ON_SURFACE_VARIANT, 14f);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                     ui.dp(14), ui.dp(14));
-            ilp.rightMargin = ui.dp(5); // 设计稿 gap:5px
+            ilp.rightMargin = ui.dp(4); // 设计稿 gap:5px
             item.addView(iv, ilp);
 
             TextView label = ui.text(periodTrackLabel(value), 12.5f, M3.ON_SURFACE_VARIANT, false);
@@ -231,7 +231,7 @@ final class UsageFilterView {
         // 而筛选条内缩 14dp，两条控件左边缘差一截（用户实测「没和下面的一起对齐」）。
         LinearLayout holder = new LinearLayout(host);
         holder.setOrientation(LinearLayout.VERTICAL);
-        holder.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(2));
+        holder.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(2));
         holder.addView(track, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return holder;
@@ -262,7 +262,7 @@ final class UsageFilterView {
                                          List<String> modelOptions, final Consumer<String> onModel) {
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(ui.dp(14), ui.dp(2), ui.dp(14), ui.dp(4));
+        row.setPadding(ui.dp(16), ui.dp(2), ui.dp(16), ui.dp(4));
 
         LinearLayout bar = new LinearLayout(host);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -337,7 +337,7 @@ final class UsageFilterView {
         clp.rightMargin = ui.dp(8);
         btn.addView(chip, clp);
 
-        TextView label = ui.text(display, 13f,
+        TextView label = ui.text(display, Ui.SP_BODY_LG,
                 picked ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE_VARIANT, false);
         label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
@@ -363,11 +363,11 @@ final class UsageFilterView {
         String display = (currentValue == null || currentValue.isEmpty()) ? allLabel : currentValue;
         boolean isProvider = "选择供应商".equals(title);
         int hue = isProvider ? Pastel.LAVENDER : Pastel.VIOLET;
-        TextView b = ui.text(display + "  \u25BE", 12.5f, M3.ON_SURFACE, false);
+        TextView b = ui.text(display + "  \u25BE", Ui.SP_BODY, M3.ON_SURFACE, false);
         b.setSingleLine(true);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(ui.dp(12), ui.dp(8), ui.dp(10), ui.dp(8));
+        b.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         // 加深底色（0x42≈26% → 0x75≈46%），并加 1dp 同色描边，浅色背景下边界更清楚
         b.setBackground(ui.roundStroke(Pastel.fill(host, hue, 0x75), 12f,
                 Pastel.fill(host, hue, 0x8C), 1f));
@@ -418,10 +418,10 @@ final class UsageFilterView {
         final Dialog dlg = new Dialog(host, R.style.Theme_Magpie_Sheet);
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         root.setBackground(ui.dialogBg());
 
-        TextView titleView = ui.text(title, 15, M3.ON_SURFACE, true);
+        TextView titleView = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         titleView.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(2));
         root.addView(titleView, wrap());
         TextView sub = ui.text("共 " + (labels.size() - 1) + " 项", 11,
@@ -450,7 +450,7 @@ final class UsageFilterView {
                 bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOWEST), 14, hair, 1f);
             }
             ui.clickable(item, bg);
-            item.setPadding(ui.dp(12), ui.dp(11), ui.dp(12), ui.dp(11));
+            item.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
 
             TextView label = on
                     ? ui.textColor(labels.get(i), 13, Pastel.fg(host, hue), true)
@@ -459,7 +459,7 @@ final class UsageFilterView {
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView tick = ui.text(on ? "\u2713" : "", 13,
+            TextView tick = ui.text(on ? "\u2713" : "", Ui.SP_BODY_LG,
                     M3.ON_PRIMARY_CONTAINER, true);
             item.addView(tick);
 
@@ -471,7 +471,7 @@ final class UsageFilterView {
             });
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ilp.bottomMargin = ui.dp(6);
+            ilp.bottomMargin = ui.dp(8);
             list.addView(item, ilp);
         }
         sc.addView(list, new ScrollView.LayoutParams(
@@ -492,6 +492,7 @@ final class UsageFilterView {
             w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.CENTER);
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 

@@ -3,7 +3,6 @@ package com.magpie.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.app.ProgressDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -72,7 +71,10 @@ import java.util.Set;
  * only polls a TCP port and loads an URL, so a newer magpie needs no change
  * to the wrapper.
  */
-public class MainActivity extends Activity implements MenuSheet.Host {
+public class MainActivity extends Activity implements MenuSheet.Host, ChromeLoginSheet.Host {
+
+    /** 上一次返回键的弹层判定还没回结果，挡住连按。 */
+    private boolean overlayBusy = false;
 
     private static final String TAG = "MagpieActivity";
 
@@ -123,6 +125,16 @@ public class MainActivity extends Activity implements MenuSheet.Host {
     private final Runnable releaseWebTask = this::releaseWebForBackground;
 
     // ------------------------------------------------------------------
+
+    /** 当前 APK 是否 debuggable（等价于 BuildConfig.DEBUG，手工构建也能用）。 */
+    private boolean isDebuggableBuild() {
+        try {
+            return (getApplicationInfo().flags
+                    & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Throwable t) {
+            return false;   // 拿不到就当发布版，宁可不给调试
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -575,6 +587,10 @@ public class MainActivity extends Activity implements MenuSheet.Host {
 
     @Override
     protected void onDestroy() {
+        // 诊断端口别攥着已销毁的 Activity（会连带整棵 View 树一起泄漏）
+        if (DiagServer.currentActivity == this) {
+            DiagServer.currentActivity = null;
+        }
         webReturnAt = System.currentTimeMillis();
         ui.removeCallbacks(releaseWebTask);
         ui.removeCallbacks(heartbeat);
@@ -583,10 +599,69 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         super.onDestroy();
     }
 
+    /** 关掉网页里的二级页面（#modal / 插件自带的弹层）。命中返回 true。 */
+    private static final String CLOSE_OVERLAY_JS =
+            "(function(){"
+                    // magpie 所有二级页面（供应商详情、模型设置、插件详情…）
+                    // 全部渲染进同一个静态容器 #modal，由 app.js 的 closeModal() 收尾。
+                    + "var m=document.getElementById('modal');"
+                    + "if(m&&!m.hidden){"
+                    // 用官方函数：它会加 .out 播退场动画、恢复背景、清表单状态、
+                    // 动画结束才 hidden=true。自己写 hidden 会留下 out 类和悬挂的
+                    // Promise，下次打开时状态互相打架。
+                    + "if(typeof closeModal==='function'){closeModal();return '1';}"
+                    + "m.hidden=true;return '1';}"
+                    // 插件自己造的弹层（不是 #modal）
+                    + "var d=document.querySelector('[role=\"dialog\"]:not([hidden]),"
+                    + "[aria-modal=\"true\"]');"
+                    + "if(!d||!d.getClientRects().length)return '0';"
+                    + "var b=d.querySelector('[aria-label*=\"关闭\"],[aria-label*=\"lose\"],"
+                    + "[data-close],button.close');"
+                    + "if(b){b.click();return '1';}"
+                    + "var all=d.querySelectorAll('button');"
+                    + "for(var i=0;i<all.length;i++){"
+                    + "if(/^(关闭|Close|取消|Cancel)$/.test(all[i].textContent.trim()))"
+                    + "{all[i].click();return '1';}}"
+                    + "return '0';})()";
+
+    /**
+     * 返回键：先试着关网页里的二级页面，没有才走 WebView 历史 / 退出。
+     *
+     * <p>为什么需要这段：magpie 的二级页面是单页状态（{@code #modal} 的显隐），
+     * 打开和关闭都<b>不产生浏览器历史条目</b>，于是 {@code web.canGoBack()} 是 false，
+     * 返回键直接落到 {@code super.onKeyDown} → Activity 关闭 → 退回原生界面。
+     * 用户看到的就是「弹层还开着，却跳回了 App 主界面」。
+     *
+     * <p>{@code evaluateJavascript} 是异步的，回调时 key 事件早已返回，所以这里
+     * 一律先 {@code return true} 拦下，等脚本告诉结果：没有弹层再自己补一次后退/退出。
+     */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) {
-            web.goBack();
+        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && !overlayBusy) {
+            overlayBusy = true;
+            try {
+                web.evaluateJavascript(CLOSE_OVERLAY_JS, v -> {
+                    overlayBusy = false;
+                    // evaluateJavascript 返回的是 JSON 字面量：关掉了是 "1"，没关是 "0"
+                    String r = v == null ? "" : v.trim().replace("\"", "");
+                    boolean closed = "1".equals(r);
+                    if (closed) {
+                        return;
+                    }
+                    if (web != null && web.canGoBack()) {
+                        web.goBack();
+                    } else {
+                        finish();
+                    }
+                });
+            } catch (Throwable t) {
+                overlayBusy = false;
+                if (web.canGoBack()) {
+                    web.goBack();
+                } else {
+                    finish();
+                }
+            }
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -622,6 +697,16 @@ public class MainActivity extends Activity implements MenuSheet.Host {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 PluginTools.onFolderPicked(this, data.getData(), this::styleDialog);
             }
+        } else if (requestCode == FileManager.REQ_IMPORT_FILE) {
+            if (resultCode == RESULT_OK && data != null) {
+                FileManager.onFilePicked(this, new Ui(this), data.getData());
+            }
+        } else if (requestCode == BackupCenter.REQ_RESTORE
+                || requestCode == BackupCenter.REQ_MAGPIE_RESTORE) {
+            // 备份恢复也要能在网页上发起：这两个面板现在就地弹在 MainActivity 上
+            if (resultCode == RESULT_OK && data != null) {
+                BackupCenter.onPicked(this, requestCode, resultCode, data);
+            }
         }
     }
 
@@ -647,6 +732,12 @@ public class MainActivity extends Activity implements MenuSheet.Host {
 
             @android.webkit.JavascriptInterface
             public void openE2SciLogin() {
+                // 桥方法必须自己校验来源：只看顶层 URL 不够，而且这个
+                // 方法原来一个校验都没有 —— 任何被当内部页加载的页面
+                // 都能借此拉起登录窗（S19）。
+                if (!bridgeAllowed()) {
+                    return;
+                }
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -811,26 +902,31 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
-                new AlertDialog.Builder(MainActivity.this)
+                AlertDialog alert = new AlertDialog.Builder(MainActivity.this)
                         .setTitle(view.getTitle())
                         .setMessage(message)
                         .setCancelable(false)
                         .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
                         .setOnCancelListener(d -> result.cancel())
-                        .show();
+                        .create();
+                // 和 onJsPrompt 一致：白底 + 发丝边 + 大圆角，不用系统默认直角框
+                Ui.style(MainActivity.this, alert);
+                alert.show();
                 return true;
             }
 
             @Override
             public boolean onJsConfirm(WebView view, String url, String message, JsResult result) {
-                new AlertDialog.Builder(MainActivity.this)
+                AlertDialog confirm = new AlertDialog.Builder(MainActivity.this)
                         .setTitle(view.getTitle())
                         .setMessage(message)
                         .setCancelable(false)
                         .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
                         .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
                         .setOnCancelListener(d -> result.cancel())
-                        .show();
+                        .create();
+                Ui.style(MainActivity.this, confirm);
+                confirm.show();
                 return true;
             }
 
@@ -938,7 +1034,12 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         // 只隐藏滚动条，不禁用网页及其嵌套列表的滚动（PR #4 的 ②，唯一直接可用的一条）。
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        WebView.setWebContentsDebuggingEnabled(true); // adb forward tcp:9222 tcp:9222, then chrome://inspect
+        // 只在 debuggable 构建里开远程调试。
+        // 原来无条件 true：release 包同样生效，只要接通一台已授权的 USB 电脑，
+        // 就能经 DevTools 对全部 WebView（后台 + 登录页共享同一 profile）
+        // 执行任意 JS、读 Cookie/localStorage，等于接管后台和第三方登录态。
+        // 本项目手工构建、没有 BuildConfig，所以直接读 ApplicationInfo 的标志。
+        WebView.setWebContentsDebuggingEnabled(isDebuggableBuild());
 
         if (saved != null && saved.containsKey("magpie_web_state")) {
             web.restoreState(saved);
@@ -1216,7 +1317,17 @@ public class MainActivity extends Activity implements MenuSheet.Host {
                 // 页面按 max(12px, env(right)) 只给右边加，内容就整体偏左。
                 // 只在「左右真的不等」时才加 .magpie-asym-fix 覆盖，正常机型一点不碰
                 // （否则会把网页自己的 16px 边距压成 12px——实测过）。
-                + "+'@media (max-width:760px){html.magpie-asym-fix body.web .view{padding-left:max(12px,env(safe-area-inset-left)) !important;padding-right:max(12px,env(safe-area-inset-left)) !important;}}';"
+                + "+'@media (max-width:760px){html.magpie-asym-fix body.web .view{padding-left:max(12px,env(safe-area-inset-left)) !important;padding-right:max(12px,env(safe-area-inset-left)) !important;}}'"
+                // 顶栏别被长内容挤成两行：允许收缩、强制单行内容区
+                + "+'body.web .top{min-width:0 !important;max-width:100% !important;}'"
+                + "+'body.web .top .brand{min-width:0 !important;}'"
+                + "+'body.web .top .actions{min-width:0 !important;max-width:100% !important;}'"
+                // 更新胶囊浮起来：下载标签再长也不会把顶栏撑成第二行
+                // （不加 pointer-events:none，保持可点）
+                + "+'body.web .update-wrap{position:fixed !important;left:50% !important;top:calc(env(safe-area-inset-top) + 6px) !important;transform:translateX(-50%) !important;z-index:60;min-width:0;max-width:min(86vw,560px);margin:0 !important;}'"
+                // 库 / 插件页的吸顶子标题：顶部那条半透明缝补成实色（只影响这两页）
+                + "+'body.web #view-library .lib-head,body.web #view-plugins .pm-head{position:sticky !important;top:0 !important;}'"
+                + "+'body.web #view-library .lib-head::before,body.web #view-plugins .pm-head::before{opacity:1 !important;top:-16px !important;bottom:-6px !important;background:var(--bg) !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}';"
                 + "document.head.appendChild(st);"
                 + "})();";
         try {
@@ -1294,8 +1405,22 @@ public class MainActivity extends Activity implements MenuSheet.Host {
 
     /** MenuSheet.Host：优先把动作交给存活的 NativeHome 实例；没有就带 extra 拉起它执行。 */
     @Override
+    /**
+     * 菜单动作的分发。
+     *
+     * <p><b>为什么要就地弹</b>：以前这里一律把动作转给 {@link NativeHome}
+     * （{@code cur.runMenuAction(...)}），而 NativeHome 通常还活着（只是被网页盖住），
+     * 于是它把面板弹在自己身上 —— 用户明明在看 magpie 网页，却被推回了原生界面。
+     *
+     * <p>现在先试「就地弹」：这些面板本身都是 {@code Dialog} / {@code SheetPanel}，
+     * 宿主只需要一个 {@code Activity}，用 MainActivity 完全够。只有真正要跳页面的
+     * （检查更新、更新设置）才转发给 NativeHome。
+     */
     public void onMenuAction(int group, int index, String title) {
         try {
+            if (showLocally(group, index, title)) {
+                return;
+            }
             NativeHome cur = NativeHome.CURRENT == null ? null : NativeHome.CURRENT.get();
             if (cur != null && !cur.isFinishing() && !cur.isDestroyed()) {
                 cur.runMenuAction(group, index, title);
@@ -1304,9 +1429,85 @@ public class MainActivity extends Activity implements MenuSheet.Host {
             Intent i = new Intent(this, NativeHome.class);
             i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             i.putExtra(NativeHome.EXTRA_RUN_MENU_ACTION, group * 1000 + index);
+            // 本进程签发一次性 nonce：NativeHome 是 LAUNCHER（必须 exported），
+            // 不校验的话任何本机 App 都能发这个 extra 触发菜单动作
+            i.putExtra(NativeHome.EXTRA_NONCE, NativeHome.issueNonce());
             startActivity(i);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * 能在网页上直接弹的面板就地弹掉。
+     *
+     * @return true = 已经就地处理；false = 这一项必须跳到原生页面
+     */
+    private boolean showLocally(int group, int index, String title) {
+        Ui u = new Ui(this);
+        switch (group) {
+            case 0: // 控制台
+                switch (index) {
+                    case 0:   // 赞赏作者
+                        DonateSheet.show(this, this::styleDialog);
+                        return true;
+                    case 2:   // 界面主题
+                        ThemeSheet.show(this, u);
+                        return true;
+                    default:
+                        return false;
+                }
+            case 2: // 插件
+                switch (index) {
+                    case 0:   // 导入本地插件（走系统文件夹选择器，回来由 onActivityResult 接）
+                        PluginTools.pickFolder(this);
+                        return true;
+                    case 1:   // 插件 Chrome 登录
+                        ChromeLoginSheet.show(this, u);
+                        return true;
+                    case 2:   // 文件与存储
+                        FileManager.open(this, u, FileManager.root(this));
+                        return true;
+                    case 3:   // 存储分析
+                        CacheCleaner.show(this, u);
+                        return true;
+                    default:
+                        return false;
+                }
+            case 7:   // 备份与恢复
+                BackupCenter.show(this, u, this);
+                return true;
+            case 8:   // 运行条件
+                RunConditions.show(this, u, this);
+                return true;
+            case 9:   // 后台保活中心
+                KeepAliveCenter.show(this, u, this);
+                return true;
+            case 10:  // MCP 技能服务
+                SkillMcpSheet.show(this, u);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // ChromeLoginSheet.Host：网页壳也能直接打开这三条登录通道
+    @Override
+    public void chromeLoginMarvis() {
+        PluginTools.promptMarvisCallback(this, new Ui(this), this::styleDialog);
+    }
+
+    @Override
+    public void chromeLoginE2Sci() {
+        startActivity(new Intent(this, WebLoginActivity.class)
+                .putExtra(WebLoginActivity.EXTRA_URL, WebLoginActivity.URL_E2SCI)
+                .putExtra(WebLoginActivity.EXTRA_PROVIDER, "e2sci"));
+    }
+
+    @Override
+    public void chromeLoginChatExcel() {
+        startActivity(new Intent(this, WebLoginActivity.class)
+                .putExtra(WebLoginActivity.EXTRA_URL, WebLoginActivity.URL_CHATEXCEL)
+                .putExtra(WebLoginActivity.EXTRA_PROVIDER, "chatexcel"));
     }
 
     /** JS 桥回调：内部页时直接打开 E2Sci 网页登录（MainActivity 不 finish，回来还在网页）。 */
@@ -1380,17 +1581,43 @@ public class MainActivity extends Activity implements MenuSheet.Host {
         return rest.toLowerCase();
     }
 
+    /**
+     * 网页桥的入口校验：只有「当前加载的页面确实是内部页」才受理。
+     *
+     * <p>只看 addJavascriptInterface 时的 URL 不行（之后可能跳走），必须
+     * 每次调用时现取 {@code web.getUrl()} 判断。
+     */
+    private boolean bridgeAllowed() {
+        try {
+            WebView w = web;
+            if (w == null) {
+                return false;
+            }
+            String u = w.getUrl();
+            return u != null && isInternal(u);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void openExternal(String url) {
         // 安全：外部链接只当普通 ACTION_VIEW「查看」处理。禁止 intent: 伪协议
         // 把任意 action/component/extras 透传给别的 App（intent-redirection）。
+        // http 明文链接先提示一句（NSC 为了局域网没法全域收紧）。
+        if (Warn.cleartext(url)) {
+            Toast.makeText(this, "注意：这是一个 http 明文链接，内容可能被同一网络的人篡改",
+                    Toast.LENGTH_LONG).show();
+        }
         try {
-            Intent i = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
-            if (i != null && (i.getAction() == null
-                    || Intent.ACTION_VIEW.equals(i.getAction()))) {
-                i.setAction(Intent.ACTION_VIEW);
-                i.setComponent(null);
-                i.setSelector(null);
-                i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent parsed = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+            // 只保留 data，其余一律丢掉重造：解析出来的 Intent 还可能带
+            // package / extras / categories，那就是「借本应用之手给别的
+            // App 塞参数」的路子（S20）。
+            if (parsed != null && (parsed.getAction() == null
+                    || Intent.ACTION_VIEW.equals(parsed.getAction()))
+                    && parsed.getData() != null) {
+                Intent i = new Intent(Intent.ACTION_VIEW, parsed.getData());
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
                 return;
             }
@@ -1445,26 +1672,46 @@ public class MainActivity extends Activity implements MenuSheet.Host {
             // gatewayIsOurs() 就是带 Cookie 打 /api/state 的鉴权校验，
             // key 被 syncKeyFromLine 对齐后它自然会变成 true。
             boolean portUp = false;
+            int foreignUid = -1;
             int keyWaited = 0;
             for (int i = 0; i < 400; i++) {
                 if (GatewayService.portOpen(host, port)) {
                     portUp = true;
-                    if (GatewayService.gatewayIsOursPublic(this, port)) {
-                        break;   // 端口通 + key 对得上：最理想，直接加载
+                    // 先确认「监听这个端口的是不是我们自己」，再决定要不要把 key 发过去。
+                    // 顺序反了就等于把 webKey 递给抢占者：本机任何 App 抢先在 3430
+                    // 上 listen，只要能回 200，这一步就会把密钥当 Cookie 发出去（S10）。
+                    int uid = GatewayService.listeningUid(port);
+                    int mine = android.os.Process.myUid();
+                    if (uid > 0 && uid != mine) {
+                        foreignUid = uid;
+                        break;
                     }
-                    // 端口通了但 key 还没对上（magpie 还没打印横幅）。最多再等约 6 秒，
-                    // 等不到就照常加载 —— 交给下面的登录页检测去自愈。
-                    // 不能无限等：万一端口被别的应用占着，gatewayIsOurs 每次都要等超时，
-                    // 一直等下去会让用户看到的是「网关未就绪」而不是真正的原因。
+                    if (GatewayService.gatewayIsOursPublic(this, port)) {
+                        break;   // 端口通 + 是我们的 + key 对得上：加载
+                    }
+                    // 端口是我们的但 key 还没对上（magpie 还没打印横幅）。
+                    // 等不到也不加载抢占页面 —— 只提示，由用户点重试。
                     if (++keyWaited >= 20) {
                         break;
                     }
                 }
                 GatewayService.sleep(300);
             }
-            final boolean go = portUp;
+            final boolean go = portUp && foreignUid < 0;
+            final int fUid = foreignUid;
             ui.post(() -> {
                 polling = false;
+                if (fUid > 0) {
+                    // 端口被别人占着：绝不把 key 发过去，也不加载那一页。
+                    statusTitle.setText("端口被占用");
+                    statusTitle.setTextColor(M3.current(this)[M3.ERROR]);
+                    Toast.makeText(this, "网页端口 " + port + " 被其他应用占用（uid "
+                                    + fUid + "），为安全不会把你的访问密钥发过去。"
+                                    + "请关掉那个应用后点重试",
+                            Toast.LENGTH_LONG).show();
+                    showStatus();
+                    return;
+                }
                 if (go) {
                     loadPage();
                 } else {

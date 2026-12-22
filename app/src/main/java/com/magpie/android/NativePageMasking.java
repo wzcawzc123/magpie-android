@@ -36,6 +36,24 @@ final class NativePageMasking extends NativePage {
     private LinearLayout summaryBody;
     private LinearLayout listBody;
     private final TextView[] dayBtns = new TextView[2];
+    @Override
+    void savePageState(android.os.Bundle out) {
+        out.putInt("days", days);
+        out.putString("mode", mode == null ? "" : mode);
+    }
+
+    @Override
+    void restorePageState(android.os.Bundle in) {
+        int d = in.getInt("days", 0);
+        if (d > 0) {
+            days = d;
+        }
+        String m = in.getString("mode");
+        if (m != null && !m.isEmpty()) {
+            mode = m;
+        }
+    }
+
     private int days = 7;
     /** 筛选状态：空串 = 不过滤。 */
     private String filterAgent = "";
@@ -184,9 +202,9 @@ final class NativePageMasking extends NativePage {
                     }
                     rebuildKeepingScroll(() -> {
                         content.removeAllViews();
-                        cacheHint = ui.text("缓存 · 更新中…", 10.5f,
+                        cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY,
                                 M3.ON_SURFACE_VARIANT, false);
-                        cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), 0);
+                        cacheHint.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), 0);
                         content.addView(cacheHint);
                         content.addView(summaryCard(cSumJson, cOn, null, cSettings));
                         if (cPm != null) {
@@ -199,16 +217,41 @@ final class NativePageMasking extends NativePage {
         }
         final boolean maskingHasCache = mHasCache;
 
-        MagpieApi.Result sum = MagpieApi.get(host,
-                    "/api/masking/summary?days=" + days, 6000, maskingHasCache ? 9000 : 15000);
-            MagpieApi.Result recs = MagpieApi.get(host,
-                    recordsQuery(20), 6000, maskingHasCache ? 9000 : 15000);
-            // 真实配对（agent → 模型）从记录里聚合，summary 只给两列独立排行
-            MagpieApi.Result pairSrc = MagpieApi.get(host,
-                    "/api/masking/records?limit=200", 6000, maskingHasCache ? 9000 : 20000);
-            MagpieApi.Result st = MagpieApi.stateLast(host);
-            // 本地模型状态（privacy-model）：现状、可选模型、下载进度
-            MagpieApi.Result pm = MagpieApi.get(host, "/api/privacy-model", 6000, maskingHasCache ? 9000 : 15000);
+        // 五路请求互相独立，原来串行发 —— 任一接口慢都会拖住整页更新。
+        // 改成并行：MagpieApi 的 PageCache 是按 key 分文件的，并发安全。
+        final int ms = maskingHasCache ? 9000 : 15000;
+        final MagpieApi.Result[] R = new MagpieApi.Result[5];
+        final String recsQ = recordsQuery(20);
+        Thread[] ts = new Thread[]{
+                new Thread(() -> R[0] = MagpieApi.get(host,
+                        "/api/masking/summary?days=" + days, 6000, ms), "mask-sum"),
+                new Thread(() -> R[1] = MagpieApi.get(host, recsQ, 6000, ms), "mask-recs"),
+                // 真实配对（agent → 模型）从记录里聚合，summary 只给两列独立排行
+                new Thread(() -> R[2] = MagpieApi.get(host,
+                        "/api/masking/records?limit=200", 6000,
+                        maskingHasCache ? 9000 : 20000), "mask-pair"),
+                new Thread(() -> R[3] = MagpieApi.stateLast(host), "mask-state"),
+                // 本地模型状态（privacy-model）：现状、可选模型、下载进度
+                new Thread(() -> R[4] = MagpieApi.get(host, "/api/privacy-model",
+                        6000, ms), "mask-pm"),
+        };
+        for (Thread t : ts) {
+            t.setDaemon(true);
+            t.start();
+        }
+        for (Thread t : ts) {
+            try {
+                t.join();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        MagpieApi.Result sum = R[0];
+        MagpieApi.Result recs = R[1];
+        MagpieApi.Result pairSrc = R[2];
+        MagpieApi.Result st = R[3];
+        MagpieApi.Result pm = R[4];
             JSONObject sumJson = sum.ok() ? sum.json() : null;
             JSONObject recJson = recs.ok() ? recs.json() : null;
             if (!sum.ok() && maskingHasCache) {
@@ -276,7 +319,7 @@ final class NativePageMasking extends NativePage {
         titles.addView(Pastel.sectionHeader(host, ui, R.drawable.ic_file_search,
                 "用本地模型查找", Pastel.VIOLET, null));
         TextView sub = ui.text("规则认不出的名字、地址和密码，由跑在本机的模型找出来",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         sub.setLayoutParams(ui.matchWrap(4));
         titles.addView(sub);
         head.addView(titles, ui.weight(1));
@@ -328,7 +371,7 @@ final class NativePageMasking extends NativePage {
             stateLine = modelName + " 未下载（开启时自动下载 "
                     + NativeData.bytes(total) + "）";
         }
-        TextView state = ui.text(stateLine, 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView state = ui.text(stateLine, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         state.setLineSpacing(ui.dp(1), 1f);
         state.setLayoutParams(ui.matchWrap(6));
         body.addView(state);
@@ -337,7 +380,7 @@ final class NativePageMasking extends NativePage {
         if (!curSupported && !curInstalled) {
             TextView fix = ui.text("如果网页上切不了模型（弹「此系统暂不支持」后" +
                             "选择器消失），在这里切换即可解开。",
-                    11.5f, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             fix.setLineSpacing(ui.dp(1), 1f);
             fix.setLayoutParams(ui.matchWrap(2));
             body.addView(fix);
@@ -365,7 +408,7 @@ final class NativePageMasking extends NativePage {
         if (on && !chosen) {
             TextView note = ui.text("开启的是默认模型（规则之外的补充）；"
                     + "只有在这里亲自开启后，请求才会等待本地模型。",
-                    11.5f, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             note.setLineSpacing(ui.dp(1), 1f);
             note.setLayoutParams(ui.matchWrap(6));
             body.addView(note);
@@ -394,7 +437,7 @@ final class NativePageMasking extends NativePage {
         GradientDrawable rb = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(selected ? M3.PRIMARY : M3.OUTLINE_VARIANT), 1);
         ui.glowCard(row, rb);
-        row.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         row.setLayoutParams(ui.matchWrap(6));
 
         LinearLayout texts = ui.column();
@@ -412,7 +455,7 @@ final class NativePageMasking extends NativePage {
             note = "未下载 · " + NativeData.bytes(NativeData.lng(m, "size"))
                     + " · 开启时自动下载";
         }
-        TextView s = ui.text(note, 11, !supported && !installed
+        TextView s = ui.text(note, Ui.SP_CAPTION, !supported && !installed
                 ? M3.ON_SURFACE_VARIANT : M3.ON_SURFACE_VARIANT, false);
         s.setLineSpacing(ui.dp(1), 1f);
         s.setLayoutParams(ui.matchWrap(2));
@@ -420,8 +463,8 @@ final class NativePageMasking extends NativePage {
         row.addView(texts, ui.weight(1));
 
         TextView pick = ui.text(selected ? "当前" : "切换",
-                12.5f, selected ? M3.ON_SURFACE_VARIANT : M3.PRIMARY, true);
-        pick.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6));
+                Ui.SP_BODY, selected ? M3.ON_SURFACE_VARIANT : M3.PRIMARY, true);
+        pick.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
         pick.setOnClickListener(v -> {
             if (!selected) {
                 actModel("pick", id);
@@ -474,7 +517,7 @@ final class NativePageMasking extends NativePage {
         summaryBody = body;
 
         if (why != null && sum == null) {
-            TextView e = ui.text("读不到脱敏汇总：" + why, 12, M3.ERROR, false);
+            TextView e = ui.text("读不到脱敏汇总：" + why, Ui.SP_BODY, M3.ERROR, false);
             e.setPadding(0, ui.dp(8), 0, 0);
             body.addView(e);
             return card;
@@ -491,7 +534,7 @@ final class NativePageMasking extends NativePage {
         TextView sub = ui.text(on
                         ? "每个请求离开这台手机前在本机脱敏，回复里再换回原样"
                         : "脱敏现在是关的：请求原样发往厂商",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         sub.setLayoutParams(ui.matchWrap(4));
         titles.addView(sub);
         head.addView(titles, ui.weight(1));
@@ -529,7 +572,7 @@ final class NativePageMasking extends NativePage {
         body.addView(head);
 
         // 标题旁的「脱敏设置」入口：点开设置面板（开关 + 脱敏词）
-        TextView settingsBtn = ui.text("脱敏设置 >", 12.5f, M3.PRIMARY, true);
+        TextView settingsBtn = ui.text("脱敏设置 >", Ui.SP_BODY, M3.PRIMARY, true);
         settingsBtn.setPadding(0, ui.dp(2), 0, 0);
         settingsBtn.setOnClickListener(v -> showMaskSettings());
         // 放在 head 下面一行右对齐，紧贴标题区
@@ -543,12 +586,12 @@ final class NativePageMasking extends NativePage {
         // 周期切换：7 天 / 30 天
         LinearLayout dayRow = ui.row();
         dayRow.setLayoutParams(ui.matchWrap(10));
-        dayRow.addView(ui.text("统计范围", 12, M3.ON_SURFACE_VARIANT, false), ui.weight(1));
+        dayRow.addView(ui.text("统计范围", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false), ui.weight(1));
         for (int i = 0; i < DAYS.length; i++) {
             final int idx = i;
-            TextView b = ui.text(DAYS[i] + " 天", 12, M3.ON_SURFACE_VARIANT, false);
+            TextView b = ui.text(DAYS[i] + " 天", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             b.setGravity(Gravity.CENTER);
-            b.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6));
+            b.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
             if (days == DAYS[idx]) {
                 b.setBackground(ui.roundStroke(ui.col(M3.PRIMARY_CONTAINER), 999,
                         ui.col(M3.PRIMARY), 1));
@@ -564,7 +607,7 @@ final class NativePageMasking extends NativePage {
             dayBtns[idx] = b;
             LinearLayout.LayoutParams blp = ui.wrap();
             if (i > 0) {
-                blp.leftMargin = ui.dp(6);
+                blp.leftMargin = ui.dp(8);
             }
             dayRow.addView(b, blp);
         }
@@ -574,7 +617,7 @@ final class NativePageMasking extends NativePage {
         TextView big = ui.text(NativeData.count(n), 40, M3.ON_SURFACE, true);
         big.setTypeface(Typeface.MONOSPACE);
         body.addView(big);
-        TextView cap = ui.text("处已脱敏", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView cap = ui.text("处已脱敏", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         cap.setPadding(0, 0, 0, ui.dp(2));
         body.addView(cap);
         LinearLayout meta = ui.row();
@@ -590,10 +633,10 @@ final class NativePageMasking extends NativePage {
             body.addView(barRow(dayArr));
             LinearLayout lbl = ui.row();
             TextView a = ui.text(firstDayLabel(dayArr), 10.5f, M3.ON_SURFACE_VARIANT, false);
-            a.setPadding(0, ui.dp(3), 0, 0);
+            a.setPadding(0, ui.dp(4), 0, 0);
             lbl.addView(a, ui.weight(1));
-            TextView b = ui.text("今天", 10.5f, M3.PRIMARY, true);
-            b.setPadding(0, ui.dp(3), 0, 0);
+            TextView b = ui.text("今天", Ui.SP_TINY, M3.PRIMARY, true);
+            b.setPadding(0, ui.dp(4), 0, 0);
             lbl.addView(b);
             body.addView(lbl);
         }
@@ -605,10 +648,10 @@ final class NativePageMasking extends NativePage {
                 && providers.length() > 0) {
             body.addView(ui.divider());
             body.addView(flowGraph(agents, providers));
-            TextView flowCap = ui.text("magpie 在这台手机上脱敏", 10.5f,
+            TextView flowCap = ui.text("magpie 在这台手机上脱敏", Ui.SP_TINY,
                     M3.ON_SURFACE_VARIANT, false);
             flowCap.setGravity(Gravity.CENTER);
-            flowCap.setPadding(0, ui.dp(6), 0, ui.dp(2));
+            flowCap.setPadding(0, ui.dp(8), 0, ui.dp(2));
             body.addView(flowCap);
         }
 
@@ -906,7 +949,7 @@ final class NativePageMasking extends NativePage {
         req.setOnClickListener(v -> { mode = "req"; refresh(true); });
         row1.addView(req);
         LinearLayout.LayoutParams rlp1 = (LinearLayout.LayoutParams) req.getLayoutParams();
-        rlp1.rightMargin = ui.dp(6);
+        rlp1.rightMargin = ui.dp(8);
         TextView val = modePill("按值", "val".equals(mode));
         val.setOnClickListener(v -> { mode = "val"; refresh(true); });
         row1.addView(val);
@@ -926,7 +969,7 @@ final class NativePageMasking extends NativePage {
                 refresh(true);
             });
             LinearLayout.LayoutParams blp = ui.wrap();
-            blp.leftMargin = ui.dp(10);
+            blp.leftMargin = ui.dp(12);
             row1.addView(b, blp);
         }
         hs1.addView(row1, new ViewGroup.LayoutParams(
@@ -944,7 +987,7 @@ final class NativePageMasking extends NativePage {
                 () -> pickFrom("agent"));
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.rightMargin = ui.dp(6);
+        dlp.rightMargin = ui.dp(8);
         row2.addView(agentDrop, dlp);
         TextView provDrop = dropdown("提供方: " + displayName(filterProvider, "provider"),
                 () -> pickFrom("provider"));
@@ -962,7 +1005,7 @@ final class NativePageMasking extends NativePage {
      * 选中 = 主色实心胶囊白字；未选中 = 白底描边胶囊深色字。字号加大更醒目。
      */
     private TextView modePill(String label, boolean on) {
-        TextView t = ui.text(label, 13, on ? M3.ON_PRIMARY : M3.ON_SURFACE, true);
+        TextView t = ui.text(label, Ui.SP_BODY_LG, on ? M3.ON_PRIMARY : M3.ON_SURFACE, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         if (on) {
@@ -976,7 +1019,7 @@ final class NativePageMasking extends NativePage {
 
     /** 筛选下拉按钮样式。 */
     private TextView dropdown(String label, Runnable onClick) {
-        TextView t = ui.text(label + " ▾", 13, M3.ON_SURFACE, false);
+        TextView t = ui.text(label + " ▾", Ui.SP_BODY_LG, M3.ON_SURFACE, false);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE), 999,
@@ -1019,7 +1062,7 @@ final class NativePageMasking extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
         root.addView(ui.text(kind.equals("agent") ? "选择智能体" : "选择提供方",
@@ -1031,16 +1074,16 @@ final class NativePageMasking extends NativePage {
             final String v = i < vals.size() ? vals.get(i) : "";
             String label = names.get(i);
             boolean selected = (kind.equals("agent") ? filterAgent : filterProvider).equals(v);
-            TextView row = ui.text(label, 15,
+            TextView row = ui.text(label, Ui.SP_TITLE,
                     selected ? M3.PRIMARY : M3.ON_SURFACE, selected);
-            row.setPadding(ui.dp(12), ui.dp(13), ui.dp(12), ui.dp(13));
+            row.setPadding(ui.dp(12), ui.dp(16), ui.dp(12), ui.dp(16));
             GradientDrawable rbg = ui.roundStroke(
                     selected ? ui.col(M3.PRIMARY_CONTAINER) : ui.pageBg(),
                     14, ui.col(M3.OUTLINE_VARIANT), 1);
             ui.clickable(row, rbg);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.setMargins(0, 0, 0, ui.dp(6));
+            rlp.setMargins(0, 0, 0, ui.dp(8));
             row.setOnClickListener(vv -> {
                 dlg.dismiss();
                 if (kind.equals("agent")) {
@@ -1065,6 +1108,7 @@ final class NativePageMasking extends NativePage {
             w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     Math.min(maxH, host.getResources().getDisplayMetrics().heightPixels));
         }
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 
@@ -1113,7 +1157,7 @@ final class NativePageMasking extends NativePage {
         JSONArray values = lastSummary == null ? null
                 : NativeData.arr(lastSummary, "values");
         if (values == null || values.length() == 0) {
-            TextView e = ui.text("还没有脱敏值。", 12, M3.ON_SURFACE_VARIANT, false);
+            TextView e = ui.text("还没有脱敏值。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             e.setPadding(0, ui.dp(8), 0, 0);
             list.addView(e);
             return list;
@@ -1148,7 +1192,7 @@ final class NativePageMasking extends NativePage {
             list.addView(valueRow(v, max, i + 1));
         }
         if (shown == 0) {
-            TextView e = ui.text("没有匹配当前筛选的值。", 12, M3.ON_SURFACE_VARIANT, false);
+            TextView e = ui.text("没有匹配当前筛选的值。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             e.setPadding(0, ui.dp(8), 0, 0);
             list.addView(e);
         }
@@ -1164,7 +1208,7 @@ final class NativePageMasking extends NativePage {
     private View valueRow(JSONObject v, long max, int index) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(2), ui.dp(7), ui.dp(2), ui.dp(7));
+        row.setPadding(ui.dp(2), ui.dp(8), ui.dp(2), ui.dp(8));
 
         TextView idx = ui.mono(String.format(java.util.Locale.US, "%02d", index),
                 10.5f, M3.ON_SURFACE_VARIANT);
@@ -1175,14 +1219,14 @@ final class NativePageMasking extends NativePage {
         // 形状摘要（首尾字符 + 长度），不显示原文
         String shape = maskShape(NativeData.str(v, "h", ""),
                 NativeData.lng(v, "len"));
-        TextView sh = ui.text(shape, 12, M3.ON_SURFACE, false);
+        TextView sh = ui.text(shape, Ui.SP_BODY, M3.ON_SURFACE, false);
         sh.setSingleLine(true);
         sh.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         row.addView(sh, ui.weight(1));
 
         TextView kind = ui.text(kindName(NativeData.str(v, "kind", "")), 10.5f,
                 M3.ON_SURFACE_VARIANT, false);
-        kind.setPadding(ui.dp(6), 0, 0, 0);
+        kind.setPadding(ui.dp(8), 0, 0, 0);
         row.addView(kind);
 
         // 比例条
@@ -1224,14 +1268,14 @@ final class NativePageMasking extends NativePage {
         LinearLayout head = ui.row();
         head.addView(ui.text(mode.equals("val") ? "按值" : "按请求", 15,
                 M3.ON_SURFACE, true), ui.weight(1));
-        head.addView(ui.text("最近 20 条", 11, M3.ON_SURFACE_VARIANT, false));
+        head.addView(ui.text("最近 20 条", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false));
         card.addView(head);
 
         // 筛选栏：按请求/按值 + 类型筛选 + 智能体/提供方下拉
         card.addView(filterBar());
 
         if (why != null && recs == null) {
-            TextView e = ui.text("读不到脱敏记录：" + why + "（点我重试）", 12,
+            TextView e = ui.text("读不到脱敏记录：" + why + "（点我重试）", Ui.SP_BODY,
                     M3.ERROR, false);
             e.setPadding(0, ui.dp(8), 0, 0);
             e.setOnClickListener(v -> refresh(true));
@@ -1243,7 +1287,7 @@ final class NativePageMasking extends NativePage {
             return card;
         }
         if (recs == null || recs.length() == 0) {
-            TextView e = ui.text("还没有脱敏记录。", 12, M3.ON_SURFACE_VARIANT, false);
+            TextView e = ui.text("还没有脱敏记录。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             e.setPadding(0, ui.dp(8), 0, 0);
             card.addView(e);
             return card;
@@ -1258,14 +1302,89 @@ final class NativePageMasking extends NativePage {
             String day = dayName(timeOf(r));
             if (!day.equals(lastDay)) {
                 lastDay = day;
-                TextView g = ui.text(day, 12, M3.ON_SURFACE_VARIANT, true);
-                g.setPadding(ui.dp(2), ui.dp(10), 0, ui.dp(4));
+                TextView g = ui.text(day, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, true);
+                g.setPadding(ui.dp(2), ui.dp(12), 0, ui.dp(4));
                 card.addView(g);
             }
             card.addView(recordRow(r));
         }
+
+        // 「加载更早」：more/lastKey 原来是只赋值不使用的死字段。
+        // 后端分页参数是 before=<最旧一条的 key>（实测有效）。
+        if (more && !lastKey.isEmpty()) {
+            card.addView(loadMoreButton());
+        }
         return card;
     }
+
+    /** 正在加载更早的记录（防重复点）。 */
+    private boolean loadingMore;
+
+    /** 把「加载更早」按钮换成新的批次，并更新游标。 */
+    private View loadMoreButton() {
+        final TextView btn = ui.text("加载更早的记录", Ui.SP_BODY, M3.PRIMARY, true);
+        btn.setGravity(android.view.Gravity.CENTER);
+        btn.setPadding(0, ui.dp(14), 0, ui.dp(6));
+        btn.setOnClickListener(v -> {
+            if (loadingMore) {
+                return;
+            }
+            loadingMore = true;
+            final String before = lastKey;
+            btn.setText("读取中…");
+            btn.setEnabled(false);
+            host.bg(() -> {
+                String q = recordsQuery(20) + "&before="
+                        + android.net.Uri.encode(before);
+                MagpieApi.Result r = MagpieApi.get(host, q, 6000, 15000);
+                host.post(() -> {
+                    loadingMore = false;
+                    if (!r.ok() || r.json() == null) {
+                        btn.setText("加载更早的记录");
+                        btn.setEnabled(true);
+                        toast("读取更早的记录失败：" + r.why());
+                        return;
+                    }
+                    JSONArray batch = NativeData.arr(r.json(), "records");
+                    int n = batch == null ? 0 : batch.length();
+                    if (n == 0) {
+                        // 没有更早的了：按钮消失
+                        View parent = (View) btn.getParent();
+                        if (parent instanceof LinearLayout) {
+                            ((LinearLayout) parent).removeView(btn);
+                        }
+                        lastKey = "";
+                        more = false;
+                        return;
+                    }
+                    // 更新游标：取这一批里最旧的一条
+                    lastKey = NativeData.str(NativeData.at(batch, n - 1), "key", "");
+                    more = r.json().optBoolean("more", false);
+
+                    android.view.ViewGroup parent = (android.view.ViewGroup) btn.getParent();
+                    if (parent == null) {
+                        return;
+                    }
+                    int at = parent.indexOfChild(btn);
+                    for (int i = 0; i < n; i++) {
+                        JSONObject rr = NativeData.at(batch, i);
+                        if (rr == null) {
+                            continue;
+                        }
+                        parent.addView(recordRow(rr), at + i);
+                    }
+                    if (!more || lastKey.isEmpty()) {
+                        parent.removeView(btn);
+                    } else {
+                        btn.setText("加载更早的记录");
+                        btn.setEnabled(true);
+                    }
+                });
+            });
+        });
+        return btn;
+    }
+
 
     private String dayName(long t) {
         if (t <= 0) {
@@ -1281,10 +1400,10 @@ final class NativePageMasking extends NativePage {
         GradientDrawable bg = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.glowCard(card, bg);
-        card.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = ui.dp(7);
+        lp.bottomMargin = ui.dp(8);
         card.setLayoutParams(lp);
 
         // 第一行：时间 | agent → provider | 主类型胶囊 | 数量 >>
@@ -1328,7 +1447,7 @@ final class NativePageMasking extends NativePage {
         TextView pill = ui.text(blocked ? "已拦截" : kindName(topKind) + " ×" + topN,
                 10.5f, blocked ? M3.ON_ERROR_CONTAINER : M3.ON_SURFACE, false);
         pill.setGravity(Gravity.CENTER);
-        pill.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
+        pill.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
         int dotColor = blocked ? ui.col(M3.ERROR)
                 : "secret".equalsIgnoreCase(topKind) ? 0xFF2E7D32
                 : "email".equalsIgnoreCase(topKind) ? 0xFF1565C0
@@ -1342,7 +1461,7 @@ final class NativePageMasking extends NativePage {
         pill.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 999));
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = ui.dp(6);
+        plp.leftMargin = ui.dp(8);
         l1.addView(pill, plp);
 
         l1.addView(ui.text(String.valueOf(NativeData.lng(r, "n")), 12.5f,
@@ -1352,13 +1471,13 @@ final class NativePageMasking extends NativePage {
         // 第二行：模型名（网页版这行只有模型）
         String model = NativeData.str(r, "model", "");
         if (!model.isEmpty()) {
-            TextView m = ui.text(model, 11, M3.ON_SURFACE_VARIANT, false);
+            TextView m = ui.text(model, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             m.setSingleLine(true);
             m.setEllipsize(TextUtils.TruncateAt.END);
             m.setLayoutParams(ui.matchWrap(2));
             card.addView(m);
         } else if (blocked) {
-            TextView m = ui.text("请求被拦下，没有发给厂商", 11,
+            TextView m = ui.text("请求被拦下，没有发给厂商", Ui.SP_CAPTION,
                     M3.ON_SURFACE_VARIANT, false);
             m.setLayoutParams(ui.matchWrap(2));
             card.addView(m);
@@ -1475,16 +1594,16 @@ final class NativePageMasking extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
-        root.addView(ui.text("脱敏详情", 21, M3.ON_SURFACE, true));
+        root.addView(ui.text("脱敏详情", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView sub = ui.text(
                 NativeData.pretty(NativeData.str(r, "agent", "")) + " → "
                         + (NativeData.str(r, "provider", "").isEmpty()
                         ? "厂商" : NativeData.pretty(NativeData.str(r, "provider", ""))),
                 12.5f, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView sc = new ScrollView(host);
@@ -1495,7 +1614,7 @@ final class NativePageMasking extends NativePage {
         root.addView(sc, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView loading = ui.text("正在读取原文…", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView loading = ui.text("正在读取原文…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         body.addView(loading);
 
         dlg.setContentView(root);
@@ -1510,35 +1629,163 @@ final class NativePageMasking extends NativePage {
         dlg.show();
 
         host.bg(() -> {
+            // 路由是单数 /api/masking/record，参数 key=<记录 key>。
+            // 以前写的是 /api/masking/sent —— 那条路由在当前内核里不再注册，
+            // 请求一律 404「page not found」，弹层只剩一句「读不到厂商收到的内容」。
+            // 实测对照：record?key=<真实key> → 200；sent / id= / record= → 全部 404。
             MagpieApi.Result sent = MagpieApi.get(host,
-                    "/api/masking/sent?key=" + android.net.Uri.encode(key),
+                    "/api/masking/record?key=" + android.net.Uri.encode(key),
                     8000, 15000);
-            String shown = null;
-            if (sent.ok() && sent.body != null) {
-                try {
-                    JSONObject o = new JSONObject(sent.body);
-                    shown = o.has("body") ? o.getString("body") : sent.body;
-                } catch (Exception ignored) {
-                    shown = sent.body;
-                }
-            }
-            final String fShown = shown == null ? null
-                    : (shown.length() > 4000
-                    ? shown.substring(0, 4000) + "\n…（已截断，网页里可看全文）" : shown);
+            final JSONObject rec = sent.ok() ? sent.json() : null;
             final String err = sent.ok() ? null : sent.why();
             host.post(() -> {
                 body.removeAllViews();
-                if (fShown == null) {
-                    body.addView(ui.text("读不到厂商收到的内容：" + err, 12, M3.ERROR, false));
+                if (rec == null) {
+                    body.addView(ui.text("读不到这条记录：" + err, Ui.SP_BODY, M3.ERROR, false));
                     return;
                 }
-                body.addView(ui.text("厂商看到的样子（已脱敏）", 13.5f, M3.ON_SURFACE, true));
-                TextView t = ui.mono(fShown, 10.5f, M3.ON_SURFACE_VARIANT);
-                t.setTextIsSelectable(true);
-                t.setLayoutParams(ui.matchWrap(8));
-                body.addView(t);
+                renderDetail(body, rec);
             });
         });
+    }
+
+    /**
+     * 按网页版「脱敏详情」的排版渲染一条记录。
+     *
+     * <p>数据来自 {@code GET /api/masking/record?key=}：只有元数据，没有原文 ——
+     * 原文只在内核内存里，重启即失，磁盘只留种类、长度和开头几个字。
+     * 所以这里不做「还原原文」，而是把每条被替换的值列出来。
+     *
+     * <p>字段语义（来自接口实测）：{@code p}=占位符 {@code k}=种类 {@code b}=查找方式
+     * {@code h}=开头字符 {@code l}=长度 {@code n}=出现次数 {@code known}=是否已确认。
+     */
+    private void renderDetail(LinearLayout body, JSONObject rec) {
+        JSONArray vals = rec.optJSONArray("values");
+        int total = vals == null ? 0 : vals.length();
+
+        // 顶部一行小字：这条请求什么时候、走哪个路由
+        TextView meta = ui.text("发现 " + total + " 个值 · 耗时 "
+                + NativeData.str(rec, "took", "0") + " ms", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        meta.setPadding(ui.dp(4), 0, 0, ui.dp(12));
+        body.addView(meta);
+
+        if (total == 0) {
+            body.addView(ui.text("这条请求没有需要脱敏的内容。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false));
+            return;
+        }
+
+        for (int i = 0; i < total; i++) {
+            JSONObject v = vals.optJSONObject(i);
+            if (v == null) {
+                continue;
+            }
+            body.addView(valueCard(v));
+        }
+
+        TextView foot = ui.text(
+                "原值只存在这台手机的内存里，magpie 重启后就没有了。"
+                        + "磁盘上的记录只留下种类、长度和开头几个字。",
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        foot.setLineSpacing(ui.dp(2), 1f);
+        LinearLayout.LayoutParams flp = ui.matchWrap(14);
+        foot.setLayoutParams(flp);
+        body.addView(foot);
+    }
+
+    /** 一条被替换的值：分类点 + 打码预览 → 占位符，下面挂「查找方式 / 出现次数」。 */
+    private View valueCard(JSONObject v) {
+        LinearLayout card = ui.column();
+        card.setBackground(ui.card(16));
+        card.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+
+        // 第一行：分类圆点 + 分类名 + 右侧次数
+        LinearLayout head = ui.row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(host);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(kindColor(NativeData.str(v, "k", "")));
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(9), ui.dp(9));
+        dlp.rightMargin = ui.dp(8);
+        head.addView(dot, dlp);
+        head.addView(ui.text(kindName(NativeData.str(v, "k", "")), 12.5f,
+                M3.ON_SURFACE, true));
+        TextView cnt = ui.text("×" + NativeData.str(v, "n", "1"), 11,
+                M3.ON_SURFACE_VARIANT, false);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cnt.setGravity(Gravity.END);
+        head.addView(cnt, clp);
+        card.addView(head);
+
+        // 第二行：打码后的样子 → 占位符（等宽字体，和网页一致）
+        String head1 = NativeData.str(v, "h", "");
+        int len = 0;
+        try {
+            len = Integer.parseInt(NativeData.str(v, "l", "0"));
+        } catch (Throwable ignored) {
+        }
+        StringBuilder masked = new StringBuilder(head1);
+        for (int i = 0; i < Math.max(0, Math.min(len, 12)); i++) {
+            masked.append('•');
+        }
+        String arrow = masked + "  →  " + NativeData.str(v, "p", "");
+        TextView line = ui.mono(arrow, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT);
+        line.setTextIsSelectable(true);
+        line.setPadding(0, ui.dp(8), 0, ui.dp(8));
+        card.addView(line);
+
+        // 第三行：查找方式 + 出现次数
+        LinearLayout facts = ui.row();
+        facts.setGravity(Gravity.CENTER_VERTICAL);
+        facts.addView(ui.text("查找方式  ", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false));
+        facts.addView(ui.text(byLabel(NativeData.str(v, "b", "")), 10.5f,
+                M3.ON_SURFACE, false));
+        facts.addView(ui.text("   出现 ", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false));
+        facts.addView(ui.text(NativeData.str(v, "n", "1") + " 次", 10.5f,
+                M3.ON_SURFACE, false));
+        card.addView(facts);
+
+        LinearLayout.LayoutParams cardLp = ui.matchWrap(10);
+        card.setLayoutParams(cardLp);
+        return card;
+    }
+
+    /** 分类对应的圆点颜色：和网页版一致的四色。 */
+    private int kindColor(String k) {
+        switch (k == null ? "" : k.toLowerCase()) {
+            case "email":
+                return 0xFFE8A33D;
+            case "password":
+            case "token":
+            case "key":
+                return 0xFF2E9E6B;
+            case "phone":
+                return 0xFF3B82C4;
+            case "id":
+            case "idcard":
+            case "card":
+            case "bankcard":
+                return 0xFFC4553B;
+            default:
+                return 0xFF8A8A8A;
+        }
+    }
+
+    /** 「按什么找到的」：rule=规则，model=本地模型，known=历史确认过的值。 */
+    private String byLabel(String b) {
+        switch (b == null ? "" : b.toLowerCase()) {
+            case "rule":
+                return "规则";
+            case "model":
+                return "本地模型";
+            case "known":
+            case "value":
+                return "已知的值";
+            default:
+                return b == null || b.isEmpty() ? "规则" : b;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1560,13 +1807,13 @@ final class NativePageMasking extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
-        root.addView(ui.text("脱敏设置", 21, M3.ON_SURFACE, true));
-        TextView sub = ui.text("改完立刻保存到 magpie，下一个请求就生效", 12,
+        root.addView(ui.text("脱敏设置", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
+        TextView sub = ui.text("改完立刻保存到 magpie，下一个请求就生效", Ui.SP_BODY,
                 M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), ui.dp(2), 0, ui.dp(12));
         root.addView(sub);
 
         // 总闸关着时：顶部一条提示 + 所有子开关保存动作直接拦下
@@ -1580,11 +1827,11 @@ final class NativePageMasking extends NativePage {
         LinearLayout rows = ui.column();
         root.addView(rows);
 
-        TextView status = ui.text("", 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView status = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         status.setPadding(ui.dp(4), ui.dp(8), 0, 0);
 
         // 先拉当前 settings，再画
-        TextView loading = ui.text("正在读取设置…", 12, M3.ON_SURFACE_VARIANT, false);
+        TextView loading = ui.text("正在读取设置…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         rows.addView(loading);
 
         dlg.setContentView(root);
@@ -1609,7 +1856,7 @@ final class NativePageMasking extends NativePage {
             host.post(() -> {
                 rows.removeAllViews();
                 if (fSettings == null) {
-                    TextView e = ui.text("读不到设置：" + err, 12, M3.ERROR, false);
+                    TextView e = ui.text("读不到设置：" + err, Ui.SP_BODY, M3.ERROR, false);
                     e.setPadding(0, ui.dp(8), 0, 0);
                     rows.addView(e);
                     return;
@@ -1637,11 +1884,11 @@ final class NativePageMasking extends NativePage {
         // ---- 脱敏词 ----
         LinearLayout wordsHead = ui.row();
         LinearLayout.LayoutParams hlp = ui.matchWrap(10);
-        hlp.topMargin = ui.dp(10);
+        hlp.topMargin = ui.dp(12);
         wordsHead.setLayoutParams(hlp);
         LinearLayout wt = ui.column();
-        wt.addView(ui.text("脱敏词", 13.5f, M3.ON_SURFACE, true));
-        TextView wh = ui.text("不想让厂商看到的词，发出去前换掉，回复里还原", 11,
+        wt.addView(ui.text("脱敏词", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView wh = ui.text("不想让厂商看到的词，发出去前换掉，回复里还原", Ui.SP_CAPTION,
                 M3.ON_SURFACE_VARIANT, false);
         wt.addView(wh);
         wordsHead.addView(wt, ui.weight(1));
@@ -1662,7 +1909,7 @@ final class NativePageMasking extends NativePage {
         ibg.setCornerRadius(ui.dp(12));
         ibg.setStroke(ui.dp(1), ui.col(M3.OUTLINE_VARIANT));
         input.setBackground(ibg);
-        input.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        input.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams ilp = ui.matchWrap(6);
         input.setLayoutParams(ilp);
         input.setVisibility(android.view.View.GONE);
@@ -1674,8 +1921,8 @@ final class NativePageMasking extends NativePage {
             wordList.removeAllViews();
             org.json.JSONArray words = settings.optJSONArray("redactWords");
             if (words == null || words.length() == 0) {
-                TextView none = ui.text("还没有脱敏词", 12, M3.ON_SURFACE_VARIANT, false);
-                none.setPadding(ui.dp(4), ui.dp(6), 0, ui.dp(6));
+                TextView none = ui.text("还没有脱敏词", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+                none.setPadding(ui.dp(4), ui.dp(8), 0, ui.dp(8));
                 wordList.addView(none);
                 return;
             }
@@ -1690,11 +1937,11 @@ final class NativePageMasking extends NativePage {
                 row.setPadding(ui.dp(12), ui.dp(8), ui.dp(8), ui.dp(8));
                 LinearLayout.LayoutParams rlp = ui.matchWrap(4);
                 row.setLayoutParams(rlp);
-                TextView tv = ui.text(word, 12.5f, M3.ON_SURFACE, false);
+                TextView tv = ui.text(word, Ui.SP_BODY, M3.ON_SURFACE, false);
                 tv.setSingleLine(true);
                 tv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
                 row.addView(tv, ui.weight(1));
-                TextView del = ui.text("删除", 11.5f, M3.ERROR, true);
+                TextView del = ui.text("删除", Ui.SP_CAPTION, M3.ERROR, true);
                 del.setPadding(ui.dp(8), ui.dp(4), ui.dp(4), ui.dp(4));
                 del.setOnClickListener(v -> {
                     org.json.JSONArray next = new org.json.JSONArray();
@@ -1759,13 +2006,13 @@ final class NativePageMasking extends NativePage {
         GradientDrawable rb = ui.glowStroke(ui.pageBg(), 16,
                 ui.col(M3.OUTLINE_VARIANT), 1);
         ui.glowCard(row, rb);
-        row.setPadding(ui.dp(14), ui.dp(11), ui.dp(14), ui.dp(11));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         LinearLayout.LayoutParams lp = ui.matchWrap(8);
         row.setLayoutParams(lp);
 
         LinearLayout texts = ui.column();
-        texts.addView(ui.text(title, 14, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLineSpacing(ui.dp(1), 1f);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);

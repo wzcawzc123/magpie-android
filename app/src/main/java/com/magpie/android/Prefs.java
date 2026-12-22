@@ -62,6 +62,15 @@ public final class Prefs {
     public static final String THEME_MODE = "theme_mode";
     /** 界面风格下标：0=经典，1=紧凑（对应 M3.THEMES）。 */
     public static final String THEME_STYLE = "theme_style";
+    /** 极简模式：true = 独立四页极简界面（下次启动生效）。 */
+    public static final String MINIMAL_MODE = "minimal_mode";
+    /** 本机 MCP 技能服务开关（默认关闭）与访问 token。 */
+    public static final String SKILL_MCP_ENABLED = "skill_mcp_enabled";
+    public static final String SKILL_MCP_TOKEN = "skill_mcp_token";
+    /** 费用显示的币种符号：0 = $（美元），1 = ¥（人民币）。只换符号不改数值。 */
+    public static final String CURRENCY = "currency_symbol";
+    /** 按压缩动的触感反馈：默认开。有人不喜欢震动，给个总开关。 */
+    public static final String HAPTIC = "haptic_feedback";
     /** 脱敏总开关（壳自己的闸）：false = 已把三个子开关全写 false 到 magpie。 */
     public static final String MASK_MASTER = "mask_master";
     /** 关总闸前对 redact/redactPersonal/redactWords/redactKinds 的快照（JSON），恢复用。 */
@@ -80,6 +89,115 @@ public final class Prefs {
 
     public static void setGatewayOn(Context ctx, boolean on) {
         sp(ctx).edit().putBoolean(GATEWAY_ON, on).apply();
+    }
+
+    /**
+     * 「控制后台跳转浏览器」开关。
+     *
+     * <p>为什么有这个：magpie 的后台页是个网页。旧版系统 WebView
+     * （安卓 12 以下、组件常年不更新）在渲染它时会出现底部按钮挤成一行、
+     * 文字截断之类的排版问题，而同一个地址用系统浏览器打开就正常。
+     * 之前试图在壳里修 WebView 的设置，实测无效（宽度和指针识别都正常，
+     * 是页面自身的渲染差异），所以改成给用户一个逃生口：
+     * 打开后所有「打开控制后台」的操作都交给系统浏览器。
+     */
+    private static final String BACKEND_IN_BROWSER = "backend_in_browser";
+
+    public static boolean backendInBrowser(Context ctx) {
+        return sp(ctx).getBoolean(BACKEND_IN_BROWSER, false);
+    }
+
+    public static void setBackendInBrowser(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(BACKEND_IN_BROWSER, on).apply();
+    }
+
+    /**
+     * 诊断端口的独立密钥。
+     *
+     * <p>为什么不复用 webKey：DiagServer 有 {@code /exec}（能执行 sh 命令），
+     * 而 webKey 会出现在网页 URL 里，截图、分享链接、日志都可能带出去。
+     * 一把钥匙同时开「看后台」和「执行命令」两扇门，泄漏代价太大。
+     * 这里给它一把独立的随机 key，首次使用时生成。
+     */
+    private static final String DIAG_KEY = "diag_key";
+
+    public static String diagKey(Context ctx) {
+        String k = sp(ctx).getString(DIAG_KEY, "");
+        if (k != null && k.length() >= 16) {
+            return k;
+        }
+        // 生成随机 16 字节 hex
+        StringBuilder sb = new StringBuilder();
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        byte[] b = new byte[16];
+        rnd.nextBytes(b);
+        for (byte x : b) {
+            sb.append(String.format("%02x", x));
+        }
+        k = sb.toString();
+        sp(ctx).edit().putString(DIAG_KEY, k).apply();
+        return k;
+    }
+
+    /** 重置诊断密钥（旧的立即失效）。 */
+    public static String rotateDiagKey(Context ctx) {
+        StringBuilder sb = new StringBuilder();
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        byte[] b = new byte[16];
+        rnd.nextBytes(b);
+        for (byte x : b) {
+            sb.append(String.format("%02x", x));
+        }
+        String k = sb.toString();
+        sp(ctx).edit().putString(DIAG_KEY, k).apply();
+        return k;
+    }
+
+    /** /exec 的临时开关（epoch 毫秒；0 表示关闭）。 */
+    private static final String DIAG_EXEC_UNTIL = "diag_exec_until";
+
+    public static boolean diagExecEnabled(Context ctx) {
+        return System.currentTimeMillis() < sp(ctx).getLong(DIAG_EXEC_UNTIL, 0L);
+    }
+
+    /** 打开 /exec 10 分钟。 */
+    public static void enableDiagExec(Context ctx, long minutes) {
+        sp(ctx).edit().putLong(DIAG_EXEC_UNTIL,
+                System.currentTimeMillis() + minutes * 60_000L).apply();
+    }
+
+    public static void disableDiagExec(Context ctx) {
+        sp(ctx).edit().putLong(DIAG_EXEC_UNTIL, 0L).apply();
+    }
+
+    /** 触感反馈开关，默认开。 */
+    public static boolean hapticOn(Context ctx) {
+        return sp(ctx).getBoolean(HAPTIC, true);
+    }
+
+    public static void setHapticOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(HAPTIC, on).apply();
+        NativeData.setHapticEnabled(on);
+    }
+
+    /** 启动时把开关灌进 NativeData（静态字段，进程重建会丢）。 */
+    public static void applyHaptic(Context ctx) {
+        NativeData.setHapticEnabled(hapticOn(ctx));
+    }
+
+    /** 币种符号：0 = $，1 = ¥。默认 $（内核计价本来就是美元）。 */
+    public static int currencyMode(Context ctx) {
+        return sp(ctx).getInt(CURRENCY, 0);
+    }
+
+    public static void setCurrencyMode(Context ctx, int mode) {
+        sp(ctx).edit().putInt(CURRENCY, mode).apply();
+        NativeData.setCurrency(mode == 1 ? "¥" : "$");
+    }
+
+    /** 启动时把持久化的币种灌进 NativeData（那边是静态字段，进程重建会丢）。 */
+    public static void applyCurrency(Context ctx) {
+        NativeData.setCurrency(currencyMode(ctx) == 1 ? "¥" : "$");
     }
 
     public static int themeMode(Context ctx) {
@@ -105,6 +223,34 @@ public final class Prefs {
     public static void setThemeStyle(Context ctx, int i) {
         int v = i < 0 || i >= M3.THEMES.length ? M3.DEFAULT_THEME : i;
         sp(ctx).edit().putInt(THEME_STYLE, v).apply();
+    }
+
+    /** 是否启用极简模式（独立四页界面）。改动后需重启 App 生效。 */
+    public static boolean minimalMode(Context ctx) {
+        return sp(ctx).getBoolean(MINIMAL_MODE, false);
+    }
+
+    public static void setMinimalMode(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(MINIMAL_MODE, on).apply();
+    }
+
+    /** MCP 技能服务是否开启。 */
+    public static boolean skillMcpEnabled(Context ctx) {
+        return sp(ctx).getBoolean(SKILL_MCP_ENABLED, false);
+    }
+
+    public static void setSkillMcpEnabled(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(SKILL_MCP_ENABLED, on).apply();
+    }
+
+    /** MCP 服务访问 token（首次取用时生成 32 位十六进制）。 */
+    public static synchronized String skillMcpToken(Context ctx) {
+        String t = sp(ctx).getString(SKILL_MCP_TOKEN, "");
+        if (t == null || t.length() < 16) {
+            t = java.util.UUID.randomUUID().toString().replace("-", "");
+            sp(ctx).edit().putString(SKILL_MCP_TOKEN, t).apply();
+        }
+        return t;
     }
 
     /** 脱敏总闸：true=正常（各子开关自己说话），false=已整体关闭。默认 true。 */
@@ -354,10 +500,14 @@ public final class Prefs {
     }
 
     public static void setShellMirror(Context ctx, String prefix) {
-        if (prefix == null) {
-            prefix = "";
+        String p = prefix == null ? "" : prefix.trim();
+        // 只接受 https：更新包是要装到设备上的可执行内容，明文源等于把
+        // 安装权交给同网段任何人。非 https 直接存空，等于直连官方源。
+        if (!p.isEmpty()
+                && !p.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            p = "";
         }
-        sp(ctx).edit().putString(SHELL_MIRROR, prefix).apply();
+        sp(ctx).edit().putString(SHELL_MIRROR, p).apply();
     }
 
     /** 用户手动添加的镜像前缀。 */
@@ -403,13 +553,27 @@ public final class Prefs {
 
     private static final String MENU_EXTRA = "menu_extra";
 
-    /** 已经勾上要显示在菜单里的额外项（key 见 MenuCatalog）。 */
+    /** 已经勾上要显示在菜单里的额外项（key 见 MenuAllSheet）。 */
     public static Set<String> menuExtra(Context ctx) {
         return new HashSet<>(sp(ctx).getStringSet(MENU_EXTRA, new HashSet<String>()));
     }
 
+    /**
+     * 用户有没有真的去「自定义菜单」里保存过。
+     *
+     * <p>为什么要单独记：集合本身为空有两种含义 ——「从没选过」和「主动全部取消」。
+     * 只看集合空就回退默认值的话，用户把「关于/新手引导」都取消掉之后，一保存
+     * 又被塞回来，等于取消不掉。
+     */
+    public static boolean menuExtraChosen(Context ctx) {
+        return sp(ctx).getBoolean("menu_extra_chosen", false);
+    }
+
     public static void setMenuExtra(Context ctx, Set<String> keys) {
-        sp(ctx).edit().putStringSet(MENU_EXTRA, new HashSet<>(keys)).apply();
+        sp(ctx).edit()
+                .putStringSet(MENU_EXTRA, new HashSet<>(keys))
+                .putBoolean("menu_extra_chosen", true)
+                .apply();
     }
 
     /** 是否已经把 magpie 自带的自动更新关掉（只做一次）。 */
@@ -430,6 +594,176 @@ public final class Prefs {
     public static final int BALL_ICON_DEFAULT = 0;
     public static final int BALL_ICON_CUSTOM = 1;
     public static final int BALL_ICON_TRANSPARENT = 2;
+
+    // ------------------------------------------------------------------
+    // 运行健康（被杀 / 冻结检测）
+    // ------------------------------------------------------------------
+
+    /**
+     * 网关掉线弹层（被系统清掉 / 回到前台没在运行）。
+     *
+     * <p>{@link #keepAliveTipOn} 是保活中心里的总开关；
+     * 「今天点过知道了」记在 {@code keepalive_tip_day}（yyyyMMdd）。两者任一命中就不弹。
+     */
+    public static boolean keepAliveTipOn(Context ctx) {
+        return sp(ctx).getBoolean("keepalive_tip_on", true);
+    }
+
+    public static void setKeepAliveTipOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("keepalive_tip_on", on).apply();
+    }
+
+    public static String keepAliveTipDismissDay(Context ctx) {
+        return sp(ctx).getString("keepalive_tip_day", "");
+    }
+
+    public static void setKeepAliveTipDismissDay(Context ctx, String day) {
+        sp(ctx).edit().putString("keepalive_tip_day", day).apply();
+    }
+
+    /** 今天还弹不弹：总开关关掉、或今天已点过「知道了」，都算不弹。 */
+    public static boolean keepAliveTipMutedToday(Context ctx) {
+        if (!keepAliveTipOn(ctx)) {
+            return true;
+        }
+        return keepAliveTipDay().equals(keepAliveTipDismissDay(ctx));
+    }
+
+    public static String keepAliveTipDay() {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
+    /** 上一次会话是否「正常结束」（onDestroy 走过）。false = 上次多半被系统回收了。 */
+    public static boolean runCleanExit(Context ctx) {
+        return sp(ctx).getBoolean("run_clean_exit", true);
+    }
+
+    public static void setRunCleanExit(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("run_clean_exit", v).apply();
+    }
+
+    /** 上次退到后台的时间（onStop 记录），用来算后台存活了多久。 */
+    public static long runLastStopAt(Context ctx) {
+        return sp(ctx).getLong("run_last_stop", 0);
+    }
+
+    public static void setRunLastStopAt(Context ctx, long v) {
+        sp(ctx).edit().putLong("run_last_stop", v).apply();
+    }
+
+    /** 上次弹「被系统清掉」提示的时间（6 小时节流）。 */
+    public static long runKillNoticeAt(Context ctx) {
+        return sp(ctx).getLong("run_kill_notice", 0);
+    }
+
+    public static void setRunKillNoticeAt(Context ctx, long v) {
+        sp(ctx).edit().putLong("run_kill_notice", v).apply();
+    }
+
+    /** 上次弹「疑似被冻结」提示的时间。 */
+    public static long runFreezeNoticeAt(Context ctx) {
+        return sp(ctx).getLong("run_freeze_notice", 0);
+    }
+
+    public static void setRunFreezeNoticeAt(Context ctx, long v) {
+        sp(ctx).edit().putLong("run_freeze_notice", v).apply();
+    }
+
+    /** 上一次会话结束时是否正常（启动时判定并存下，供诊断展示；不会被本次会话的中间态干扰）。 */
+    public static boolean runLastExitClean(Context ctx) {
+        return sp(ctx).getBoolean("run_last_exit_clean", true);
+    }
+
+    public static void setRunLastExitClean(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("run_last_exit_clean", v).apply();
+    }
+
+    /** 退到后台那一刻的进程内存（KB，Debug.getPss）。被杀后用它说明「当时多大」。 */
+    public static long runLastStopMemKb(Context ctx) {
+        return sp(ctx).getLong("run_last_stop_mem", 0);
+    }
+
+    public static void setRunLastStopMemKb(Context ctx, long kb) {
+        sp(ctx).edit().putLong("run_last_stop_mem", kb).apply();
+    }
+
+    /** 异常退出记录（每行一条，最新的在前，最多保留 15 条）。 */
+    public static String runAbnormalLog(Context ctx) {
+        return sp(ctx).getString("run_abnormal_log", "");
+    }
+
+    public static void appendRunAbnormal(Context ctx, String line) {
+        if (line == null || line.isEmpty()) {
+            return;
+        }
+        String old = runAbnormalLog(ctx);
+        String merged = old.isEmpty() ? line : (line + "\n" + old);
+        String[] parts = merged.split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length && i < 15; i++) {
+            if (i > 0) {
+                sb.append('\n');
+            }
+            sb.append(parts[i]);
+        }
+        sp(ctx).edit().putString("run_abnormal_log", sb.toString()).apply();
+    }
+
+    public static void clearRunAbnormal(Context ctx) {
+        sp(ctx).edit().remove("run_abnormal_log").apply();
+    }
+
+    // ------------------------------------------------------------------
+    // 保活统计（后台保活中心展示）
+    // ------------------------------------------------------------------
+
+    /** 用户是否开启过「Root 档位 B · 独立守护」。开着就每次启动 App 自动把它拉回来。 */
+    /** 是否已经问过一次通知权限（Android 13+），避免每次启动都弹。 */
+    public static boolean notifAsked(Context ctx) {
+        return sp(ctx).getBoolean("notif_asked", false);
+    }
+
+    public static void setNotifAsked(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("notif_asked", v).apply();
+    }
+
+    public static boolean kaWatcherOn(Context ctx) {
+        return sp(ctx).getBoolean("ka_watcher_on", false);
+    }
+
+    public static void setKaWatcherOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("ka_watcher_on", on).apply();
+    }
+
+    public static int kaRestartCount(Context ctx) {
+        return sp(ctx).getInt("ka_restart_count", 0);
+    }
+
+    public static void bumpKaRestart(Context ctx) {
+        sp(ctx).edit().putInt("ka_restart_count", kaRestartCount(ctx) + 1).apply();
+    }
+
+    public static int kaFailCount(Context ctx) {
+        return sp(ctx).getInt("ka_fail_count", 0);
+    }
+
+    public static void bumpKaFail(Context ctx) {
+        sp(ctx).edit().putInt("ka_fail_count", kaFailCount(ctx) + 1).apply();
+    }
+
+    public static long kaLastProbeAt(Context ctx) {
+        return sp(ctx).getLong("ka_last_probe", 0);
+    }
+
+    public static boolean kaLastProbeOk(Context ctx) {
+        return sp(ctx).getBoolean("ka_last_probe_ok", false);
+    }
+
+    public static void setKaProbe(Context ctx, boolean ok) {
+        sp(ctx).edit().putLong("ka_last_probe", System.currentTimeMillis())
+                .putBoolean("ka_last_probe_ok", ok).apply();
+    }
 
     public static boolean ballEnabled(Context ctx) {
         return sp(ctx).getBoolean("ball_enabled", false);
@@ -498,6 +832,20 @@ public final class Prefs {
     }
 
     /** 把悬浮球位置复位到默认。 */
+    /**
+     * 是否允许把悬浮球拖到屏幕外（含状态栏里）。
+     *
+     * <p>默认允许 —— 这是原有的行为，很多人就是靠把它停在屏幕边缘外沿少挡内容。
+     * 关掉之后拖动会被夹在可视区域内，永远不会「拖出去够不着」。
+     */
+    public static boolean ballAllowOffscreen(Context ctx) {
+        return sp(ctx).getBoolean("ball_allow_offscreen", true);
+    }
+
+    public static void setBallAllowOffscreen(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("ball_allow_offscreen", on).apply();
+    }
+
     public static void resetBallPos(Context ctx) {
         setBallPos(ctx, BALL_DEFAULT_X, BALL_DEFAULT_Y);
     }
@@ -557,7 +905,12 @@ public final class Prefs {
         sp(ctx).edit().putString("wbLog", json == null ? "" : json).apply();
     }
 
-    /** 每日自动检查的上次执行日期（yyyyMMdd），避免重复跑。 */
+    /**
+     * 自动任务「今日已全部成功」的日期（yyyyMMdd）。
+     *
+     * <p>一轮自动任务全部成功后写入；当天后续的 onLaunch/onResume 不再发任何
+     * 检查请求（之前每 30 分钟都要对每个账号查 3~4 个接口）。
+     */
     public static String wbAutoDay(Context ctx) {
         String v = sp(ctx).getString("wbAutoDay", "");
         return v == null ? "" : v;
@@ -576,6 +929,41 @@ public final class Prefs {
         sp(ctx).edit().putLong("wbLastRun", ts).apply();
     }
 
+    /**
+     * 「自动对话」的单独开关（默认关）。
+     *
+     * <p>2026-12-20 实测：自动对话走 /console/chat/completions，发完约 1 分钟
+     * WorkBuddy 以 invalid_grant: refresh token revoked 把账号踢下线。
+     * 这个开关打开后，「自动签到跑哪些」里的「自动对话」才能勾。
+     */
+    public static boolean wbAutoChat(Context ctx) {
+        return sp(ctx).getBoolean("wbAutoChat", false);
+    }
+
+    public static void setWbAutoChat(Context ctx, boolean v) {
+        sp(ctx).edit().putBoolean("wbAutoChat", v).apply();
+    }
+
+    /** 签到站快照缓存（JSON：{day, snaps:[...]}，当天有效）。 */
+    public static String wbCenterCache(Context ctx) {
+        String v = sp(ctx).getString("wbCenterCache", "");
+        return v == null ? "" : v;
+    }
+
+    public static void setWbCenterCache(Context ctx, String s) {
+        sp(ctx).edit().putString("wbCenterCache", s == null ? "" : s).apply();
+    }
+
+    /** 自动任务「首次见到该账号」的日期表（JSON 对象：key -> yyyyMMdd）。 */
+    public static String wbAutoFirstSeen(Context ctx) {
+        String v = sp(ctx).getString("wbAutoFirstSeen", "");
+        return v == null ? "" : v;
+    }
+
+    public static void setWbAutoFirstSeen(Context ctx, String json) {
+        sp(ctx).edit().putString("wbAutoFirstSeen", json == null ? "" : json).apply();
+    }
+
     /** 签到站模式：true=自动（进页面就跑一轮），false=手动。 */
     public static boolean wbAuto(Context ctx) {
         return sp(ctx).getBoolean("wbAuto", false);
@@ -583,6 +971,37 @@ public final class Prefs {
 
     public static void setWbAuto(Context ctx, boolean v) {
         sp(ctx).edit().putBoolean("wbAuto", v).apply();
+    }
+
+    /**
+     * 自动签到要跑哪几项。
+     *
+     * <p>键：{@code 签到 / 对话 / 旅行 / 盲盒 / 连登 / 抽奖}。
+     * 从没设置过时返回「当前的自动行为」—— 前五项全开、连登关闭
+     * （连登兑换以前只能手动点，不该因为升级就悄悄开始消耗连签）。
+     */
+    public static Set<String> wbAutoTasks(Context ctx) {
+        Set<String> saved = sp(ctx).getStringSet("wbAutoTasks", null);
+        if (saved == null) {
+            Set<String> d = new HashSet<>();
+            d.add("签到");
+            d.add("对话");
+            d.add("旅行");
+            d.add("盲盒");
+            d.add("抽奖");
+            return d;
+        }
+        return new HashSet<>(saved);
+    }
+
+    /** 是否已经让用户选过自动任务（用来决定第一次切自动要不要弹勾选）。 */
+    public static boolean wbAutoTasksChosen(Context ctx) {
+        return sp(ctx).getStringSet("wbAutoTasks", null) != null;
+    }
+
+    public static void setWbAutoTasks(Context ctx, Set<String> keys) {
+        sp(ctx).edit().putStringSet("wbAutoTasks",
+                keys == null ? new HashSet<String>() : new HashSet<>(keys)).apply();
     }
 
     /** 签到站当前选中的 WorkBuddy 账号键（workbuddy / workbuddy#xxx）。 */
@@ -662,6 +1081,20 @@ public final class Prefs {
         return (topbarMask(ctx) & bit) != 0;
     }
 
+    /**
+     * 顶栏标题（那个「Magpie」英文）是否显示。
+     *
+     * <p>单独一个布尔而不是位掩码：默认必须是「显示」，而老用户存的 mask 里
+     * 没有这一位，用掩码就得再写一次迁移。布尔默认 true 直接生效。
+     */
+    public static boolean topbarTitleOn(Context ctx) {
+        return sp(ctx).getBoolean("topbarTitle", true);
+    }
+
+    public static void setTopbarTitleOn(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean("topbarTitle", on).apply();
+    }
+
     /** 顶栏有效胶囊数：网关(ADDR/COMPACT)只算 1 个。 */
     public static int topbarVisibleCount(int mask) {
         int n = 0;
@@ -680,7 +1113,7 @@ public final class Prefs {
         return n;
     }
 
-    /** 写入前收敛到最多 3 个有效项（优先级：网关 > 插件 > 局域网 > 控制后台）。 */
+    /** 写入前收敛：ADDR/COMPACT 互斥；最多 4 个胶囊（放不下由 TopBarView 降级）。 */
     private static int sanitizeTopbarMask(int mask) {
         // ADDR / COMPACT 互斥：同时存在时只保留 COMPACT
         if ((mask & TOP_ADDR) != 0 && (mask & TOP_COMPACT) != 0) {
@@ -692,15 +1125,15 @@ public final class Prefs {
             out |= (mask & TOP_COMPACT) != 0 ? TOP_COMPACT : TOP_ADDR;
             n++;
         }
-        if ((mask & TOP_PLUGIN) != 0 && n < 3) {
+        if ((mask & TOP_PLUGIN) != 0 && n < 4) {
             out |= TOP_PLUGIN;
             n++;
         }
-        if ((mask & TOP_LAN) != 0 && n < 3) {
+        if ((mask & TOP_LAN) != 0 && n < 4) {
             out |= TOP_LAN;
             n++;
         }
-        if ((mask & TOP_CONSOLE) != 0 && n < 3) {
+        if ((mask & TOP_CONSOLE) != 0 && n < 4) {
             out |= TOP_CONSOLE;
             n++;
         }
@@ -708,7 +1141,7 @@ public final class Prefs {
     }
 
     public static void setTopbarMask(Context ctx, int mask) {
-        // 防御性收敛：任何路径都存不出 4 个胶囊
+        // 收敛掩码（ADDR/COMPACT 互斥、最多 4 个）；放不下由组件降级处理
         int clean = sanitizeTopbarMask(mask);
         // 打上迁移标记：用户手动设过之后，别再被默认值迁移覆盖
         sp(ctx).edit().putInt("topbarMask", clean)
@@ -913,7 +1346,7 @@ public final class Prefs {
 
     /** 免 root 自动恢复：JobScheduler 定时自检（默认关）。 */
     public static boolean autoReviveJob(Context ctx) {
-        return sp(ctx).getBoolean("auto_revive_job", false);
+        return sp(ctx).getBoolean("auto_revive_job", true);   // 默认开启：定时自检并自动重启
     }
 
     public static void setAutoReviveJob(Context ctx, boolean on) {
@@ -922,7 +1355,7 @@ public final class Prefs {
 
     /** 免 root 自动恢复：AlarmManager 精确唤醒（默认关）。 */
     public static boolean autoReviveAlarm(Context ctx) {
-        return sp(ctx).getBoolean("auto_revive_alarm", false);
+        return sp(ctx).getBoolean("auto_revive_alarm", true);   // 默认开启：精确唤醒更准时
     }
 
     public static void setAutoReviveAlarm(Context ctx, boolean on) {

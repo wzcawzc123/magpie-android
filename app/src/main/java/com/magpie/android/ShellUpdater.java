@@ -21,16 +21,17 @@ import java.nio.charset.StandardCharsets;
  * 走 {@link Updater}；壳是安装的这个 APK，走这里。只做「提示 + 跳到 Release 页」，
  * 下载安装交给系统浏览器和安装器，壳不碰 APK 文件、不请求安装权限。
  *
- * <p>检查源有两级：先问 GitHub Releases API（结构好解析）；API 对未认证请求
- * 返回 403（2026-11 起 GitHub 收紧了匿名访问）时，回退到 {@code releases.atom}
- * —— 那是普通网页端点，匿名可读、不限流。两条都不带 token，避免把凭据写进 APK。
+ * <p>检查源只认 GitHub Releases（已正式发布的版本）：先看 releases/latest 的
+ * 302 重定向，再回退到镜像 / API / atom，都带失败原因。不读取仓库里的
+ * version.json —— 本地开发版本号会先于 Release 写进去，未发布版本不能
+ * 当成更新提示。所有请求都不带 token，避免把凭据写进 APK。
  */
 public final class ShellUpdater {
 
     private static final String TAG = "MagpieShellUpdater";
 
     /** 开源仓库 owner。 */
-    private static final String OWNER = "yqing004-boop";
+    private static final String OWNER = "wzcawzc123";
 
     /** 开源仓库名。 */
     private static final String REPO = "magpie-android";
@@ -49,11 +50,9 @@ public final class ShellUpdater {
      * 内置版只能更新到内置版（Release tag 以 -bun 结尾），否则会被升级成普通版、bun 又没了。
      */
     static boolean bundledBun(Context ctx) {
-        try {
-            return GatewayService.nativeLib(ctx, "libmagpiebun.so") != null;
-        } catch (Throwable t) {
-            return false;
-        }
+        // 统一走 GatewayService 的判定，避免两处实现将来跑偏
+        // （2026-12-13 事故中「变体判定不一致」是诱因之一）。
+        return GatewayService.isBundledBun(ctx);
     }
 
     /** 内置镜像前缀（空串 = GitHub 官方直连）。用户可在设置页手动添加更多。 */
@@ -149,12 +148,39 @@ public final class ShellUpdater {
     }
 
     /**
-     * 依次尝试：镜像 API → 镜像 atom → 直连 API → 直连 atom，第一个拿到确定结果就用它。
-     * 全部失败时把每个来源的原因拼成一句可读错误（而非静默「GitHub 不可达」）。
+     * 依次尝试，第一个拿到确定结果就用它：
+     *
+     * <pre>
+     * ① releases/latest 的 302 重定向  ← 普通网页端点，没有 API 限额，只指向已发布 Release
+     * ② 用户自选镜像的 API / atom
+     * ③ GitHub API（匿名，60 次/小时/IP）
+     * ④ releases.atom（普通 RSS）
+     * </pre>
+     *
+     * <p>只认 GitHub Release（正式发布的版本）。以前会先读仓库 main 上的
+     * version.json，但本地开发构建也会把它改成新版本号；一旦 main 先于
+     * Release 推送，用户就会收到一个「还没发布、也没有安装包」的更新提示
+     * （2026-12 的 1.8.418 事故）。所以不再读 version.json，未发布版本
+     * 永远不会被当成更新。
+     *
+     * <p>为什么把 API 排到后面：GitHub 的匿名 API 按**出口 IP** 限流。
+     * 挂 VPN 时出口是共享 IP，那 60 次/小时早被别人用光 → 403，
+     * 于是「挂了代理反而查不到更新」。第一级不碰 API，绕开这个限额。
+     *
+     * <p>全部失败时把每个来源的原因拼成一句可读错误（而非静默「GitHub 不可达」）。
      */
     private static Result fetch(Context ctx) throws IOException {
         StringBuilder err = new StringBuilder();
         String mirror = Prefs.shellMirror(ctx);
+
+        // ① releases/latest 的 302 重定向：普通网页端点，同样没有 API 限额。
+        //    只指向已经创建的 Release，未发布的版本号不会出现在这里。
+        Attempt lr = fetchLatestRedirect(ctx, mirror == null ? "" : mirror, "latest 重定向");
+        if (lr.result != null) {
+            return lr.result;
+        }
+        appendErr(err, lr.error);
+
         if (mirror != null && !mirror.trim().isEmpty()) {
             Attempt ma = fetchApi(ctx, mirror, "镜像 API");
             if (ma.result != null) {
@@ -178,8 +204,9 @@ public final class ShellUpdater {
         }
         appendErr(err, dt.error);
         String msg = err.length() == 0 ? "GitHub 不可达（API 与 atom 都没读到）" : err.toString();
-        if (msg.length() > 120) {
-            msg = msg.substring(0, 120) + "…";
+        // 放宽到 220：原来截到 120 会把「403 说明」这类关键提示砍掉一半
+        if (msg.length() > 220) {
+            msg = msg.substring(0, 220) + "…";
         }
         return new Result("", "", "", msg);
     }
@@ -195,7 +222,88 @@ public final class ShellUpdater {
     }
 
     /**
-     * 第一级：GitHub Releases API（可带镜像前缀）。用 {@code /releases?per_page=30} 拿列表，
+     * 「上次成功检查是什么时候、当时最新是哪个版本」。
+     *
+     * <p>为什么需要：检查失败时原来只报一句错误，用户完全不知道自己
+     * 有没有落后。有了这行至少能判断「可能该升级了」，而不是一片空白。
+     */
+    static String lastKnownNote(Context ctx) {
+        String tag = Prefs.shellKnownLatest(ctx);
+        long at = Prefs.shellLastCheck(ctx);
+        if (tag == null || tag.isEmpty() || at <= 0) {
+            return "";
+        }
+        long mins = Math.max(0, (System.currentTimeMillis() - at) / 60000L);
+        String when;
+        if (mins < 60) {
+            when = mins + " 分钟前";
+        } else if (mins < 48 * 60) {
+            when = (mins / 60) + " 小时前";
+        } else {
+            when = (mins / (24 * 60)) + " 天前";
+        }
+        return "上次成功检查：" + when + "，当时最新是 " + tag;
+    }
+
+    /**
+     * 第一级：`releases/latest` 的 302 重定向。
+     *
+     * <p>它是个**普通网页端点**，不是 API，所以没有 60 次/小时的匿名限额。
+     * 不跟随重定向，读 `Location` 头就能拿到最新 tag。
+     */
+    private static Attempt fetchLatestRedirect(Context ctx, String prefix, String label) {
+        String url = withPrefix(prefix,
+                "https://github.com/" + OWNER + "/" + REPO + "/releases/latest");
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestProperty("User-Agent", "magpie-android-shell");
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            int code = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            if (loc == null || loc.isEmpty()) {
+                return new Attempt(null, label + " " + code + "（没给重定向地址）");
+            }
+            // Location 形如 https://github.com/owner/repo/releases/tag/v1.8.362
+            int i = loc.lastIndexOf("/tag/");
+            if (i < 0) {
+                return new Attempt(null, label + " 重定向里没有 tag");
+            }
+            String tag = loc.substring(i + "/tag/".length());
+            int q = tag.indexOf('?');
+            if (q > 0) {
+                tag = tag.substring(0, q);
+            }
+            if (tag.isEmpty() || !tag.startsWith("v")) {
+                return new Attempt(null, label + " tag 不合规");
+            }
+            String ver = versionOfTag(tag);
+            String page = "https://github.com/" + OWNER + "/" + REPO
+                    + "/releases/tag/" + tag;
+            String asset;
+            if (bundledBun(ctx)) {
+                asset = REPO + "-" + ver + "-bun.apk";
+            } else if (GatewayService.kernelInstalled(ctx)) {
+                asset = REPO + "-" + ver + "-shell.apk";
+            } else {
+                asset = REPO + "-" + ver + ".apk";
+            }
+            String dl = "https://github.com/" + OWNER + "/" + REPO
+                    + "/releases/download/" + tag + "/" + asset;
+            return new Attempt(new Result(ver, page, dl, null), null);
+        } catch (Exception e) {
+            return new Attempt(null, label + " " + describe(e));
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    /**
+     * 第二级：GitHub Releases API（可带镜像前缀）。用 {@code /releases?per_page=30} 拿列表，
      * 按**变体**挑：内置版只认 tag 以 {@code -bun} 结尾的；普通版跳过 {@code -bun}（否则内置版
      * 发文后普通版会被误升级）。稳定版跳过 prerelease。失败不静默：返回 Attempt 写明原因。
      */
@@ -216,8 +324,13 @@ public final class ShellUpdater {
                 return new Attempt(new Result("", "", "", "仓库还没有 Release"), null);
             }
             if (code != 200) {
+                // 403 的真实含义要说清楚：GitHub 匿名 API 按「出口 IP」
+                // 限流 60 次/小时，挂 VPN 时出口是共享 IP，配额早被人用光 ——
+                // 所以「挂了代理反而查不到」不是代理坏了。
                 String detail = code == 403
-                        ? " 403（匿名限流，可在下方换镜像后重试）" : (" " + code);
+                        ? " 403（这个出口 IP 的匿名配额用完了；"
+                        + "挂 VPN 时出口是共享 IP 很容易触发，换个节点或换镜像）"
+                        : (" " + code);
                 return new Attempt(null, label + detail);
             }
             String body = readAll(c.getInputStream());
@@ -274,7 +387,7 @@ public final class ShellUpdater {
     /**
      * 从 assets 里挑一个 APK 下载直链：
      * <ul>
-     *   <li>有内核（老用户）：优先 {@code -shell.apk}（壳子包，792K，不带内核）</li>
+     *   <li>有内核（老用户）：优先 {@code -shell.apk}（轻量包，792K，不带内核）</li>
      *   <li>无内核（全新/清空）：优先完整包（{@code .apk} 且不以 {@code -shell.apk} 结尾）</li>
      *   <li>首选那种没有就退回另一种，再没有就退回第一个 .apk</li>
      * </ul>
@@ -368,6 +481,7 @@ public final class ShellUpdater {
             }
             String body = readAll(c.getInputStream());
             boolean bun = bundledBun(ctx);
+            boolean stable = Prefs.shellStableChannel(ctx);
             String marker = "Repository/";
             int idx = 0;
             String chosenTag = null;
@@ -391,6 +505,13 @@ public final class ShellUpdater {
                 // 注：新发布方式是一个 Release 挂三个资产、tag 不带 -bun，内置版靠命名约定拼
                 // magpie-android-<ver>-bun.apk 即可命中；API 那条路已能按资产精确选。
                 if (!bun && isBunTag(tag)) {
+                    continue;
+                }
+                // 稳定渠道：跳过预发布。atom 里没有 prerelease 字段，只能按 tag
+                // 约定认（-rc / -beta / -alpha / -preview / -test / -nightly）。
+                // 不认的话稳定版用户会被推上预发布包 —— API 那条路是过滤了的，
+                // 只有 atom 兜底会漏。
+                if (stable && isPreReleaseTag(tag)) {
                     continue;
                 }
                 chosenTag = tag;
@@ -438,6 +559,24 @@ public final class ShellUpdater {
         return sb.toString();
     }
 
+    /** tag 看起来是不是预发布（atom 兜底用，atom 没有 prerelease 字段）。 */
+    private static boolean isPreReleaseTag(String tag) {
+        if (tag == null) {
+            return false;
+        }
+        String t = tag.toLowerCase(java.util.Locale.US);
+        for (String m : PRE_MARKERS) {
+            if (t.contains(m)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final String[] PRE_MARKERS = {
+            "-rc", "-beta", "-alpha", "-preview", "-test", "-nightly", "-dev", "-snapshot"
+    };
+
     /** tag 里的 "v" 前缀去掉，好和 versionName 比较。 */
     static String stripV(String tag) {
         if (tag == null) {
@@ -467,16 +606,33 @@ public final class ShellUpdater {
         return withPrefix(prefix, url);
     }
 
-    /** 统一的前缀拼接：接受任意前缀（含用户手填的自建反代）；不以 / 结尾自动补 /，避免拼出 x.comhttps://…。 */
+    /** 统一的前缀拼接：接受任意前缀（含用户手填的自建反代）；不以 / 结尾自动补 /，避免拼出 x.comhttps://…。
+     *
+     * <p>只接受 https 前缀：更新包是直接装到设备上的可执行内容，明文源下
+     * 同网段任何人都能把响替换成别的 APK（S8）。用户手填的 http 前缀
+     * 在这里被忽略，等于直连官方源。
+     */
     private static String withPrefix(String prefix, String url) {
         if (prefix == null || prefix.isEmpty()) {
             return url;
         }
-        String p = prefix;
+        String p = prefix.trim();
+        if (!p.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            Log.w(TAG, "忽略非 https 的更新源前缀: " + p);
+            return url;
+        }
         if (!p.endsWith("/")) {
             p = p + "/";
         }
         return p + url;
+    }
+
+    /** 这个下载地址能不能用来下更新包（必须 https）。 */
+    static boolean safeDownloadUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        return url.trim().toLowerCase(java.util.Locale.US).startsWith("https://");
     }
 
     private static HttpURLConnection openConn(String url, String method) throws IOException {

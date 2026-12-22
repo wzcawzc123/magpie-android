@@ -15,8 +15,18 @@ final class ChromeLoginSheet {
     private ChromeLoginSheet() {
     }
 
-    static void show(final NativeHome host, final Ui ui) {
+    /** 宿主要提供的三个动作 —— 原生首页和网页壳都能实现，不必是 NativeHome。 */
+    interface Host {
+        void chromeLoginMarvis();
+
+        void chromeLoginE2Sci();
+
+        void chromeLoginChatExcel();
+    }
+
+    static void show(final Activity host, final Ui ui) {
         final Activity act = host;
+        final Host h = (Host) host;
         SheetPanel.show(act, ui, "插件 Chrome 登录",
                 "在 App 内打开对应网页完成登录，登录完回到 magpie。",
                 new SheetPanel.Body() {
@@ -25,15 +35,15 @@ final class ChromeLoginSheet {
                         list.addView(row(act, ui, dlg, R.drawable.ic_link,
                                 "粘贴 Marvis 登录回调",
                                 "浏览器里登录完，把地址栏整条 URL 贴进来",
-                                () -> host.chromeLoginMarvis()));
+                                () -> h.chromeLoginMarvis()));
                         list.addView(row(act, ui, dlg, R.drawable.ic_external_link,
                                 "E2Sci 网页登录",
                                 "在 App 内登录 E2Sci（无需 Chromium）",
-                                () -> host.chromeLoginE2Sci()));
+                                () -> h.chromeLoginE2Sci()));
                         list.addView(row(act, ui, dlg, R.drawable.ic_external_link,
                                 "ChatExcel 网页登录",
                                 "在 App 内登录酷表 ChatExcel",
-                                () -> host.chromeLoginChatExcel()));
+                                () -> h.chromeLoginChatExcel()));
                     }
                 });
     }
@@ -43,7 +53,7 @@ final class ChromeLoginSheet {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(12), ui.dp(11), ui.dp(10), ui.dp(11));
+        row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         GradientDrawable bg = ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW), 14,
                 ui.col(M3.OUTLINE_VARIANT), 1f);
         ui.clickable(row, bg);
@@ -57,7 +67,7 @@ final class ChromeLoginSheet {
             iv.setImageResource(iconRes);
             iv.setColorFilter(ui.col(M3.ON_SURFACE_VARIANT));
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(18), ui.dp(18));
-            ilp.rightMargin = ui.dp(10);
+            ilp.rightMargin = ui.dp(12);
             row.addView(iv, ilp);
         }
         LinearLayout texts = new LinearLayout(act);
@@ -65,11 +75,11 @@ final class ChromeLoginSheet {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(texts, tlp);
-        texts.addView(ui.text(title, 13, M3.ON_SURFACE, true));
-        TextView s = ui.text(sub, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(title, Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView s = ui.text(sub, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         s.setLayoutParams(ui.matchWrap(2));
         texts.addView(s);
-        row.addView(ui.text("›", 16, M3.ON_SURFACE_VARIANT, false));
+        row.addView(ui.text("›", 26, M3.ON_SURFACE_VARIANT, false));
 
         row.setOnClickListener(v -> {
             dlg.dismiss();

@@ -136,13 +136,23 @@ final class ExportUtil {
             if (uri == null) {
                 return null;
             }
-            try (InputStream in = new FileInputStream(src);
-                 OutputStream os = cr.openOutputStream(uri)) {
-                byte[] b = new byte[8192];
-                int n;
-                while ((n = in.read(b)) > 0) {
-                    os.write(b, 0, n);
+            try {
+                try (InputStream in = new FileInputStream(src);
+                     OutputStream os = cr.openOutputStream(uri)) {
+                    byte[] b = new byte[8192];
+                    int n;
+                    while ((n = in.read(b)) > 0) {
+                        os.write(b, 0, n);
+                    }
                 }
+            } catch (Throwable copyFail) {
+                // 复制失败就把刚插入的条目删掉，否则下载目录会留一个 0 字节文件，
+                // 调用方还会回退到 /sdcard/Download 再写一份 → 用户看到重复的坏文件
+                try {
+                    cr.delete(uri, null, null);
+                } catch (Throwable ignored) {
+                }
+                return null;
             }
             android.database.Cursor c = cr.query(uri,
                     new String[]{MediaStore.MediaColumns.DATA}, null, null, null);

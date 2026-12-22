@@ -39,7 +39,7 @@ final class MenuCustomSheet {
         // 没有任何记录时，菜单用的是默认两项（关于 / 新手引导）；
         // 这里把它们先勾上，避免「明明菜单里有、这里却没勾」的割裂感。
         final Set<String> picked = new LinkedHashSet<>(Prefs.menuExtra(act));
-        if (picked.isEmpty()) {
+        if (!Prefs.menuExtraChosen(act)) {
             for (String k : MenuAllSheet.DEFAULT_EXTRA) {
                 picked.add(k);
             }
@@ -52,7 +52,7 @@ final class MenuCustomSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         FrameLayout handleWrap = new FrameLayout(act);
@@ -66,17 +66,17 @@ final class MenuCustomSheet {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView t = ui.text("自定义菜单", 18, M3.ON_SURFACE, true);
-        t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(4));
+        TextView t = ui.text("自定义菜单", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
+        t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(4));
         root.addView(t);
 
         TextView hint = ui.text(
                 "勾上的项会出现在菜单里，按勾选顺序排列。「打开控制后台」「赞赏作者」「设置」固定保留，不能移除。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         hint.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams hlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp2.setMargins(ui.dp(6), 0, ui.dp(6), ui.dp(10));
+        hlp2.setMargins(ui.dp(8), 0, ui.dp(8), ui.dp(12));
         root.addView(hint, hlp2);
 
         ScrollView scroll = new ScrollView(act);
@@ -107,13 +107,16 @@ final class MenuCustomSheet {
         btns.setGravity(Gravity.CENTER_VERTICAL);
         btns.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4));
 
-        TextView reset = ui.text("恢复默认", 13.5f, M3.ON_SURFACE_VARIANT, false);
-        reset.setPadding(ui.dp(8), ui.dp(10), ui.dp(8), ui.dp(10));
+        TextView reset = ui.text("恢复默认", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
+        reset.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(12));
         reset.setOnClickListener(v -> {
-            picked.clear();
+            // 直接落盘，别让用户以为点了没反应（以前只是把勾选重置在面板里，
+            // 还得再按一次「保存」才生效）
+            Set<String> d = new LinkedHashSet<>();
             for (String k : MenuAllSheet.DEFAULT_EXTRA) {
-                picked.add(k);
+                d.add(k);
             }
+            Prefs.setMenuExtra(act, d);
             dialog.dismiss();
             show(act, ui, host);
         });
@@ -122,14 +125,14 @@ final class MenuCustomSheet {
 
         btns.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
-        TextView cancel = ui.text("取消", 14, M3.ON_SURFACE_VARIANT, false);
-        cancel.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        TextView cancel = ui.text("取消", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
+        cancel.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         cancel.setOnClickListener(v -> dialog.dismiss());
         btns.addView(cancel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView save = ui.text("保存", 14, M3.PRIMARY, true);
-        save.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+        TextView save = ui.text("保存", Ui.SP_BODY_LG, M3.PRIMARY, true);
+        save.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         save.setOnClickListener(v -> {
             Prefs.setMenuExtra(act, picked);
             dialog.dismiss();
@@ -160,6 +163,7 @@ final class MenuCustomSheet {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     Math.min(maxH, act.getResources().getDisplayMetrics().heightPixels));
         }
+        Ui.clearSystemBarContrast(dialog.getWindow());
         dialog.show();
     }
 
@@ -168,14 +172,17 @@ final class MenuCustomSheet {
                                 final Set<String> picked) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(12));
+        // 二级项（key 带点）缩进一格，一眼看出它是上一项面板里的单个动作
+        int left = it.key != null && it.key.contains(".") ? 40 : 16;
+        row.setPadding(ui.dp(left), ui.dp(12), ui.dp(16), ui.dp(12));
         row.setClickable(true);
         row.setFocusable(true);
+        Motion.press(row);
 
         if (it.icon != 0) {
             android.widget.ImageView ic = ui.icon(it.icon, M3.ON_SURFACE_VARIANT, 19);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
-            ilp.rightMargin = ui.dp(15);
+            ilp.rightMargin = ui.dp(16);
             row.addView(ic, ilp);
         }
 
@@ -184,13 +191,13 @@ final class MenuCustomSheet {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(texts, tlp);
 
-        TextView t = ui.text(it.title, 15, M3.ON_SURFACE, false);
+        TextView t = ui.text(it.title, Ui.SP_TITLE, M3.ON_SURFACE, false);
         t.setSingleLine(true);
         texts.addView(t);
 
         String d = MenuAllSheet.desc(it.key);
         if (!d.isEmpty()) {
-            TextView s = ui.text(d, 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView s = ui.text(d, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             s.setMaxLines(1);
             s.setEllipsize(android.text.TextUtils.TruncateAt.END);
             s.setLayoutParams(ui.matchWrap(2));

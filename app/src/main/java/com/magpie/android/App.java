@@ -64,9 +64,18 @@ public class App extends Application {
         // 大数字的单位（英文 K/M/B 还是中文 万/亿）在这里读一次，
         // 之后全 App 的数字格式化都按它走
         NativeData.setUnitMode(Prefs.unitMode(this));
+        // 币种是静态字段，进程重建会丢，启动时从偏好灌回去
+        Prefs.applyCurrency(this);
+        // 触感开关同样是静态字段
+        Prefs.applyHaptic(this);
         // 本版把「后台释放页面内存」的默认改成 5 分钟，并对老用户强制覆盖一次
         // （只做一次，之后用户在设置里改的值照样保留）
         Prefs.migrateWebReleaseOnce(this, SHELL_DEFAULT_WEBC_RELEASE);
+        // 设置里开过 MCP 技能服务的话，进程起来就把它拉起来（只监听 127.0.0.1）
+        try {
+            SkillMcp.sync(this);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**

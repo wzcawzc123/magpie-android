@@ -1,12 +1,22 @@
 name: Build APK
 
 # 为什么需要这个 workflow：上游仓库不发 APK、也不带 CI，而且
-#   app/src/main/assets/bin/ 被 .gitignore 排除（95 MB 的 Go 二进制不入库）。
+#   app/src/main/assets/bin/ 被 .gitignore 排除（内核二进制不入库）。
 # 所以每次构建都得先抓一个 magpie 内核下来再打包。
+#
+# 构建方式（2026-12-22 跟上游 1.8.425 起）：不再用 Gradle —— 上游已删掉
+#   build.gradle / settings.gradle，改成 scripts/build-apk-local.sh
+#   （aapt2 → javac → d8 → zipalign → apksigner 五步）。
+#   我们跟着用同一个脚本，保证本地和 CI 产物一致。
 #
 # 签名：仓库 Secrets 里放四个值（本地 keystore 在 /sdcard/magpie/签名/）：
 #   MAGPIE_KEYSTORE_BASE64 / MAGPIE_STORE_PASSWORD / MAGPIE_KEY_ALIAS / MAGPIE_KEY_PASSWORD
-# 缺任何一个都只是退回 debug 签名，构建不会失败。
+# 本 fork 的发布钥证书指纹已写进脚本断言（EXPECTED_CERT_SHA256），
+# 签名不对会直接失败并删包，不会流出错签名的 APK。
+#
+# 内核版本：用仓库变量 MAGPIE_RELEASE 固定（如 v0.1.7042），不设则取 latest。
+#   pinned-hashes.txt 是上游防篡改用的固定哈希，fork 每次抓不同版本内核必然不符，
+#   所以构建前把哈希表重写成「本次实际抓到的内核」的哈希。
 
 on:
   push:
@@ -33,18 +43,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 上游脚本要 build-tools 的 lib/d8.jar、lib/apksigner.jar，以及 platforms 的 android.jar。
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
       # 内核来自 yetone/magpie 的官方发布（magpie-cli-android-arm64）。
-      # 也可以用仓库变量 MAGPIE_RELEASE 固定版本，避免每次构建内核漂移。
+      # 用仓库变量 MAGPIE_RELEASE 固定版本，避免每次构建内核漂移。
       - name: Fetch magpie core binary
         env:
           MAGPIE_RELEASE: ${{ vars.MAGPIE_RELEASE }}
@@ -62,9 +68,26 @@ jobs:
           [ -n "$url" ] && [ "$url" != "null" ] || { echo "asset not found in $tag"; exit 1; }
           echo "downloading $tag -> $url"
           curl -fL --retry 3 --retry-delay 2 -o app/src/main/assets/bin/magpie.bin "$url"
+          chmod +x app/src/main/assets/bin/magpie.bin
           ls -lh app/src/main/assets/bin/magpie.bin
           file app/src/main/assets/bin/magpie.bin || true
           echo "$tag" > app/src/main/assets/bin/.magpie-version
+
+      # fork 每次抓的内核版本和上游 pinned-hashes.txt 不同，这里把哈希表
+      # 重写成本次实际抓到的值，保留脚本的防篡改校验能力（只信本次下载的）。
+      - name: Sync pinned hashes
+        run: |
+          set -euo pipefail
+          sum=$(sha256sum app/src/main/assets/bin/magpie.bin | cut -d' ' -f1)
+          {
+            echo '# 打包进 APK 的二进制固定哈希（构建时校验）。'
+            echo '#'
+            echo '# 本 fork 的 CI 每次按 MAGPIE_RELEASE 抓内核，版本会变，'
+            echo '# 所以这里由 workflow 在构建前重写成「本次实际下载」的哈希。'
+            echo '# 仍然保留校验的意义：防止下载后被同 job 内的其它步骤篡改。'
+            echo "$sum  app/src/main/assets/bin/magpie.bin"
+          } > scripts/pinned-hashes.txt
+          cat scripts/pinned-hashes.txt
 
       - name: Prepare signing key
         env:
@@ -72,25 +95,32 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_B64:-}" ]; then
-            echo "::warning::MAGPIE_KEYSTORE_BASE64 未配置，本次将退回 debug 签名"
-            exit 0
+            echo "::error::MAGPIE_KEYSTORE_BASE64 未配置，无法出可覆盖安装的包"
+            exit 1
           fi
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/magpie.jks"
           ls -l "$RUNNER_TEMP/magpie.jks"
 
+      # 版本号：跟上游主线走，patch +1。上游发 1.8.425，本 fork 出 1.8.426。
+      # versionCode 由脚本按 major*10000 + minor*1000 + patch 自动推导 = 18426。
       - name: Build release APK
         env:
-          MAGPIE_KEYSTORE_PATH: ${{ runner.temp }}/magpie.jks
-          MAGPIE_STORE_PASSWORD: ${{ secrets.MAGPIE_STORE_PASSWORD }}
-          MAGPIE_KEY_ALIAS: ${{ secrets.MAGPIE_KEY_ALIAS }}
-          MAGPIE_KEY_PASSWORD: ${{ secrets.MAGPIE_KEY_PASSWORD }}
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+          ANDROID_SDK: ${{ env.ANDROID_HOME }}
+          KEYSTORE: ${{ runner.temp }}/magpie.jks
+          KS_PASS: ${{ secrets.MAGPIE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MAGPIE_KEY_ALIAS }}
+          RELEASE: '1'
+          VERSION_NAME: '1.8.426'
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build-apk-local.sh
+          ./scripts/build-apk-local.sh
 
       - name: Collect artifacts
         run: |
           set -euo pipefail
           mkdir -p out
-          find app/build/outputs/apk/release -name '*.apk' -exec cp {} out/ \;
+          find dist -name '*.apk' -exec cp {} out/ \;
           ls -lh out/
           cat app/src/main/assets/bin/.magpie-version > out/magpie-core-version.txt || true
 

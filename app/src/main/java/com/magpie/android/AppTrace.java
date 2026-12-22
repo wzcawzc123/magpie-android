@@ -55,13 +55,8 @@ final class AppTrace {
         return (System.nanoTime() - t0) / 1_000_000L;
     }
 
-    /** 脱敏：{@code ?k=} / {@code &key=} 的值、Bearer token 一律 ***。 */
+    /** 脱敏：统一交给 {@link Redact}（规则比原来那两条宽，见那边的说明）。 */
     static String sanitize(String s) {
-        if (s == null) {
-            return "";
-        }
-        String out = s.replaceAll("(?i)([?&](?:k|key)=)[^&\\s\"']+", "$1***");
-        out = out.replaceAll("(?i)(bearer\\s+)[^\\s,\"']+", "$1***");
-        return out;
+        return Redact.text(s);
     }
 }

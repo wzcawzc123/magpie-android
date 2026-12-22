@@ -27,6 +27,15 @@ final class WbApi {
 
     static final String BASE = "https://www.workbuddy.cn";
 
+    /**
+     * 「自动对话」用的模型：改用免费的 Hy4 flash (FREE)（id=hy4flash-free）。
+     *
+     * <p>原来硬写 glm-5.2（要扣积分）。2026-12-20 看模型清单：
+     * free=true, rate=0, cost.input/output/cache 全 0。
+     */
+    static final String CHAT_MODEL = "hy4flash-free";
+    static final String CHAT_MODEL_NAME = "Hy4 flash (FREE)";
+
     private WbApi() {
     }
 
@@ -320,7 +329,7 @@ final class WbApi {
             m.put("content", prompt);
             msgs.put(m);
             body.put("messages", msgs);
-            body.put("model", "glm-5.2");
+            body.put("model", CHAT_MODEL);
             body.put("stream", true);
             body.put("conversationId", convId);
 
@@ -464,8 +473,8 @@ final class WbApi {
         e.put("eventCode", eventCode);
         e.put("conversationId", convId);
         e.put("requestId", rid);
-        e.put("requestModelId", "glm-5.2");
-        e.put("requestModelName", "GLM-5.2");
+        e.put("requestModelId", CHAT_MODEL);
+        e.put("requestModelName", CHAT_MODEL_NAME);
         if ("chat_request_send".equals(eventCode)) {
             e.put("inputLength", prompt.length());
             e.put("customAgentName", "");

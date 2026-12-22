@@ -40,9 +40,38 @@ final class WbCenter {
     private static TextView tvChatVal, tvChatSub;
     private static TextView btnSign, btnRefresh, acctSwitchRef;
 
+    /** 当前这一份弹层。{@link #show} 会被反复调用（切模式、切账号），
+     *  不先关掉旧的就会一层层往上叠，返回时露出下面那份过期界面。 */
+    private static Dialog cur;
+
+    /** 正在读数据。连点「刷新状态」时只允许一份在跑，否则旧结果会盖掉新结果。 */
+    private static volatile boolean loading;
+
     static void show(final Activity act, final Ui ui) {
+        // 先关掉上一份：切模式/切账号都会重进这里
+        try {
+            if (cur != null && cur.isShowing()) {
+                cur.dismiss();
+            }
+        } catch (Throwable ignored) {
+        }
         autoRan = false;
         final Dialog dlg = new Dialog(act, R.style.Theme_Magpie_Sheet);
+        cur = dlg;
+        // 关掉时清掉静态引用，否则会一直攥着这个 Activity
+        dlg.setOnDismissListener(d -> {
+            if (cur == d) {
+                cur = null;
+            }
+            // 这些控件是静态字段（后台回调要按名字刷新它们）。弹层关了还留着，
+            // 就等于把整个 Activity 的 View 树钉在内存里 —— 打开几次账号页就涨一截。
+            tvCredits = tvCreditsSub = tvCreditsSide = null;
+            tvIn = tvUsed = tvNet = null;
+            tvSignVal = tvSignSub = tvTravelVal = tvTravelSub = null;
+            tvBoxVal = tvBoxSub = tvLotteryVal = tvLotterySub = null;
+            tvStreakVal = tvStreakSub = tvChatVal = tvChatSub = null;
+            btnSign = btnRefresh = acctSwitchRef = null;
+        });
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(ui.pageBg());
@@ -50,7 +79,7 @@ final class WbCenter {
         // ---------- 顶栏 ----------
         LinearLayout header = ui.row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(6));
+        header.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(8));
 
         TextView back = ui.text("‹", 26, M3.ON_SURFACE, false);
         back.setGravity(Gravity.CENTER);
@@ -63,13 +92,13 @@ final class WbCenter {
         });
         header.addView(back);
 
-        TextView title = ui.text("账号管理", 19, M3.ON_SURFACE, true);
+        TextView title = ui.text("账号管理", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView settings = ui.text("账号设置", 12.5f, M3.ON_SURFACE_VARIANT, false);
-        settings.setPadding(ui.dp(8), ui.dp(6), ui.dp(4), ui.dp(6));
+        TextView settings = ui.text("账号设置", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        settings.setPadding(ui.dp(8), ui.dp(8), ui.dp(4), ui.dp(8));
         settings.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -84,7 +113,7 @@ final class WbCenter {
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body = new LinearLayout(act);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(28));
+        body.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(28));
         scroll.addView(body, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -95,15 +124,15 @@ final class WbCenter {
         cbg.setColor(mix(ui.col(M3.PRIMARY_CONTAINER), ui.col(M3.SURFACE), 0.55f));
         cbg.setCornerRadius(ui.dp(22));
         creditCard.setBackground(cbg);
-        creditCard.setPadding(ui.dp(18), ui.dp(16), ui.dp(18), ui.dp(14));
+        creditCard.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(16));
 
-        creditCard.addView(ui.text("可用积分", 13, M3.ON_SURFACE_VARIANT, false));
+        creditCard.addView(ui.text("可用积分", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
 
         LinearLayout numRow = ui.row();
         numRow.setGravity(Gravity.CENTER_VERTICAL);
-        tvCredits = ui.text("—", 40, M3.ON_SURFACE, true);
+        tvCredits = ui.text("—", Ui.SP_HERO, M3.ON_SURFACE, true);
         tvCredits.setIncludeFontPadding(false);
-        tvCredits.setPadding(0, ui.dp(4), 0, ui.dp(6));
+        tvCredits.setPadding(0, ui.dp(4), 0, ui.dp(8));
         numRow.addView(tvCredits, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         numRow.addView(buildSeg(act, ui));
@@ -111,7 +140,7 @@ final class WbCenter {
 
         LinearLayout cRow = ui.row();
         cRow.setGravity(Gravity.CENTER_VERTICAL);
-        tvCreditsSub = ui.text("读取中…", 12, M3.ON_SURFACE_VARIANT, false);
+        tvCreditsSub = ui.text("读取中…", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tvCreditsSub.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -120,7 +149,7 @@ final class WbCenter {
         });
         cRow.addView(tvCreditsSub);
         cRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
-        tvCreditsSide = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        tvCreditsSide = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         cRow.addView(tvCreditsSide);
         creditCard.addView(cRow);
         body.addView(creditCard);
@@ -128,10 +157,18 @@ final class WbCenter {
         // ---- 签到中心 ----
         LinearLayout secRow = ui.row();
         secRow.setGravity(Gravity.CENTER_VERTICAL);
-        secRow.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(8));
-        secRow.addView(ui.text("签到中心", 20, M3.ON_SURFACE, true));
+        secRow.setPadding(ui.dp(4), ui.dp(20), ui.dp(4), ui.dp(8));
+        secRow.addView(ui.text("签到中心", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         secRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
-        final TextView acctSwitch = ui.text("全部账号 ⌄", 12.5f, M3.ON_SURFACE_VARIANT, false);
+        final TextView acctSwitch = ui.text("全部账号 ⌄", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        // 账号名可能很长：单行 + 省略号 + 限宽，别把整行顶开
+        acctSwitch.setSingleLine(true);
+        acctSwitch.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        try {
+            acctSwitch.setMaxWidth(Math.round(
+                    act.getResources().getDisplayMetrics().widthPixels * 0.42f));
+        } catch (Throwable ignored) {
+        }
         acctSwitch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -146,7 +183,7 @@ final class WbCenter {
         LinearLayout stat = ui.row();
         GradientDrawable sbg = ui.card(18);
         stat.setBackground(sbg);
-        stat.setPadding(ui.dp(6), ui.dp(14), ui.dp(6), ui.dp(14));
+        stat.setPadding(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(16));
         tvIn = addStat(act, ui, stat, "今日收到");
         tvUsed = addStat(act, ui, stat, "今日使用");
         tvNet = addStat(act, ui, stat, "净变动");
@@ -188,29 +225,67 @@ final class WbCenter {
         tvChatVal = valOf(r6);
 
         body.addView(list);
+
+        // ---- 自动对话单独开关（默认关）----
+        // 2026-12-20 实测：自动任务跑「自动对话」后约 1 分钟 WorkBuddy 以
+        // invalid_grant: refresh token revoked 吊销登录，账号被踢下线。
+        // 必须在这里打开，上面「自动签到跑哪些」里的「自动对话」才能勾。
+        LinearLayout chatSwCard = new LinearLayout(act);
+        chatSwCard.setOrientation(LinearLayout.VERTICAL);
+        chatSwCard.setBackground(ui.card(16));
+        chatSwCard.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+
+        LinearLayout chatSwRow = ui.row();
+        chatSwRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout chatSwText = ui.column();
+        chatSwText.addView(ui.text("自动对话开关", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView chatRisk = ui.text(
+                "⚠ 2026-12-20 实测：开启后约 1 分钟，WorkBuddy 以 invalid_grant: refresh token revoked "
+                        + "吊销登录，账号被踢下线（要重新登录）。只有打开这个开关，"
+                        + "「自动签到跑哪些」里才能勾「自动对话」。",
+                Ui.SP_CAPTION, M3.ERROR, false);
+        chatRisk.setLineSpacing(ui.dp(2), 1f);
+        chatRisk.setLayoutParams(ui.matchWrap(2));
+        chatSwText.addView(chatRisk);
+        chatSwRow.addView(chatSwText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Toggle chatSw = ui.toggle(Prefs.wbAutoChat(act));
+        chatSw.setOnCheckedChangeListener((b, on) -> {
+            Prefs.setWbAutoChat(act, on);
+            if (on) {
+                toast(act, "已开启自动对话（有掉登录风险）");
+            }
+        });
+        chatSwRow.addView(chatSw);
+        chatSwCard.addView(chatSwRow);
+        LinearLayout.LayoutParams cslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cslp.topMargin = ui.dp(12);
+        body.addView(chatSwCard, cslp);
+
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // ---------- 底部按钮 ----------
         LinearLayout bar = ui.row();
-        bar.setPadding(ui.dp(14), ui.dp(8), ui.dp(14),
+        bar.setPadding(ui.dp(16), ui.dp(8), ui.dp(16),
                 ui.dp(12) + MainActivity.barHeightOf(act, "navigation_bar_height"));
-        btnSign = ui.text("今日已签到", 14, M3.ON_SURFACE_VARIANT, true);
+        btnSign = ui.text("今日已签到", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, true);
         btnSign.setGravity(Gravity.CENTER);
-        btnSign.setPadding(0, ui.dp(13), 0, ui.dp(13));
+        btnSign.setPadding(0, ui.dp(16), 0, ui.dp(16));
         btnSign.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 16));
         btnSign.setOnClickListener(v -> doSign(act, ui));
         bar.addView(btnSign, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        btnRefresh = ui.text("刷新状态", 14, M3.PRIMARY, true);
+        btnRefresh = ui.text("刷新状态", Ui.SP_BODY_LG, M3.PRIMARY, true);
         btnRefresh.setGravity(Gravity.CENTER);
-        btnRefresh.setPadding(0, ui.dp(13), 0, ui.dp(13));
+        btnRefresh.setPadding(0, ui.dp(16), 0, ui.dp(16));
         btnRefresh.setBackground(ui.round(mix(ui.col(M3.PRIMARY_CONTAINER),
                 ui.col(M3.SURFACE), 0.5f), 16));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        rlp.leftMargin = ui.dp(10);
+        rlp.leftMargin = ui.dp(12);
         btnRefresh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -237,17 +312,15 @@ final class WbCenter {
         boolean auto = Prefs.wbAuto(act);
         LinearLayout seg = ui.row();
         seg.setBackground(ui.round(ui.col(M3.SURFACE), 999));
-        seg.setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
+        seg.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
 
         seg.addView(segItem(act, ui, "自动", auto, new Runnable() {
             @Override
             public void run() {
-                if (!Prefs.wbAuto(act)) {
-                    Prefs.setWbAuto(act, true);
-                    // 刚切到自动：立刻跑一轮，不用等下次启动
-                    WbAuto.onLaunch(act);
-                    show(act, ui);
-                }
+                // 切到自动（或已经是自动时再点一下）都先让用户勾要跑哪几项：
+                // 自动任务里有几个是要消耗资源的（抽奖次数、连签），不先问就全跑
+                // 容易让人莫名其妙少东西。
+                chooseAutoTasks(act, ui, !Prefs.wbAuto(act));
             }
         }));
         LinearLayout.LayoutParams lp = ui.wrap();
@@ -264,12 +337,140 @@ final class WbCenter {
         return seg;
     }
 
+    /**
+     * 「自动签到」要跑哪几项 —— 勾选面板（用全站统一弹层 Dlg 的样式）。
+     *
+     * @param enableAfter true = 勾完顺手把模式切成自动并立刻跑一轮
+     */
+    private static void chooseAutoTasks(final Activity act, final Ui ui,
+                                        final boolean enableAfter) {
+        chooseAutoTasks(act, ui, enableAfter, null);
+    }
+
+    /** @param preset 校验失败重开时带回的勾选；null = 读 Prefs */
+    private static void chooseAutoTasks(final Activity act, final Ui ui,
+                                        final boolean enableAfter,
+                                        final java.util.Set<String> preset) {
+        // 顺序照页面上的六行，用户好对照
+        final String[] keys = {"签到", "旅行", "盲盒", "抽奖", "连登", "对话"};
+        final String[] names = {"每日签到", "猫猫旅行", "能量盲盒", "限时抽奖", "连登兑换", "自动对话"};
+        final String[] subs = {
+                "每天固定领积分",
+                "派遣 / 领取旅行礼物",
+                "有次数就开",
+                "有次数就抽（会消耗次数）",
+                "档位到了就兑换（消耗连签换抽奖次数）",
+                "活跃热力图计分，Buddy 领养的前置",
+        };
+        final java.util.Set<String> picked = preset != null ? preset : Prefs.wbAutoTasks(act);
+        // 「自动对话」要图2 那个单独开关打开后才能勾（2026-12-20 实测有掉登录风险）
+        final boolean chatAllowed = Prefs.wbAutoChat(act);
+
+        final boolean[] checked = new boolean[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            checked[i] = picked.contains(keys[i]) && (!"对话".equals(keys[i]) || chatAllowed);
+        }
+        final TextView[] marks = new TextView[keys.length];
+
+        Dlg.Body body = new Dlg.Body() {
+            @Override
+            public void build(LinearLayout box) {
+                for (int i = 0; i < keys.length; i++) {
+                    final int idx = i;
+                    final boolean chatLocked = "对话".equals(keys[i]) && !chatAllowed;
+                    LinearLayout line = ui.row();
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    line.setPadding(ui.dp(2), ui.dp(9), ui.dp(2), ui.dp(9));
+
+                    TextView mark = ui.text("", Ui.SP_BODY_LG, M3.ON_PRIMARY, true);
+                    mark.setGravity(Gravity.CENTER);
+                    mark.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
+                    marks[i] = mark;
+                    paintCheck(mark, checked[i], chatLocked, ui);
+                    line.addView(mark);
+
+                    LinearLayout texts = ui.column();
+                    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    tlp.leftMargin = ui.dp(10);
+                    line.addView(texts, tlp);
+
+                    TextView nm = ui.text(names[i], Ui.SP_TITLE,
+                            chatLocked ? M3.ON_SURFACE_VARIANT : M3.ON_SURFACE, false);
+                    texts.addView(nm);
+                    TextView sb = ui.text(chatLocked
+                            ? "需先在账号管理页打开「自动对话」开关（有掉登录风险）"
+                            : subs[i], Ui.SP_CAPTION,
+                            chatLocked ? M3.ERROR : M3.ON_SURFACE_VARIANT, false);
+                    sb.setLayoutParams(ui.matchWrap(1));
+                    texts.addView(sb);
+
+                    if (chatLocked) {
+                        line.setAlpha(0.55f);
+                    } else {
+                        line.setOnClickListener(v -> {
+                            checked[idx] = !checked[idx];
+                            paintCheck(mark, checked[idx], false, ui);
+                        });
+                    }
+                    box.addView(line);
+                }
+                TextView warn = ui.text("勾选只影响「自动」。单个动作在列表里点一下照样能手动跑。",
+                        Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+                warn.setLineSpacing(ui.dp(2), 1f);
+                box.addView(warn, ui.matchWrap(8));
+            }
+        };
+
+        Dlg.show(act, ui, "自动签到跑哪些？",
+                "自动模式只跑勾上的项。没勾的保持手动，随时可以单独点。",
+                body,
+                enableAfter ? "开启自动" : "保存",
+                () -> {
+                    java.util.Set<String> sel = new java.util.HashSet<>();
+                    for (int i = 0; i < keys.length; i++) {
+                        if (checked[i]) {
+                            sel.add(keys[i]);
+                        }
+                    }
+                    if (sel.isEmpty()) {
+                        toast(act, "至少勾一项，否则自动模式什么也不做");
+                        // Dlg 的主按钮点完必关：重新打开一次，把刚才的勾选带回去
+                        chooseAutoTasks(act, ui, enableAfter, sel);
+                        return;
+                    }
+                    Prefs.setWbAutoTasks(act, sel);
+                    Prefs.setWbAutoDay(act, "");   // 改了勾选，今天允许再跑一轮
+                    if (enableAfter) {
+                        Prefs.setWbAuto(act, true);
+                        // 刚切到自动：立刻跑一轮，不用等下次启动
+                        WbAuto.onLaunch(act);
+                    }
+                    show(act, ui);
+                },
+                new String[]{"取消"}, new Runnable[]{null});
+    }
+
+    /** 勾选框：选中=主色圆角方块 + 白勾；未选=浅色底 + 发丝边。 */
+    private static void paintCheck(TextView mark, boolean on, boolean locked, Ui ui) {
+        mark.setText(on ? "✓" : "");
+        if (on) {
+            mark.setTextColor(ui.col(M3.ON_PRIMARY));
+            mark.setBackground(ui.round(ui.col(M3.PRIMARY), 6));
+        } else {
+            mark.setTextColor(ui.col(M3.ON_SURFACE_VARIANT));
+            mark.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_HIGHEST), 6,
+                    ui.col(M3.OUTLINE_VARIANT), 1f));
+        }
+        mark.setAlpha(locked ? 0.55f : 1f);
+    }
+
     private static TextView segItem(Activity act, Ui ui, String label,
                                     boolean on, final Runnable r) {
-        TextView t = ui.text(label, 10.5f,
+        TextView t = ui.text(label, Ui.SP_TINY,
                 on ? M3.ON_PRIMARY : M3.ON_SURFACE_VARIANT, on);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(ui.dp(11), ui.dp(5), ui.dp(11), ui.dp(5));
+        t.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         if (on) {
             t.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
         }
@@ -290,7 +491,7 @@ final class WbCenter {
                             String name, String subText) {
         LinearLayout r = ui.row();
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(ui.dp(4), ui.dp(13), ui.dp(4), ui.dp(13));
+        r.setPadding(ui.dp(4), ui.dp(16), ui.dp(4), ui.dp(16));
         r.setTag(name);
 
         ImageView ic = ui.icon(iconRes, M3.ON_SURFACE_VARIANT, 20);
@@ -300,9 +501,9 @@ final class WbCenter {
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         clp.leftMargin = ui.dp(12);
-        TextView t = ui.text(name, 15, M3.ON_SURFACE, true);
+        TextView t = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         col.addView(t);
-        TextView sub = ui.text(subText, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView sub = ui.text(subText, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         sub.setLayoutParams(ui.matchWrap(3));
         col.addView(sub);
         r.addView(col, clp);
@@ -310,16 +511,16 @@ final class WbCenter {
         LinearLayout right = ui.column();
         right.setGravity(Gravity.END);
         LinearLayout.LayoutParams rlp = ui.wrap();
-        TextView val = ui.text("", 13, M3.TERTIARY, true);
+        TextView val = ui.text("", Ui.SP_BODY_LG, M3.TERTIARY, true);
         val.setGravity(Gravity.END);
         right.addView(val);
-        TextView badge = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        TextView badge = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         badge.setGravity(Gravity.END);
         badge.setLayoutParams(ui.matchWrap(3));
         right.addView(badge);
         r.addView(right, rlp);
 
-        TextView chev = ui.text("›", 18, M3.ON_SURFACE_VARIANT, false);
+        TextView chev = ui.text("›", 26, M3.ON_SURFACE_VARIANT, false);
         chev.setPadding(ui.dp(8), 0, 0, 0);
         r.addView(chev);
 
@@ -345,10 +546,10 @@ final class WbCenter {
     private static TextView addStat(Activity act, Ui ui, LinearLayout parent, String label) {
         LinearLayout col = ui.column();
         col.setGravity(Gravity.CENTER);
-        TextView l = ui.text(label, 11.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         l.setGravity(Gravity.CENTER);
         col.addView(l);
-        TextView v = ui.text("—", 18, M3.ON_SURFACE, true);
+        TextView v = ui.text("—", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         v.setGravity(Gravity.CENTER);
         v.setLayoutParams(ui.matchWrap(4));
         col.addView(v);
@@ -380,7 +581,7 @@ final class WbCenter {
                         boolean allOn = WbApi.isAll(act);
                         LinearLayout allRow = ui.row();
                         allRow.setGravity(Gravity.CENTER_VERTICAL);
-                        allRow.setPadding(ui.dp(6), ui.dp(12), ui.dp(6), ui.dp(12));
+                        allRow.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(12));
                         allRow.addView(ui.icon(allOn ? R.drawable.ic_check
                                 : R.drawable.ic_layout_dashboard,
                                 allOn ? M3.TERTIARY : M3.ON_SURFACE_VARIANT, 18));
@@ -391,7 +592,7 @@ final class WbCenter {
                         allRow.addView(allT, alp);
                         allRow.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
                         if (allOn) {
-                            allRow.addView(ui.text("当前", 11.5f, M3.TERTIARY, true));
+                            allRow.addView(ui.text("当前", Ui.SP_CAPTION, M3.TERTIARY, true));
                         }
                         allRow.setOnClickListener(new View.OnClickListener() {
                             @Override
@@ -412,11 +613,11 @@ final class WbCenter {
                             String id = a == null ? k : a.optString("accountId", k);
                             LinearLayout r = ui.row();
                             r.setGravity(Gravity.CENTER_VERTICAL);
-                            r.setPadding(ui.dp(6), ui.dp(12), ui.dp(6), ui.dp(12));
+                            r.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(12));
                             r.addView(ui.icon(k.equals(cur) ? R.drawable.ic_check
                                     : R.drawable.ic_circle_user_round,
                                     k.equals(cur) ? M3.TERTIARY : M3.ON_SURFACE_VARIANT, 18));
-                            TextView t = ui.text(id, 14,
+                            TextView t = ui.text(id, Ui.SP_BODY_LG,
                                     k.equals(cur) ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT,
                                     k.equals(cur));
                             LinearLayout.LayoutParams tlp = ui.wrap();
@@ -424,7 +625,7 @@ final class WbCenter {
                             r.addView(t, tlp);
                             r.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
                             if (k.equals(cur)) {
-                                r.addView(ui.text("当前", 11.5f, M3.TERTIARY, true));
+                                r.addView(ui.text("当前", Ui.SP_CAPTION, M3.TERTIARY, true));
                             }
                             r.setOnClickListener(new View.OnClickListener() {
                                 @Override
@@ -453,10 +654,10 @@ final class WbCenter {
                     public void build(LinearLayout list, Dialog dlg) {
                         java.util.List<WbLog.Item> all = WbLog.today(act);
                         if (all.isEmpty()) {
-                            list.addView(ui.text("今天还没有执行过任务", 13,
+                            list.addView(ui.text("今天还没有执行过任务", Ui.SP_BODY_LG,
                                     M3.ON_SURFACE_VARIANT, false), ui.matchWrap(10));
                             list.addView(ui.text("点上面任意一行执行，或用「自动」模式跑一轮。",
-                                    11.5f, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(6));
+                                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(6));
                             return;
                         }
                         // 按账号分组
@@ -478,24 +679,24 @@ final class WbCenter {
                             for (WbLog.Item it : e.getValue()) {
                                 LinearLayout r = ui.row();
                                 r.setGravity(Gravity.CENTER_VERTICAL);
-                                r.setPadding(ui.dp(4), ui.dp(7), ui.dp(4), ui.dp(7));
+                                r.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8));
                                 LinearLayout col = ui.column();
-                                col.addView(ui.text(it.task, 12.5f,
+                                col.addView(ui.text(it.task, Ui.SP_BODY,
                                         it.ok ? M3.ON_SURFACE : M3.ERROR, false));
-                                col.addView(ui.text(it.time, 10.5f,
+                                col.addView(ui.text(it.time, Ui.SP_TINY,
                                         M3.ON_SURFACE_VARIANT, false));
                                 r.addView(col, new LinearLayout.LayoutParams(0,
                                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                                 String tail = it.ok
                                         ? (it.reward > 0 ? "+" + it.reward : "成功")
                                         : "失败";
-                                r.addView(ui.text(tail, 12.5f,
+                                r.addView(ui.text(tail, Ui.SP_BODY,
                                         it.ok ? M3.TERTIARY : M3.ERROR, true));
                                 list.addView(r);
                                 list.addView(ui.thinDivider());
                                 sum += it.reward;
                             }
-                            list.addView(ui.text("合计 +" + sum + " 积分", 11.5f,
+                            list.addView(ui.text("合计 +" + sum + " 积分", Ui.SP_CAPTION,
                                     M3.ON_SURFACE_VARIANT, false), ui.matchWrap(14));
                         }
                     }
@@ -520,7 +721,7 @@ final class WbCenter {
                     @Override
                     public void build(LinearLayout list, Dialog dlg) {
                         if (a == null) {
-                            list.addView(ui.text("没有找到 WorkBuddy 凭据", 13,
+                            list.addView(ui.text("没有找到 WorkBuddy 凭据", Ui.SP_BODY_LG,
                                     M3.ERROR, true));
                             return;
                         }
@@ -537,7 +738,7 @@ final class WbCenter {
                         addInfo(act, ui, list, "数据来源", "magpie 已登录账号");
                         list.addView(ui.text("想换账号？到 magpie 的「账号」页重新登录 WorkBuddy，"
                                         + "这里会自动跟着变。",
-                                11.5f, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(14));
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false), ui.matchWrap(14));
                     }
                 });
     }
@@ -546,9 +747,9 @@ final class WbCenter {
         LinearLayout r = ui.row();
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8));
-        r.addView(ui.text(k, 13, M3.ON_SURFACE_VARIANT, false));
+        r.addView(ui.text(k, Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false));
         r.addView(new View(act), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
-        TextView tv = ui.text(v, 13, M3.ON_SURFACE, true);
+        TextView tv = ui.text(v, Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         tv.setSingleLine(true);
         tv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         tv.setMaxWidth(ui.dp(180));
@@ -571,53 +772,267 @@ final class WbCenter {
     /** 自动模式下每次进入页面只跑一轮，避免刷新触发的连环执行。 */
     private static boolean autoRan = false;
 
+    static String dayStr() {
+        return new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
+    /** 签到站快照缓存：上次 load 的 6 个接口数据（当天有效）。 */
+    private static java.util.List<Snap> readSnapCache(Activity act) {
+        try {
+            String str = Prefs.wbCenterCache(act);
+            if (str == null || str.isEmpty()) {
+                return null;
+            }
+            JSONObject o = new JSONObject(str);
+            if (!dayStr().equals(o.optString("day", ""))) {
+                return null;
+            }
+            org.json.JSONArray a = o.optJSONArray("snaps");
+            if (a == null || a.length() == 0) {
+                return null;
+            }
+            java.util.ArrayList<Snap> out = new java.util.ArrayList<Snap>();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject e = a.optJSONObject(i);
+                if (e == null) {
+                    continue;
+                }
+                Snap sp = new Snap();
+                sp.key = e.optString("key", "");
+                sp.name = e.optString("name", "");
+                sp.credits = e.optJSONObject("credits");
+                sp.sign = e.optJSONObject("sign");
+                sp.travel = e.optJSONObject("travel");
+                sp.quota = e.optJSONObject("quota");
+                sp.lottery = e.optJSONObject("lottery");
+                sp.streak = e.optJSONObject("streak");
+                out.add(sp);
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void saveSnapCache(Activity act, java.util.List<Snap> list) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("day", dayStr());
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (Snap sp : list) {
+                JSONObject e = new JSONObject();
+                e.put("key", sp.key);
+                e.put("name", sp.name);
+                e.put("credits", sp.credits == null ? JSONObject.NULL : sp.credits);
+                e.put("sign", sp.sign == null ? JSONObject.NULL : sp.sign);
+                e.put("travel", sp.travel == null ? JSONObject.NULL : sp.travel);
+                e.put("quota", sp.quota == null ? JSONObject.NULL : sp.quota);
+                e.put("lottery", sp.lottery == null ? JSONObject.NULL : sp.lottery);
+                e.put("streak", sp.streak == null ? JSONObject.NULL : sp.streak);
+                a.put(e);
+            }
+            o.put("snaps", a);
+            Prefs.setWbCenterCache(act, o.toString());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Snap snapFor(Activity act, java.util.List<Snap> list) {
+        String key = WbApi.activeKey(act);
+        for (Snap sp : list) {
+            if (key.equals(sp.key)) {
+                return sp;
+            }
+        }
+        return list.isEmpty() ? null : list.get(0);
+    }
+
     private static void load(final Activity act, final Ui ui) {
+        if (loading) {
+            return;   // 上一轮还没回来，别叠着发
+        }
+        loading = true;
         final java.util.List<String> keys = WbApi.activeKeys(act);
         if (keys.isEmpty()) {
+            loading = false;
+            if (tvCredits == null) {
+                return;
+            }
             tvCredits.setText("—");
             tvCreditsSub.setText("没有找到 WorkBuddy 账号");
             return;
         }
+        // 面板可能在上一轮 await 期间被关掉（静态控件已置空），这里再判一次
+        if (tvCredits == null || tvCreditsSub == null || btnRefresh == null) {
+            loading = false;
+            return;
+        }
         final boolean all = WbApi.isAll(act);
-        tvCreditsSub.setText(all ? ("汇总 " + keys.size() + " 个账号，读取中…") : "读取中…");
+
+        // ① 本地缓存优先：当天有快照就先画出来，不再「读取中…」干等
+        final java.util.List<Snap> cached = readSnapCache(act);
+        if (cached != null) {
+            if (all) {
+                applyAll(act, cached);
+            } else {
+                Snap cs = snapFor(act, cached);
+                if (cs != null) {
+                    apply(act, cs.credits, cs.sign, cs.travel,
+                            cs.quota, cs.lottery, cs.streak);
+                }
+            }
+        }
+
+        // ② 当天缓存 + 今天自动任务全部成功 → 不再发云端请求
+        if (cached != null && dayStr().equals(Prefs.wbAutoDay(act))) {
+            loading = false;
+            btnRefresh.setText("刷新状态");
+            return;
+        }
+
+        // ③ 本地有失败 → 按失败「项目」只请求对应的那个数据（不按账号整包重查）；
+        //    失败已满 2 次 → 今日不再请求
+        java.util.LinkedHashMap<String, Integer> fieldTodo = null;   // key -> 要刷的字段 bit
+        if (cached != null) {
+            java.util.List<String[]> fails = WbLog.retryableFailuresToday(act);
+            if (!fails.isEmpty()) {
+                java.util.LinkedHashMap<String, Integer> m =
+                        new java.util.LinkedHashMap<String, Integer>();
+                for (String[] f : fails) {
+                    String key = null;
+                    for (String k : keys) {
+                        if (WbApi.nameFor(act, k).equals(f[0])) {
+                            key = k;
+                            break;
+                        }
+                    }
+                    if (key == null) {
+                        continue;
+                    }
+                    int fld = fieldsForTask(f[1]);
+                    if (fld == 0) {
+                        continue;
+                    }
+                    Integer old = m.get(key);
+                    m.put(key, old == null ? fld : (old | fld));
+                }
+                if (!m.isEmpty()) {
+                    fieldTodo = m;
+                } else {
+                    // 失败的只是「自动对话」这种没有数据字段的 → 不请求
+                    loading = false;
+                    btnRefresh.setText("刷新状态");
+                    return;
+                }
+            } else if (WbLog.hasExhaustedToday(act)) {
+                loading = false;
+                btnRefresh.setText("刷新状态");
+                return;
+            }
+        }
+
+        if (cached == null) {
+            tvCreditsSub.setText(all ? ("汇总 " + keys.size() + " 个账号，读取中…") : "读取中…");
+        }
         btnRefresh.setText("刷新中…");
 
+        final java.util.LinkedHashMap<String, Integer> fieldMask = fieldTodo;
         final Handler h = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final java.util.ArrayList<Snap> out = new java.util.ArrayList<Snap>();
-                for (String k : keys) {
-                    Snap sp = new Snap();
-                    sp.key = k;
-                    sp.name = WbApi.nameFor(act, k);
-                    sp.credits = WbApi.postFor(act, k,
-                            "/billing/meter/get-user-resource-summary", new JSONObject());
-                    sp.sign = WbApi.postFor(act, k,
-                            "/v2/billing/meter/checkin-activity-status", new JSONObject());
-                    sp.travel = WbApi.getFor(act, k,
-                            "/v2/activity/growth/buddy/travel/status");
-                    sp.quota = WbApi.getFor(act, k, "/v2/activity/growth/buddy/quota");
-                    sp.lottery = WbApi.getFor(act, k, "/v2/activity/growth/lottery/chances");
-                    sp.streak = WbApi.getFor(act, k, "/v2/activity/growth/streak");
-                    out.add(sp);
-                    AppTrace.add("wb", sp.name + " credits=" + brief(sp.credits)
-                            + " sign=" + brief(sp.sign));
+                if (fieldMask == null) {
+                    // 没有缓存 / 没有失败 → 全量读（原样）
+                    for (String k : keys) {
+                        Snap sp = new Snap();
+                        sp.key = k;
+                        sp.name = WbApi.nameFor(act, k);
+                        sp.credits = WbApi.postFor(act, k,
+                                "/billing/meter/get-user-resource-summary", new JSONObject());
+                        sp.sign = WbApi.postFor(act, k,
+                                "/v2/billing/meter/checkin-activity-status", new JSONObject());
+                        sp.travel = WbApi.getFor(act, k,
+                                "/v2/activity/growth/buddy/travel/status");
+                        sp.quota = WbApi.getFor(act, k, "/v2/activity/growth/buddy/quota");
+                        sp.lottery = WbApi.getFor(act, k, "/v2/activity/growth/lottery/chances");
+                        sp.streak = WbApi.getFor(act, k, "/v2/activity/growth/streak");
+                        out.add(sp);
+                        AppTrace.add("wb", sp.name + " credits=" + brief(sp.credits)
+                                + " sign=" + brief(sp.sign));
+                    }
+                } else {
+                    // 按失败项目只重查对应字段（其余字段沿用缓存）
+                    for (java.util.Map.Entry<String, Integer> en : fieldMask.entrySet()) {
+                        String k = en.getKey();
+                        int mask = en.getValue();
+                        Snap sp = null;
+                        for (Snap c : cached) {
+                            if (c.key.equals(k)) {
+                                sp = c;
+                                break;
+                            }
+                        }
+                        if (sp == null) {
+                            sp = new Snap();
+                            sp.key = k;
+                            sp.name = WbApi.nameFor(act, k);
+                        }
+                        if ((mask & F_SIGN) != 0) {
+                            sp.sign = WbApi.postFor(act, k,
+                                    "/v2/billing/meter/checkin-activity-status",
+                                    new JSONObject());
+                        }
+                        if ((mask & F_TRAVEL) != 0) {
+                            sp.travel = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/buddy/travel/status");
+                        }
+                        if ((mask & F_QUOTA) != 0) {
+                            sp.quota = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/buddy/quota");
+                        }
+                        if ((mask & F_LOTTERY) != 0) {
+                            sp.lottery = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/lottery/chances");
+                        }
+                        if ((mask & F_STREAK) != 0) {
+                            sp.streak = WbApi.getFor(act, k,
+                                    "/v2/activity/growth/streak");
+                        }
+                        if ((mask & F_CREDITS) != 0) {
+                            sp.credits = WbApi.postFor(act, k,
+                                    "/billing/meter/get-user-resource-summary",
+                                    new JSONObject());
+                        }
+                        out.add(sp);
+                    }
+                }
+                // 合并：cached 里的其它账号/其它字段原样保留
+                final java.util.ArrayList<Snap> merged = new java.util.ArrayList<Snap>();
+                if (fieldMask != null && cached != null) {
+                    merged.addAll(cached);   // 已就地更新同一对象
+                } else {
+                    merged.addAll(out);
                 }
                 h.post(new Runnable() {
                     @Override
                     public void run() {
-                        snaps = out;
+                        loading = false;
+                        snaps = merged;
+                        saveSnapCache(act, merged);
                         if (all) {
-                            applyAll(act, out);
+                            applyAll(act, merged);
                         } else {
-                            Snap sp = out.get(0);
-                            apply(act, sp.credits, sp.sign, sp.travel,
-                                    sp.quota, sp.lottery, sp.streak);
+                            Snap sp = snapFor(act, merged);
+                            if (sp != null) {
+                                apply(act, sp.credits, sp.sign, sp.travel,
+                                        sp.quota, sp.lottery, sp.streak);
+                            }
                         }
                         if (Prefs.wbAuto(act) && !autoRan) {
                             autoRan = true;
-                            runAuto(act, ui, out);
+                            runAuto(act, ui, merged);
                         }
                     }
                 });
@@ -625,8 +1040,25 @@ final class WbCenter {
         }, "wb-load").start();
     }
 
+    // 失败项目 → 要重查的字段位（页面六项各对应一个数据块）
+    private static final int F_SIGN = 1, F_TRAVEL = 2, F_QUOTA = 4,
+            F_LOTTERY = 8, F_STREAK = 16, F_CREDITS = 32;
+
+    /** WbLog 的 task 名 → 要重查的字段（0 = 无数据字段可查，比如「自动对话」）。 */
+    private static int fieldsForTask(String task) {
+        if ("每日签到".equals(task)) return F_SIGN | F_CREDITS;
+        if ("领取旅行礼物".equals(task) || "派遣猫猫旅行".equals(task)) return F_TRAVEL;
+        if ("开启能量盲盒".equals(task)) return F_QUOTA;
+        if ("限时抽奖".equals(task)) return F_LOTTERY;
+        if ("连登兑换".equals(task)) return F_STREAK;
+        return 0;
+    }
+
     /** 全部账号：数字求和，状态汇总。 */
     private static void applyAll(Activity act, java.util.List<Snap> list) {
+        if (tvCredits == null) {
+            return;   // 弹层已经关了，别往已回收的视图里写
+        }
         double sumCredits = 0;
         int signedCount = 0, travelReady = 0, boxReady = 0, drawReady = 0;
         int travelCapped = 0;
@@ -741,7 +1173,10 @@ final class WbCenter {
     private static void apply(Activity act, JSONObject credits, JSONObject sign,
                               JSONObject travel, JSONObject quota,
                               JSONObject lottery, JSONObject streak) {
-        lastSign = sign;
+
+        if (tvCredits == null) {
+            return;   // 弹层已经关了
+        }        lastSign = sign;
         lastTravel = travel;
 
         // 积分：data.TotalCredits
@@ -751,9 +1186,12 @@ final class WbCenter {
         }
         tvCredits.setText(total.isEmpty() ? "—" : total);
         tvCreditsSub.setText(WbApi.accountName(act) + " · 积分明细 ›");
+        // 单账号模式：右上角标签显示当前账号名。原来这里也写死「全部账号 N」，
+        // 切到某个账号后标签还写着"全部"，看着自相矛盾。
         if (acctSwitchRef != null) {
-            int n = WbApi.accountKeys(act).size();
-            acctSwitchRef.setText("全部账号 " + n + " ⌄");
+            String one = WbApi.accountName(act);
+            acctSwitchRef.setText((one == null || one.trim().isEmpty()
+                    ? "当前账号" : one.trim()) + " ⌄");
         }
         tvCreditsSide.setText("");
 
@@ -831,6 +1269,12 @@ final class WbCenter {
      */
     private static void runAuto(final Activity act, final Ui ui,
                                 final java.util.List<Snap> list) {
+        // 弹层可能已经关了：静态控件会被 dismiss 清成 null。
+        // 这里必须判空，否则后台线程回来一执行就 NPE 崩整个 App
+        // （实测 2026-12-13 03:40 崩过一次：面板开着、auto 任务在跑，用户关掉面板）。
+        if (btnRefresh == null) {
+            return;
+        }
         btnRefresh.setText("自动执行中…");
         new Thread(new Runnable() {
             @Override
@@ -938,7 +1382,8 @@ final class WbCenter {
     private static JSONObject lastSign, lastTravel, lastStreak;
 
     /** 找出已解锁的兑换档位；全锁返回空串。 */
-    private static String redeemableTier(JSONObject streak) {
+    /** 连签里有没有可兑换的档位（7d/14d/28d），没有返回空串。WbAuto 也用。 */
+    static String redeemableTier(JSONObject streak) {
         try {
             JSONObject st = streak.optJSONObject("data").optJSONObject("redemption_status");
             String[] t = {"7d", "14d", "28d"};
@@ -1114,6 +1559,12 @@ final class WbCenter {
     }
 
     private static void doChat(final Activity act, final Ui ui) {
+        // 手动入口也挂同一个「自动对话」开关：没开就不发请求（2026-12-20 实测
+        // 手动点一次也会 9 秒后被 invalid_grant 吊销登录）。
+        if (!Prefs.wbAutoChat(act)) {
+            toast(act, "请先在账号管理页打开「自动对话」开关（有掉登录风险）");
+            return;
+        }
         act(act, ui, "自动对话", new KeyJob() {
             @Override
             public JSONObject run(String key) throws Exception {

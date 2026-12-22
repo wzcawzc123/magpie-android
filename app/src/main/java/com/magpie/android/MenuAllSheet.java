@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -69,6 +70,20 @@ final class MenuAllSheet {
          */
         final boolean keepsSheet;
 
+        /**
+         * 标题下面的小字说明（可空）。
+         *
+         * <p>为什么单独加：开关类的行原来只有标题 + 开关，用户看不出这个
+         * 开关到底影响什么。这里有说明的行会把标题和小字竖着排。
+         */
+        String subtitle;
+
+        /** 链式设置副标题。 */
+        Item withSub(String sub) {
+            this.subtitle = sub;
+            return this;
+        }
+
         Item(String key, int icon, String title, String value, boolean hasSwitch,
              Item[] children, int group, int index, String actionTitle, boolean keepsSheet) {
             this.key = key;
@@ -120,12 +135,44 @@ final class MenuAllSheet {
                 return "全部功能入口：网关、插件、更新、外观、诊断都在这里";
             case "webaddr":
                 return "复制带 k= 的网页登录地址，或用系统浏览器打开";
+            case "webaddr.copy":
+                return "把带 k= 的完整网页地址复制到剪贴板";
+            case "webaddr.browser":
+                return "交给系统浏览器打开";
+            case "look.theme":
+                return "换界面主题（原版 / 玻璃 / 仪器 / 墨 / 天光）";
+            case "look.layout":
+                return "整站布局与字号";
+            case "diag.error":
+                return "收集全局现场，发作者排查";
+            case "diag.port":
+                return "本机开一个诊断端口给 AI 软件连";
+            case "ballonly":
+                return "开启桌面悬浮球：图标、大小、位置、能否拖出屏幕都在这一页";
+            case "keepalive.ball":
+                return "悬浮球保活，图标与大小可调";
+            case "keepalive.lab":
+                return "诊断后台被冻结的原因";
+            case "runcond2":
+                return "体检后台保活：按机型列出还差哪些权限没给，一键跳到设置";
+            case "files.manager":
+                return "浏览、导入、删除 HOME 里的文件";
+            case "files.storage":
+                return "删旧版 Bun、更新包残留等可重建内容";
             case "look":
                 return "界面主题与布局字号，选完立刻生效";
             case "diag":
                 return "错误诊断与 AI 排查端口";
             case "menu":
                 return "挑哪些按钮出现在菜单里；打开控制后台、赞赏作者、设置固定保留";
+            case "skillmcp":
+                return "把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连接本机或同一局域网后可按需读取，无需复制技能文件";
+            case "lan":
+                return "同一 Wi-Fi 下的其他设备可以连上这台手机的网关";
+            case "kacenter":
+                return "保活总控：防冻结通道、Root 三档、权限实测、网关状态都在这一页";
+            case "runcond":
+                return "体检后台保活：按机型列出还差哪些权限没给，一键跳到设置";
             case "restart":
                 return "先停再起，改过密钥或配置后用得上";
             case "keepalive":
@@ -141,7 +188,7 @@ final class MenuAllSheet {
             case "topline":
                 return "选顶栏显示哪几个胶囊";
             case "compat":
-                return "看本机能不能跑插件运行时";
+                return "检查内核、bun 运行时和 App 版本，缺的能在这里直接补";
             case "agy":
                 return "给 Antigravity 供应商装 CLI";
             case "importplugin":
@@ -150,8 +197,14 @@ final class MenuAllSheet {
                 return "粘贴 Marvis 回调 / E2Sci / ChatExcel 网页登录";
             case "files":
                 return "文件管理器与存储分析";
+            case "backup":
+                return "把配置打包导出到手机，或从 zip 恢复；不含插件本体与缓存";
+            case "webbrowser":
+                return "如果后台页面打不开请开启";
             case "update":
-                return "内核和 App 一起查，有新版直接下载";
+                return "查这个 App 的新版本（APK），有新的直接下";
+            case "kernelupdate":
+                return "查 magpie 内核的新版本，更新后不用重装 App";
             case "updatesettings":
                 return "内核与 App 各自的稳定/测试渠道和更新源";
             case "appsettings":
@@ -171,44 +224,73 @@ final class MenuAllSheet {
         return new Section[]{
                 new Section("控制台",
                         Item.nav(KEY_CONSOLE, R.drawable.ic_monitor_cog, 0, 1, "打开控制后台"),
+                        // 逃生口：旧版系统 WebView 渲染后台页会排版错乱，
+                        // 而同一地址用浏览器打开正常。打开这个开关后，
+                        // 所有「打开控制后台」的操作都交给系统浏览器。
+                        new Item("webbrowser", R.drawable.ic_external_link,
+                                "控制后台跳转浏览器",
+                                Prefs.backendInBrowser(act) ? "已开启" : "关闭",
+                                true, null, 6, 3, "控制后台跳转浏览器", false)
+                                .withSub("后台页面打不开时打开这个开关："
+                                        + "软件里所有打开控制后台的操作都改用系统浏览器"),
                         Item.act(KEY_DONATE, R.drawable.ic_hand_heart, 0, 0, "赞赏作者"),
                         Item.sub("webaddr", R.drawable.ic_link, "网页地址",
-                                Item.act("", 0, 4, 0, "复制网页登录链接"),
-                                Item.act("", 0, 4, 1, "用浏览器打开")),
+                                Item.act("webaddr.copy", R.drawable.ic_copy, 4, 0, "复制网页登录链接"),
+                                Item.act("webaddr.browser", R.drawable.ic_external_link, 4, 1, "用浏览器打开")),
                         Item.sub("look", R.drawable.ic_layout_dashboard, "外观",
-                                Item.act("", 0, 0, 2, "界面主题"),
-                                Item.act("", 0, 0, 5, "布局/字体大小")),
+                                Item.act("look.theme", R.drawable.ic_layout_dashboard, 0, 2, "界面主题"),
+                                Item.act("look.layout", R.drawable.ic_layout_dashboard, 0, 5, "布局/字体大小")),
                         Item.sub("diag", R.drawable.ic_stethoscope, "诊断",
-                                Item.act("", 0, 0, 3, "错误诊断"),
-                                Item.act("", 0, 0, 4, "AI 排查端口")),
+                                Item.act("diag.error", R.drawable.ic_stethoscope, 0, 3, "错误诊断"),
+                                Item.act("diag.port", R.drawable.ic_bot, 0, 4, "AI 排查端口")),
+                        // 按压缩动的触感开关。有人不喜欢震动，给个总开关。
+                        // 复用 lan / hiderecent 那套 Item 开关模式（带 Group/Index）。
+                        new Item("haptic", R.drawable.ic_zap, "触感反馈",
+                                Prefs.hapticOn(act) ? "已开启" : "关闭", true, null, 6, 1,
+                                "触感反馈", false),
                         // 只有设置页里能进（菜单里不需要再放一个「自定义菜单」入口）
                         Item.act("menu", R.drawable.ic_layout_dashboard, 6, 0, "自定义菜单")),
 
                 new Section("网关",
+                        Item.act("runcond2", R.drawable.ic_battery, 8, 0, "运行条件"),
                         Item.act("restart", R.drawable.ic_rotate_cw, 1, 0, "重启网关"),
-                        Item.sub("keepalive", R.drawable.ic_aperture, "保活",
-                                Item.act("", 0, 1, 1, "悬浮球保活"),
-                                Item.act("", 0, 1, 2, "保活策略实验室")),
+                        new Item("lan", R.drawable.ic_external_link, act.getString(R.string.settings_lan),
+                                Prefs.lan(act) ? "已开启" : "关闭", true, null, 0, 0,
+                                "允许局域网访问", false),
+                        Item.act("ballonly", R.drawable.ic_aperture, 1, 1, "悬浮球"),
+                        Item.act("kacenter", R.drawable.ic_shield_check, 9, 0, "后台保活中心"),
+                        Item.act("keepalive.lab", R.drawable.ic_flask_conical, 1, 2, "保活策略实验室"),
                         Item.act("log", R.drawable.ic_file_text, 1, 3, "查看日志"),
                         Item.act("copyaddr", R.drawable.ic_copy, 1, 4, "复制网关地址"),
                         Item.act("lockkey", R.drawable.ic_copy, 1, 6, "固定访问密钥（K值）"),
                         new Item("hiderecent", R.drawable.ic_aperture, "隐藏最近任务",
                                 hideOn ? "已开启" : "关闭", true, null, 1, 7, "隐藏最近任务", false),
                         Item.act("topline", R.drawable.ic_layout_dashboard, 1, 9, "自定义顶栏"),
-                        Item.act("compat", R.drawable.ic_battery, 1, 8, "设备兼容性"),
+                        Item.act("compat", R.drawable.ic_battery, 1, 8, "运行环境检查"),
                         Item.act("agy", R.drawable.ic_download, 1, 5, "安装 Antigravity CLI")),
+
+                new Section("技能",
+                        new Item("skillmcp", R.drawable.ic_package, "MCP 技能服务",
+                                Prefs.skillMcpEnabled(act) ? "已开启" : "关闭",
+                                false, null, 10, 0, "MCP 技能服务", false)
+                                .withSub("把资源库里的技能开放为 MCP 工具，支持 MCP 的 Agent 连接本机或同一局域网后可按需读取，无需复制技能文件")),
 
                 new Section("插件",
                         Item.act("importplugin", R.drawable.ic_folder, 2, 0, "导入本地插件"),
                         Item.act("chromelogin", R.drawable.ic_external_link, 2, 1, "插件 Chrome 登录"),
                         Item.sub("files", R.drawable.ic_folder_open, "文件与存储",
-                                Item.act("", 0, 2, 2, "文件管理器"),
-                                Item.act("", 0, 2, 3, "存储分析"))),
+                                Item.act("files.manager", R.drawable.ic_folder, 2, 2, "文件管理器"),
+                                Item.act("files.storage", R.drawable.ic_folder_open, 2, 3, "存储分析"))),
+
+                new Section("备份",
+                        Item.nav("backup", R.drawable.ic_folder_open, 7, 0, "备份与恢复")),
 
                 new Section("更新与系统",
-                        // 原来「检查 magpie 更新」和「检查 App 更新」是两行，点两次很烦；
-                        // 现在一行同时查内核和 App。
-                        Item.nav("update", R.drawable.ic_download, 5, 0, "检查更新"),
+                        // 又拆回两行了：合并那次点一次会同时弹两个窗口（一个 App、
+                        // 一个内核），用户分不清在看哪个；而且两者更新渠道、
+                        // 失败原因完全不同，混在一起没法判断该换哪个源。
+                        Item.nav("update", R.drawable.ic_download, 5, 0, "检查 App 更新"),
+                        Item.nav("kernelupdate", R.drawable.ic_download, 5, 1, "检查内核更新"),
                         Item.nav("updatesettings", R.drawable.ic_settings_2, 3, 2, "更新设置"),
                         Item.nav("appsettings", R.drawable.ic_settings, 4, 2, "App 设置"),
                         Item.act("about", R.drawable.ic_info, 4, 3, "关于"),
@@ -217,15 +299,30 @@ final class MenuAllSheet {
     }
 
     /** 可以放进菜单的候选（除三个固定项之外的全部一级项）。 */
+    /**
+     * 可勾选的全部项：一级项 + 二级面板里的单独项。
+     *
+     * <p>为什么要展开子项：像「网页地址」这种合并成一行的，用户可能只想要其中
+     * 一个动作（比如只要「复制链接」不要「用浏览器打开」）。展开后可以单独勾。
+     */
     static List<Item> catalog(Activity act) {
         List<Item> out = new ArrayList<>();
         for (Section s : sections(act)) {
             for (Item it : s.items) {
                 if (KEY_CONSOLE.equals(it.key) || KEY_DONATE.equals(it.key)
+                        || KEY_SETTINGS.equals(it.key) || "kacenter".equals(it.key)
+                        || "runcond2".equals(it.key)
                         || "menu".equals(it.key)) {
                     continue;   // 固定项 / 只在设置页出现的项，不参与自定义
                 }
                 out.add(it);
+                if (it.children != null) {
+                    for (Item c : it.children) {
+                        if (c.key != null && !c.key.isEmpty()) {
+                            out.add(c);
+                        }
+                    }
+                }
             }
         }
         return out;
@@ -248,17 +345,26 @@ final class MenuAllSheet {
     static List<Item> menuExtras(Activity act) {
         Set<String> saved = Prefs.menuExtra(act);
         List<String> keys = new ArrayList<>();
-        if (saved.isEmpty()) {
+        if (!Prefs.menuExtraChosen(act)) {
+            // 从没配过：给和改造前一致的默认两项
             for (String k : DEFAULT_EXTRA) {
                 keys.add(k);
             }
         } else {
+            // 配过就完全按用户的选择来 —— 包括「一个都不勾」
             keys.addAll(new LinkedHashSet<>(saved));
         }
         List<Item> out = new ArrayList<>();
         for (String k : keys) {
             Item it = byKey(act, k);
             if (it != null) {
+                // 父项（面板）已经勾了，就不再重复列它的子项
+                if (k.contains(".")) {
+                    String parent = k.substring(0, k.indexOf('.'));
+                    if (keys.contains(parent)) {
+                        continue;
+                    }
+                }
                 out.add(it);
             }
         }
@@ -289,7 +395,7 @@ final class MenuAllSheet {
         // 全屏页：不要圆角。原来那套「底部弹层 + 圆角 + 拖拽条」是给两三项的小面板用的，
         // 二十多项塞进去还留 8% 的空白很奇怪。
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 标题行：左箭头「返回」回菜单（用户对设置页的预期就是能退回去）
@@ -300,7 +406,7 @@ final class MenuAllSheet {
         back.setRotation(180f);
         LinearLayout backHit = ui.row();
         backHit.setGravity(Gravity.CENTER);
-        backHit.setPadding(ui.dp(4), ui.dp(6), ui.dp(10), ui.dp(6));
+        backHit.setPadding(ui.dp(4), ui.dp(8), ui.dp(12), ui.dp(8));
         backHit.setClickable(true);
         backHit.setFocusable(true);
         backHit.addView(back, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
@@ -310,7 +416,7 @@ final class MenuAllSheet {
         });
         bar.addView(backHit, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView title = ui.text("设置", 20, M3.ON_SURFACE, true);
+        TextView title = ui.text("设置", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = ui.dp(4);
@@ -325,11 +431,11 @@ final class MenuAllSheet {
 
         boolean first = true;
         for (Section s : sections(act)) {
-            TextView gh = ui.text(s.title, 11.5f, M3.ON_SURFACE_VARIANT, true);
+            TextView gh = ui.text(s.title, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, true);
             gh.setLetterSpacing(0.06f);
             LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            glp.setMargins(ui.dp(6), ui.dp(first ? 2 : 14), 0, ui.dp(6));
+            glp.setMargins(ui.dp(8), ui.dp(first ? 2 : 14), 0, ui.dp(8));
             first = false;
             list.addView(gh, glp);
 
@@ -374,14 +480,30 @@ final class MenuAllSheet {
         if (w != null) {
             w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setGravity(Gravity.BOTTOM);
+            // 弹层是不透明内容 + 透明窗口。系统栏区域由身后的 Activity 绘制，
+            // 系统会在透明导航条/状态栏底下垫一层「对比度遮罩」，白底上就成黑边。
+            // 显式关掉它，系统栏才真的透出我们的底色。
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            }
             // 铺到状态栏下面（含状态栏区域）：否则顶部那一条会露着被压暗的
             // 上层页面，看起来「上灰下白」两截。状态栏图标继续画在我们这层上面。
-            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            //
+            // 两个 flag 缺一不可：
+            //  · LAYOUT_IN_SCREEN  窗口不再被系统栏「挤」到中间
+            //  · LAYOUT_NO_LIMITS  允许窗口越出边界铺到导航条下面
+            //    主题里 windowIsFloating=true，只加前者底部仍会留一条缝。
+            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
         dialog.show();
+        // 打开设置页时和 magpie 对一次局域网开关：
+        // 用户可能在 magpie 网页里改过，以那边为准回写壳（和旧设置页的行为一致）。
+        syncLanFromMagpie(act);
         // 让内容从状态栏下面开始，而不是被状态栏压住
         root.setPadding(ui.dp(16),
                 MainActivity.barHeightOf(act, "status_bar_height") + ui.dp(10),
@@ -409,40 +531,150 @@ final class MenuAllSheet {
         }
     }
 
+    /** 读一份 /api/settings 快照；读不到返回 null。 */
+    private static org.json.JSONObject settingsSnapshot(Activity act) {
+        MagpieApi.Result r = MagpieApi.get(act, "/api/settings?last=1",
+                MagpieApi.CONNECT_MS, MagpieApi.READ_MS);
+        return r.ok() ? r.json() : null;
+    }
+
+    /**
+     * 打开设置页时对一次：magpie 网页里改过局域网共享的话，以那边为准回写壳。
+     *
+     * <p>为什么保留这个：开关搬到了这里，但 magpie 网页那边也有一份。两边不同步时
+     * 以 magpie 为准（它才是真正决定要不要对外服务的那个）。
+     *
+     * <p>例外：壳这边刚有过用户操作（{@link LanSync#hasPending()}），说明是我们刚
+     * 推过去、还没落盘，这时不能用旧值覆盖。
+     */
+    private static void syncLanFromMagpie(final Activity act) {
+        if (LanSync.hasPending()) {
+            return;
+        }
+        final boolean shell = Prefs.lan(act);
+        Thread t = new Thread(() -> {
+            Boolean now = null;
+            boolean consistent = true;
+            try {
+                // settings.lan 与「实际是否对外监听」不一致时（onNetwork=true 但 lan=false），
+                // 说明 MAGPIE_ADDR 还是旧的、改完还没重启。这种中间态不能拿来覆盖壳 ——
+                // 否则用户刚在壳里关掉，一进设置页又被网页的旧状态翻回去。
+                org.json.JSONObject st = settingsSnapshot(act);
+                if (st != null) {
+                    boolean lan = st.optBoolean("lan", false);
+                    boolean onNet = st.optBoolean("onNetwork", false);
+                    consistent = (lan == onNet);
+                    now = lan;
+                }
+            } catch (Throwable ignored) {
+            }
+            if (now == null || !consistent || now == shell) {
+                return;
+            }
+            final boolean v = now;
+            // 只回写壳这一侧；不反向推，避免和网页来回打架
+            Prefs.setLan(act, v);
+            act.runOnUiThread(() -> Toast.makeText(act,
+                    v ? "已按 magpie 的设置开启局域网共享"
+                            : "magpie 里的局域网共享是关的，已同步",
+                    Toast.LENGTH_SHORT).show());
+        }, "magpie-lan-read");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /** 一行：线性图标 + 标题 + 右侧（数值 / 开关 / 箭头）。 */
     private static View row(final Activity act, final Ui ui, final Dialog parent,
                             final MenuSheet.Host host, final Item it) {
         LinearLayout r = ui.row();
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(ui.dp(16), ui.dp(13), ui.dp(14), ui.dp(13));
+        r.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
         r.setClickable(true);
         r.setFocusable(true);
+        Motion.press(r);
 
         if (it.icon != 0) {
             android.widget.ImageView ic = ui.icon(it.icon, M3.ON_SURFACE_VARIANT, 19);
             LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ui.dp(19), ui.dp(19));
-            ilp.rightMargin = ui.dp(15);
+            ilp.rightMargin = ui.dp(16);
             r.addView(ic, ilp);
         }
 
-        TextView t = ui.text(it.title, 15, M3.ON_SURFACE, false);
-        t.setSingleLine(true);
-        r.addView(t, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView t = ui.text(it.title, Ui.SP_TITLE, M3.ON_SURFACE, false);
+        final LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (it.subtitle != null && !it.subtitle.isEmpty()) {
+            // 标题 + 小字竖排，小字用说明色、不抢标题
+            LinearLayout col = ui.column();
+            t.setSingleLine(true);
+            col.addView(t, ui.matchWrap());
+            TextView st = ui.text(it.subtitle, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+            st.setLineSpacing(ui.dp(2), 1f);
+            col.addView(st, ui.matchWrap(2));
+            r.addView(col, tlp);
+        } else {
+            t.setSingleLine(true);
+            r.addView(t, tlp);
+        }
 
         if (it.hasSwitch) {
-            android.widget.Switch sw = new android.widget.Switch(act);
-            sw.setChecked(Prefs.hideFromRecents(act));
-            try {
-                int on = ui.col(M3.PRIMARY);
-                int off = ui.col(M3.ERROR);
-                sw.setTrackTintList(new android.content.res.ColorStateList(
-                        new int[][]{{android.R.attr.state_checked}, {-android.R.attr.state_checked}},
-                        new int[]{on, off}));
-                sw.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-            } catch (Exception ignored) {
-            }
+            final boolean isLan = "lan".equals(it.key);
+            Toggle sw = ui.toggle(false);
+            final boolean isHaptic = "haptic".equals(it.key);
+            final boolean isWebBrowser = "webbrowser".equals(it.key);
+            sw.setChecked(isLan ? Prefs.lan(act)
+                    : isHaptic ? Prefs.hapticOn(act)
+                    : isWebBrowser ? Prefs.backendInBrowser(act)
+                    : Prefs.hideFromRecents(act));
             sw.setOnClickListener(v -> {
+                if (isLan) {
+                    // 局域网要两边一起写：壳决定下次启动的绑定地址（MAGPIE_ADDR），
+                    // magpie 决定它自己的 settings.lan。
+                    //
+                    // 关键：光改 settings.lan 不够。内核 0.1.6011 起，真正决定
+                    // 「是否对外监听」的是启动时传的 MAGPIE_ADDR，而它只在下一次
+                    // 启动时才读。不重启的话 magpie 网页会显示：
+                    //   「MAGPIE_ADDR=0.0.0.0:3425 让网关在网络上监听，与这里的设置无关」
+                    // 并把那个开关锁成灰色 —— 用户看到的就是「软件关了、网页还开着」。
+                    boolean now = !Prefs.lan(act);
+                    LanSync.set(act, now);
+                    // MCP 技能服务的监听地址跟随「允许局域网访问」：同步重开
+                    try {
+                        SkillMcp.sync(act);
+                    } catch (Throwable ignored) {
+                    }
+                    sw.setChecked(now);
+                    android.widget.Toast.makeText(act,
+                            now ? "已开启局域网共享，正在重启网关生效"
+                                    : "已关闭局域网共享，正在重启网关生效",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    // 绑定地址变了必须重启才生效；LanSync 的 POST 已经在跑，
+                    // 稍等一下让它先落地，再重启（重启会重新读 Prefs.lan）。
+                    act.getWindow().getDecorView().postDelayed(
+                            () -> GatewayService.restart(act), 900);
+                    return;
+                }
+                // 触感反馈开关：只改壳的偏好，立刻生效，不需要重启 / 弹窗
+                if (isWebBrowser) {
+                    boolean now = !Prefs.backendInBrowser(act);
+                    Prefs.setBackendInBrowser(act, now);
+                    sw.setChecked(now);
+                    Toast.makeText(act, now
+                                    ? "已开启：控制后台改用系统浏览器打开"
+                                    : "已关闭：控制后台在 App 内打开",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if ("haptic".equals(it.key)) {
+                    boolean now = !Prefs.hapticOn(act);
+                    Prefs.setHapticOn(act, now);
+                    sw.setChecked(now);
+                    // 打开时马上震一下作为示例，关掉时就不震了
+                    if (now) {
+                        Motion.haptic(sw);
+                    }
+                    return;
+                }
                 parent.dismiss();
                 host.onMenuAction(it.group, it.index, it.actionTitle);
             });
@@ -455,7 +687,7 @@ final class MenuAllSheet {
         }
 
         if (it.value != null && !it.value.isEmpty()) {
-            TextView v = ui.text(it.value, 12.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView v = ui.text(it.value, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
             v.setSingleLine(true);
             LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -466,7 +698,7 @@ final class MenuAllSheet {
         android.widget.ImageView chev = ui.icon(R.drawable.ic_chevron_right,
                 M3.ON_SURFACE_VARIANT, 15);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ui.dp(15), ui.dp(15));
-        clp.leftMargin = ui.dp(6);
+        clp.leftMargin = ui.dp(8);
         r.addView(chev, clp);
 
         r.setOnClickListener(v -> perform(act, ui, host, parent, it));
@@ -483,7 +715,7 @@ final class MenuAllSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         FrameLayout handleWrap = new FrameLayout(act);
@@ -497,8 +729,8 @@ final class MenuAllSheet {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView t = ui.text(title, 18, M3.ON_SURFACE, true);
-        t.setPadding(ui.dp(6), ui.dp(2), 0, ui.dp(10));
+        TextView t = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
+        t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(12));
         root.addView(t);
 
         LinearLayout card = ui.column();
@@ -515,10 +747,10 @@ final class MenuAllSheet {
             final Item it = kids[i];
             LinearLayout row = ui.row();
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(ui.dp(16), ui.dp(15), ui.dp(14), ui.dp(15));
+            row.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
             row.setClickable(true);
             row.setFocusable(true);
-            TextView label = ui.text(it.actionTitle, 15, M3.ON_SURFACE, false);
+            TextView label = ui.text(it.actionTitle, Ui.SP_TITLE, M3.ON_SURFACE, false);
             row.addView(label, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             android.widget.ImageView chev = ui.icon(R.drawable.ic_chevron_right,

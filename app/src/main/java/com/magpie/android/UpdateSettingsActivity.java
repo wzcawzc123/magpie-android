@@ -48,15 +48,21 @@ public class UpdateSettingsActivity extends Activity {
                     page.getPaddingRight(), page.getPaddingBottom());
         }
 
-        // ---- magpie 内核渠道 ----
-        RadioButton coreStable = findViewById(R.id.core_stable);
-        RadioButton coreTest = findViewById(R.id.core_test);
-        (Prefs.stableChannel(this) ? coreStable : coreTest).setChecked(true);
+        // ---- magpie 内核渠道（分段控件）----
+        // 两个圆圈平铺看着像表单；分段控件一行两格，选中格白底凸起。
+        final Ui ui = new Ui(this);
+        final boolean[] coreStableSel = {Prefs.stableChannel(this)};
+        ((LinearLayout) findViewById(R.id.core_channel_slot)).addView(
+                ui.segmented(new String[]{"稳定版", "测试版"},
+                        coreStableSel[0] ? 0 : 1,
+                        idx -> coreStableSel[0] = (idx == 0)));
 
-        // ---- 壳软件渠道 ----
-        RadioButton shellStable = findViewById(R.id.shell_stable);
-        RadioButton shellTest = findViewById(R.id.shell_test);
-        (Prefs.shellStableChannel(this) ? shellStable : shellTest).setChecked(true);
+        // ---- 壳软件渠道（分段控件）----
+        final boolean[] shellStableSel = {Prefs.shellStableChannel(this)};
+        ((LinearLayout) findViewById(R.id.shell_channel_slot)).addView(
+                ui.segmented(new String[]{"稳定版", "测试版"},
+                        shellStableSel[0] ? 0 : 1,
+                        idx -> shellStableSel[0] = (idx == 0)));
 
         // ---- magpie 内核更新源 ----
         final EditText feed = findViewById(R.id.core_feed);
@@ -71,8 +77,8 @@ public class UpdateSettingsActivity extends Activity {
 
         // ---- 保存并重启 ----
         findViewById(R.id.update_settings_save).setOnClickListener(v -> {
-            Prefs.setStableChannel(this, coreStable.isChecked());
-            Prefs.setShellStableChannel(this, shellStable.isChecked());
+            Prefs.setStableChannel(this, coreStableSel[0]);
+            Prefs.setShellStableChannel(this, shellStableSel[0]);
             Prefs.setUpdateFeed(this, feed.getText().toString());
             Toast.makeText(this, R.string.update_settings_saved, Toast.LENGTH_SHORT).show();
             // 杀掉 App 自身，确保所有设置下次启动全部按新值生效
@@ -169,8 +175,10 @@ public class UpdateSettingsActivity extends Activity {
         for (int id : cards) {
             View card = findViewById(id);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(M3.pageBg(this, c));
-            bg.setCornerRadius(dp(20));
+            // 与设置页一致：底色比页面亮一档 + 细描边，卡片才浮起来
+            bg.setColor(c[M3.SURFACE_CONTAINER_LOWEST]);
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(Math.max(1, dp(1)), c[M3.OUTLINE_VARIANT]);
             card.setBackground(bg);
         }
 
@@ -185,12 +193,7 @@ public class UpdateSettingsActivity extends Activity {
             ((TextView) findViewById(id)).setTextColor(c[M3.ON_SURFACE_VARIANT]);
         }
 
-        // 渠道单选框
-        RadioButton[] rbs = {findViewById(R.id.core_stable), findViewById(R.id.core_test),
-                findViewById(R.id.shell_stable), findViewById(R.id.shell_test)};
-        for (RadioButton rb : rbs) {
-            rb.setTextColor(c[M3.ON_SURFACE]);
-        }
+        // 渠道已换成分段控件，选中态由 Ui 按令牌画。
 
         // 更新源输入框
         EditText feed = findViewById(R.id.core_feed);

@@ -20,10 +20,62 @@
 #   不显式传 VERSION_CODE 时，本脚本按 VERSION_NAME 自动推导；patch>999 直接报错。
 #   不要修改已发布历史 tag 的 versionCode。
 #
-# 内置 bun 变体（BUNDLE_BUN=1）：把 bun 以 STORED 塞进 lib/arm64-v8a/libmagpiebun.so，产物名加 -bun，
-#   targetSdk 仍为 28、内核仍走 assets/files 老路（不动 W^X 相关）。**用户硬规则：没说发布内置版，
-#   就不需要发布、也不用编译内置版**——内置版是按需构建，平时只出普通包（默认 BUNDLE_BUN=0）。
+# 内置 bun 变体（BUNDLE_BUN=1）：bun 以 STORED 塞进 lib/arm64-v8a/libmagpiebun.so，产物名加 -bun。
+#   targetSdk = 34（见文件顶部护栏注释），内核同样走 jniLibs/libmagpie.so。
+#   **用户硬规则：没说发布内置版，就不需要发布、也不用编译内置版**——按需构建，
+#   平时只出普通包（默认 BUNDLE_BUN=0）。
 set -eu
+
+# ============================================================================
+# ⚠️  构建三种变体，规则写死，不要凭感觉改（2026-12-13 事故后加固）
+#
+# 变体            触发             targetSdk   内核打包方式
+# 完整版          无              28          assets/bin/magpie.bin
+# 轻量包          SKIP_KERNEL=1   28          （不带内核）
+# 内置 bun 版     BUNDLE_BUN=1    34          libmagpie.so + libmagpiebun.so
+#
+# 硬约束：
+# ---------------------------------------------------------------------------
+# 二进制固定哈希校验（S17）
+#
+# 内核和 bun 都会被以 App 身份 exec，靠「盘上文件」信任不够：被换掉时
+# 应该让构建直接失败。哈希表在 scripts/pinned-hashes.txt。
+# ---------------------------------------------------------------------------
+check_pinned() {
+    pinned_file="$(cd "$(dirname "$0")" && pwd)/pinned-hashes.txt"
+    [ -f "$pinned_file" ] || return 0
+    fail=0
+    while read -r want path; do
+        case "$want" in ""|\#*) continue ;; esac
+        if [ "$path" = "bun" ]; then
+            real_path="${BUN_BIN:-/tmp/bun-1.4.5}"
+        else
+            real_path="$ROOT/$path"
+        fi
+        [ -f "$real_path" ] || continue      # 没参与本次构建就跳过
+        got="$(sha256sum "$real_path" | cut -d' ' -f1)"
+        if [ "$got" != "$want" ]; then
+            echo "  ✗ 哈希不符：$path" >&2
+            echo "      期望 $want" >&2
+            echo "      实际 $got" >&2
+            fail=1
+        else
+            echo "  ✓ 哈希一致：$(basename "$path")"
+        fi
+    done < "$pinned_file"
+    return $fail
+}
+
+#  1) 只有 BUNDLE_BUN=1 可以是 targetSdk 34。targetSdk>=30 时系统禁止从 app
+#     私有目录 exec ELF，轻量包只能用已装内核（在私有目录），升到 34 就启动不了
+#     —— 表现为后台白屏（2026-12-13 犯过，1.8.302 紧急回滚）。
+#  2) 内核位置按变体分流：完整版放 assets/bin（首启释放到私有目录，
+#     targetSdk 28 允许从私有目录 exec）；只有内置 bun 版放 jniLibs
+#     （它 targetSdk 34，Android 10+ 只能从 nativeLibraryDir exec）。
+#  3) App 侧内核优先级按包类型分流，见 GatewayService.ensureBinary()：完整版/轻量包
+#     「已安装内核优先」，只有内置 bun 版强制用包内 lib。
+# ============================================================================
+
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -33,6 +85,29 @@ SDK="${SDK%/}"
 BT_VER="${BUILD_TOOLS_VERSION:-}"
 OUT_DIR="${OUT_DIR:-$ROOT/dist}"
 VERSION_NAME="${VERSION_NAME:-1.0}"
+# 目标 SDK：默认 34（Android 14）。改成 28 可退回老行为（不需要声明前台服务类型）。
+# 目标 SDK 按变体区分（用户 2026-12-13 定的规则）：
+#   · 内置 bun 版 → 34（Android 14）：高版本安卓对声明了前台服务类型的应用后台更宽松
+#   · 完整版 / 轻量包 → 28（Android 9）：保持旧行为，内核仍可从 app 私有目录 exec
+#     。这不是保守，是必须：targetSdk 34 起系统拒绝从私有目录执行 ELF，
+#       而轻量包（SKIP_KERNEL=1）本身不带 libmagpie.so，只能靠私有目录里的已装内核。
+if [ "${BUNDLE_BUN:-0}" = "1" ]; then
+    TARGET_SDK="${TARGET_SDK:-34}"
+else
+    TARGET_SDK="${TARGET_SDK:-28}"
+fi
+
+# 平台 jar：按 TARGET_SDK 挑。34 才认 foregroundServiceType="specialUse"，
+# 28 必须用旧的 android-30 平台，否则 aapt2 会因不认识的属性直接报错。
+if [ -z "${ANDROID_JAR:-}" ]; then
+    if [ "$TARGET_SDK" -ge 34 ] && [ -f "$SDK/platforms/android-34/android.jar" ]; then
+        ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+    elif [ -f "$SDK/platforms/android-30/android.jar" ]; then
+        ANDROID_JAR="$SDK/platforms/android-30/android.jar"
+    else
+        ANDROID_JAR="$SDK/platforms/android-$TARGET_SDK/android.jar"
+    fi
+fi
 APP_ID="com.magpie.android"
 
 die() { echo "错误：$*" >&2; exit 1; }
@@ -119,10 +194,18 @@ if [ "${SKIP_KERNEL:-0}" = "1" ]; then
     echo "→ SKIP_KERNEL=1：打壳子包（不含内核），产物名加 -shell 后缀"
     OUT_SUFFIX="-shell"
 else
-    if [ ! -f app/src/main/assets/bin/magpie.bin ]; then
-        echo "assets 里没有二进制，先跑 scripts/build-magpie.sh + scripts/sync-binary.sh" >&2
-        echo "（或 SKIP_KERNEL=1 打壳子包）" >&2
-        die "缺 app/src/main/assets/bin/magpie.bin"
+    if [ "${BUNDLE_BUN:-0}" = "1" ]; then
+        if [ ! -f app/src/main/assets/bin/magpie-bun.bin ]; then
+            echo "bun 版内核缺失：app/src/main/assets/bin/magpie-bun.bin" >&2
+            echo "（bun 版内核单独存放，不要和完整版的 magpie.bin 混用）" >&2
+            die "缺 app/src/main/assets/bin/magpie-bun.bin"
+        fi
+    else
+        if [ ! -f app/src/main/assets/bin/magpie.bin ]; then
+            echo "assets 里没有二进制，先跑 scripts/build-magpie.sh + scripts/sync-binary.sh" >&2
+            echo "（或 SKIP_KERNEL=1 打轻量包）" >&2
+            die "缺 app/src/main/assets/bin/magpie.bin"
+        fi
     fi
     OUT_SUFFIX=""
 fi
@@ -159,8 +242,13 @@ if [ "${BUNDLE_BUN:-0}" = "1" ]; then
         | sed 's|<application|<application android:extractNativeLibs="true"|' \
         > "$BUILD/AndroidManifest.xml"
 else
+    # 非内置版 targetSdk 28：把 specialUse 前台服务类型摘掉。
+    # 该属性只在 targetSdk>=34 时才被系统要求；留着会在部分 ROM 上引发告警。
     sed "s|<manifest |<manifest package=\"$APP_ID\" |" \
-        app/src/main/AndroidManifest.xml > "$BUILD/AndroidManifest.xml"
+        app/src/main/AndroidManifest.xml \
+        | sed 's|android:foregroundServiceType="specialUse"||' \
+        | perl -0pe 's|<property\s+android:name="android\.app\.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\s+android:value="[^"]*"\s*/>||g' \
+        > "$BUILD/AndroidManifest.xml"
 fi
 
 echo "→ aapt2 compile"
@@ -173,7 +261,7 @@ echo "→ aapt2 link"
     --java "$BUILD/gen" \
     -R "$BUILD/res.zip" \
     --min-sdk-version 24 \
-    --target-sdk-version 28 \
+    --target-sdk-version "$TARGET_SDK" \
     --version-code "$VERSION_CODE" \
     --version-name "$VERSION_NAME" \
     --auto-add-overlay
@@ -239,12 +327,48 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, 'w') as zout:
     # SKIP_KERNEL=1（壳子包）时不写内核——手机上已装的内核不会被覆盖
     skip_kernel = os.environ.get('SKIP_KERNEL', '0') == '1'
     if skip_kernel:
-        print('    （壳子包：不含内核）')
-    elif os.path.exists(os.path.join(root, 'app/src/main/assets/bin/magpie.bin')):
-        with open(os.path.join(root, 'app/src/main/assets/bin/magpie.bin'), 'rb') as f:
-            zout.writestr(zipfile.ZipInfo('assets/bin/magpie.bin', (2026, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_STORED)
+        print('    （轻量包：不含内核）')
     else:
-        print('    （壳子包：不含内核）')
+        # 内核打包位置按变体分流（2026-12-15 定，修「完整版数据跑到 B 目录」）：
+        #
+        #   · 内置 bun 版 → lib/arm64-v8a/libmagpie.so（必须）
+        #     它 targetSdk 34，Android 10+ 禁止从 app 私有目录 exec ELF，
+        #     只能靠 nativeLibraryDir。代价是内核旁边没有 .portable 标记，
+        #     数据会落到 files/home/.config/magpie，靠 DataDirMigration 软链接回。
+        #
+        #   · 完整版 → assets/bin/magpie.bin（回归 1.8.267 老做法）
+        #     App 首启把它释放到 files/magpie/magpie，那里有 .portable，
+        #     内核对 appdir.Resolve 判定「便携模式」，数据稳定在 files/magpie/data。
+        #     完整版 targetSdk 28，从私有目录 exec 合法，不需要 jniLibs。
+        #
+        # 历史教训：1.8.302 把完整版也改成 jniLibs，首启内核留在 nativeLibraryDir，
+        # 于是数据写到另一个目录；用户手动更新内核后目录又切回来，表现为
+        # 「账号与用量全没了」。完整版必须走 assets。
+        #
+        # 内核文件也按变体分开，防止把 bun 版补丁内核误打进完整版：
+        #   · 完整版 → app/src/main/assets/bin/magpie.bin
+        #   · 内置 bun 版 → app/src/main/assets/bin/magpie-bun.bin
+        bundled_bun = os.environ.get('BUNDLE_BUN', '0') == '1'
+        kernel_rel = 'app/src/main/assets/bin/magpie-bun.bin' if bundled_bun else 'app/src/main/assets/bin/magpie.bin'
+        src_bin = os.path.join(root, kernel_rel)
+        if not os.path.exists(src_bin):
+            raise SystemExit('缺内核文件: ' + kernel_rel)
+        if bundled_bun:
+            zi = zipfile.ZipInfo('lib/arm64-v8a/libmagpie.so', date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = 0o644 << 16
+            zi.file_size = os.path.getsize(src_bin)
+            with open(src_bin, 'rb') as f, zout.open(zi, 'w') as dst:
+                shutil.copyfileobj(f, dst, 1 << 20)
+            print('    lib/arm64-v8a/libmagpie.so', zi.file_size, 'bytes (bundled, bun variant)')
+        else:
+            zi = zipfile.ZipInfo('assets/bin/magpie.bin', date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = 0o644 << 16
+            zi.file_size = os.path.getsize(src_bin)
+            with open(src_bin, 'rb') as f, zout.open(zi, 'w') as dst:
+                shutil.copyfileobj(f, dst, 1 << 20)
+            print('    assets/bin/magpie.bin', zi.file_size, 'bytes (bundled, full variant)')
     # 内置 bun 变体：bun 以 STORED 放进 lib/arm64-v8a/libmagpiebun.so
     # （配合提取 extractNativeLibs=true 安装时解到 nativeLibraryDir，运行期 MAGPIE_BUN 指过去）
     if os.environ.get('BUNDLE_BUN', '0') == '1':
@@ -270,12 +394,33 @@ echo "→ zipalign"
 # 发布时务必显式传真实发布 keystore 与口令：KEYSTORE=... KS_PASS=... KEY_ALIAS=...；
 # 未设置时回退到仓库内的调试默认值并打印警告（仅限本地调试，切勿用于对外发布）。
 # 注意：密钥轮换不可擅自做（换发布钥会让已发布版本的更新签名不一致、无法覆盖升级）。
+# 预期发布钥的证书指纹（SHA-256）。发布构建必须断言一致。
+# 本 fork 使用自己的发布钥（CN=XunE，RSA4096，2054 到期），
+# 与上游发布钥不同 —— 覆盖安装必须同签名，所以这里断言的是 fork 的钥。
+EXPECTED_CERT_SHA256="29220ffc8832cdf9fb333519e866194b2cfc56ca0de0260bc9f103459b1fa3cc"
+
 KEYSTORE="${KEYSTORE:-$ROOT/scripts/debug.keystore}"
+KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
+
+# RELEASE=1 时为发布构建：缺任何一项就 fail-closed，绝不静默回退。
+# 回退到调试钥发出去的包，用户无法覆盖升级，可能被迫卸载丢数据 ——
+# 这个错误发生过一次就得让整批用户重装，所以宁可当场失败。
+if [ "${RELEASE:-0}" = "1" ]; then
+    if [ -z "${KS_PASS:-}" ]; then
+        echo "错误：RELEASE=1 但没有设置 KS_PASS。发布构建必须显式注入口令。" >&2
+        echo "      （不允许回退到调试默认值：签名不一致会导致用户无法覆盖升级）" >&2
+        exit 1
+    fi
+    if [ "${KEYSTORE}" = "$ROOT/scripts/debug.keystore" ] && [ -z "${KEYSTORE:-}" ]; then
+        echo "错误：RELEASE=1 但 KEYSTORE 仍指向仓库内的调试 keystore。" >&2
+        exit 1
+    fi
+fi
+
 if [ -z "${KS_PASS:-}" ]; then
     KS_PASS="android"
     echo "警告：未设置 KS_PASS，回退到调试默认口令（仅限本地调试；发布前必须用环境变量注入真实口令）" >&2
 fi
-KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
 if [ ! -f "$KEYSTORE" ]; then
     echo "→ 生成调试签名（$KEYSTORE）"
     mkdir -p "$(dirname "$KEYSTORE")"
@@ -293,6 +438,93 @@ echo "→ apksigner"
     --min-sdk-version 24 --v1-signing-enabled true --v2-signing-enabled true \
     --out "$APK" "$BUILD/aligned.apk"
 
+# 签名结果断言：证书指纹必须等于预期发布钥。
+# 不校验的话，口令/别名指错也能签出一张「有效但错误」的包，
+# 发出去用户覆盖安装就会失败（签名冲突，只能卸载重装、数据全丢）。
+ACTUAL=$(keytool -printcert -jarfile "$APK" 2>/dev/null \
+    | grep -oE "SHA256: [0-9A-F:]+" | head -1 | sed 's/SHA256: //' \
+    | tr -d ':' | tr 'A-F' 'a-f')
+if [ -z "$ACTUAL" ]; then
+    echo "错误：读不到签名证书指纹，无法断言。" >&2
+    rm -f "$APK"
+    exit 1
+fi
+if [ "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]; then
+    echo "错误：签名证书指纹不符。" >&2
+    echo "  期望 $EXPECTED_CERT_SHA256" >&2
+    echo "  实际 $ACTUAL" >&2
+    echo "  已删除该 APK，避免错误签名的包流出。" >&2
+    rm -f "$APK"
+    exit 1
+fi
+echo "  ✓ 签名指纹一致（发布钥）"
+
 rm -f "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
+
+# --- 变体自检（强制）------------------------------------------------
+# 事故来源（2026-12-15）：我改 bun 版的内核位置时，顺手把完整版一起改了，
+# 因为构建脚本里那段代码两个变体共用。改错后照样能编、能装、能跑，
+# 要等用户用几天才发现「账号和用量不见了」。所以在出包这一刻就断言。
+#
+# 规则（对不上直接失败，不产出可疑包）：
+#   完整版   必须有 assets/bin/magpie.bin，且【不能】有 libmagpie.so
+#   轻量包   两个都不能有（它靠手机上已装的内核）
+#   bun 版   必须有 libmagpie.so + libmagpiebun.so，且【不能】有 assets/bin/magpie.bin
+echo "→ 二进制哈希"
+if ! check_pinned; then
+    echo "✗ 二进制哈希和 scripts/pinned-hashes.txt 不一致，停止构建。" >&2
+    echo "  确认来源可信后更新哈希表并一起提交。" >&2
+    exit 1
+fi
+echo "→ 变体自检"
+python3 - "$APK" "${BUNDLE_BUN:-0}" "${SKIP_KERNEL:-0}" <<'PYCHK'
+import sys, zipfile
+apk, bun, skip = sys.argv[1], sys.argv[2] == '1', sys.argv[3] == '1'
+names = set(zipfile.ZipFile(apk).namelist())
+has_asset = 'assets/bin/magpie.bin' in names
+has_lib   = 'lib/arm64-v8a/libmagpie.so' in names
+has_bun   = 'lib/arm64-v8a/libmagpiebun.so' in names
+
+if skip:
+    want = '轻量包'
+    ok = (not has_asset) and (not has_lib) and (not has_bun)
+    detail = f'assets={has_asset} lib={has_lib} bun={has_bun}'
+elif bun:
+    want = '内置 bun 版'
+    ok = has_lib and has_bun and (not has_asset)
+    detail = f'assets={has_asset} lib={has_lib} bun={has_bun}'
+else:
+    want = '完整版'
+    ok = has_asset and (not has_lib) and (not has_bun)
+    detail = f'assets={has_asset} lib={has_lib} bun={has_bun}'
+
+if not ok:
+    print(f'  ✗ {want} 内核位置不对：{detail}', file=sys.stderr)
+    print('  完整版必须 assets/bin/magpie.bin；bun 版必须 lib/；轻量包不能带内核。', file=sys.stderr)
+    sys.exit(1)
+print(f'  ✓ {want}：{detail}')
+PYCHK
+
+# --- 版本清单（version.json）----------------------------------------
+# 仅作仓库元数据（记录最近一次构建的版本号与时间）。
+# App 的更新检查只认 GitHub Release（已发布的版本），不再读取 version.json：
+# 本地开发构建也会更新这个文件，如果 main 先于 Release 推送，旧版 App 会把
+# 未发布版本当成更新提示（2026-12 的 1.8.418 事故）。
+MANIFEST="$ROOT/version.json"
+python3 - "$MANIFEST" "$VERSION_NAME" <<'PYMAN'
+import sys, json, datetime
+path, ver = sys.argv[1], sys.argv[2]
+tag = 'v' + ver
+doc = {
+    "version": ver,
+    "tag": tag,
+    "page": f"https://github.com/wzcawzc123/magpie-android/releases/tag/{tag}",
+    "updated": datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S%z') or
+               datetime.datetime.now().isoformat(timespec='seconds'),
+}
+open(path, 'w', encoding='utf-8').write(json.dumps(doc, ensure_ascii=False, indent=2) + chr(10))
+print(f'  ✓ 版本清单已更新: version.json → {ver}')
+PYMAN
+
 echo
 echo "APK: $APK（$(du -h "$APK" | cut -f1)）"

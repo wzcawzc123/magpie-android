@@ -2,7 +2,6 @@ package com.magpie.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -86,11 +85,21 @@ final class PluginTools {
         final List<String> names = new ArrayList<>();
         final List<String> ids = new ArrayList<>();
         final List<Boolean> dirs = new ArrayList<>();
-        Cursor c = act.getContentResolver().query(childrenUri,
-                new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_MIME_TYPE},
-                null, null, null);
+        // ContentResolver.query 是同步 IPC：主线程上做，遇到权限被收回
+        // （SecurityException）或 provider 卡住，直接崩或 ANR（P2-8）。
+        Cursor c = null;
+        try {
+            c = act.getContentResolver().query(childrenUri,
+                    new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE},
+                    null, null, null);
+        } catch (Throwable t) {
+            AppTrace.add("plugins", "选目录查询失败: " + t);
+            Toast.makeText(act, "读不了这个文件夹（权限可能被收回了），换一个试试",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (c != null) {
             try {
                 while (c.moveToNext()) {
@@ -158,6 +167,18 @@ final class PluginTools {
     }
 
     /** 批量导入勾选的插件（文件或目录），后台线程跑。 */
+    /** 导入完成回调（成功/失败都会调，在主线程）。 */
+    interface OnImportDone {
+        void onDone(boolean ok);
+    }
+
+    private static volatile OnImportDone importDone;
+
+    /** 页面注册：导入真正结束（不是「用户点了确定」）后刷新列表。 */
+    static void setOnImportDone(OnImportDone l) {
+        importDone = l;
+    }
+
     private static void importSelected(final Activity act, final Uri tree,
                                        final List<String> ids, final List<String> names,
                                        final List<Boolean> dirs) {
@@ -166,11 +187,9 @@ final class PluginTools {
             Toast.makeText(act, "正在导入，请稍候", Toast.LENGTH_SHORT).show();
             return;
         }
-        final ProgressDialog pd = new ProgressDialog(act);
-        pd.setMessage(act.getString(R.string.plugin_importing));
-        pd.setIndeterminate(true);
-        pd.setCancelable(false);
-        pd.show();
+        // 改成和 App 一致的自绘弹窗，并且显示进度（按已处理个数算）
+        final BusyDialog pd = BusyDialog.show(act, null, "导入插件",
+                act.getString(R.string.plugin_importing), true);
         new Thread(() -> {
             try {
                 cleanRemovedPlugins(act);
@@ -189,16 +208,22 @@ final class PluginTools {
                 } catch (Throwable ignored) {
                 }
                 int ok = 0;
+                final int total = ids.size();
                 final StringBuilder errs = new StringBuilder();
+                pd.progress(0, total);
                 for (int i = 0; i < ids.size(); i++) {
+                    pd.progress(i, total);
                     try {
                         importOne(act, tree, ids.get(i), names.get(i), dirs.get(i), pluginsDir);
                         ok++;
-                    } catch (Exception e) {
+                    } catch (Throwable e) {
+                        // 深目录递归会抛 StackOverflowError（Error 不是 Exception），
+                        // 原来的 catch(Exception) 兜不住：线程死了、进度框永远不关（P2-8）
                         errs.append(names.get(i)).append(": ")
                                 .append(e.getMessage() == null ? e.toString() : e.getMessage())
                                 .append('\n');
                     }
+                    pd.progress(i + 1, total);
                 }
                 final int fok = ok;
                 final String ferrs = errs.toString().trim();
@@ -213,7 +238,7 @@ final class PluginTools {
                                 Toast.LENGTH_LONG).show();
                     }
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 Log.w(TAG, "导入插件失败: " + e);
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 act.runOnUiThread(() -> {
@@ -223,6 +248,17 @@ final class PluginTools {
                 });
             } finally {
                 importing.set(false);
+                // 导入是异步落盘的，页面不能靠「猜 1.5 秒」去刷新 ——
+                // 真正结束（成功或失败）时通知一声
+                final OnImportDone cb = importDone;
+                if (cb != null) {
+                    act.runOnUiThread(() -> {
+                        try {
+                            cb.onDone(true);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
             }
         }, "magpie-plugin-import").start();
     }
@@ -565,6 +601,14 @@ final class PluginTools {
                 }
             }
         }
+        // 核心刚启动 / 升级中 / 插件还没加载完时会返回 {"plugins":[]}。
+        // 这时如果照常清理，所有本地导入的插件副本都会被删光 ——
+        // 而且是从磁盘删，不可恢复。所以空列表一律跳过。
+        if (specs.isEmpty() && !imported.isEmpty()) {
+            GatewayService.appendLog(
+                    "跳过本地插件清理：核心返回空列表（" + imported.size() + " 个副本保留）");
+            return;
+        }
         for (String name : new HashSet<>(imported)) {
             String needle = "/plugins-local/" + name;
             boolean present = false;
@@ -612,7 +656,7 @@ final class PluginTools {
         final EditText input = new EditText(act);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = ui.dp(10);
+        lp.topMargin = ui.dp(12);
         input.setLayoutParams(lp);
         input.setHint(R.string.marvis_paste_hint);
         input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(12.5f));
@@ -708,9 +752,13 @@ final class PluginTools {
                 String childId = c.getString(0);
                 String name = c.getString(1);
                 String mime = c.getString(2);
-                // 内部文件名一律原样保留（不 sanitize，否则会改坏插件内部资源）；只拒绝含 / 或 NUL 的非法名
+                // 内部文件名一律原样保留（不 sanitize，否则会改坏插件内部资源）；
+                // 但 "." 和 ".." 必须拒绝 —— SAF provider 若返回名为 ".." 的目录，
+                // new File(dstDir, "..") 会指到 plugins-local/ 本身，
+                // 递归拷贝就会往兄弟插件目录里写文件。
                 if (name == null || name.isEmpty() || name.indexOf('/') >= 0
-                        || name.indexOf('\0') >= 0) {
+                        || name.indexOf('\0') >= 0
+                        || ".".equals(name) || "..".equals(name)) {
                     throw new IOException("非法文件名: " + name);
                 }
                 Uri childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
@@ -761,6 +809,10 @@ final class PluginTools {
              java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(fin)) {
             byte[] buf = new byte[8192];
             java.util.zip.ZipEntry e;
+            // 解压总量上限：一个 50KB 的 zip 可以解出几个 GB（zip bomb），
+            // 把手机写满。超过就直接失败并让上层回滚（P2-8）。
+            final long MAX_UNPACKED = 512L * 1024 * 1024;
+            long unpacked = 0;
             while ((e = zin.getNextEntry()) != null) {
                 String name = e.getName().replace('\\', '/');
                 while (name.startsWith("./")) {
@@ -801,6 +853,10 @@ final class PluginTools {
                     int n;
                     while ((n = zin.read(buf)) != -1) {
                         fo.write(buf, 0, n);
+                        unpacked += n;
+                        if (unpacked > MAX_UNPACKED) {
+                            throw new IOException("解压内容超过 512MB，已中止（疑似压缩炸弹）");
+                        }
                     }
                 }
                 zin.closeEntry();

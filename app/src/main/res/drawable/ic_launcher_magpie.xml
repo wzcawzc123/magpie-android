@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面图标：只要喜鹊本体，四周透明（不再垫奶油色圆角方块）。
+     用 layer-list + 单条 inset 而不是自适应图标：manifest 走 @drawable/，
+     minSdk 24，adaptive-icon 在这条链上不会被采用，还得配一套 PNG。
+     留一点 inset 是为了让鸟不顶到图标边缘，观感更透气。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="4dp"
+        android:drawable="@drawable/ic_magpie_mark"
+        android:left="4dp"
+        android:right="4dp"
+        android:top="4dp" />
+</layer-list>

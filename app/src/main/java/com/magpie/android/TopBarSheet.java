@@ -9,53 +9,93 @@ import android.widget.TextView;
 /**
  * 「自定义顶栏」——长按左上角喜鹊图标打开。
  *
- * <p>用户可以自己勾选顶栏上显示哪些胶囊：网关地址 / 插件 / 局域网 / 控制后台，
- * 以及「精简网关」（把 127.0.0.1:3425 显示成「网关」两个字）。
+ * <p>用户可以自己选顶栏上显示哪些胶囊：网关（完整地址 / 精简两个字）、插件、
+ * 局域网、控制后台，以及顶栏左侧那个「Magpie」英文要不要显示。
  *
- * <p>选完立即重建界面生效。
+ * <p>开关用船型开关（{@link Ui#toggle}），与设置页其它开关一致；不再用
+ * 「隐藏/显示」按钮。选完立刻生效，不用关面板。
+ *
+ * <p>胶囊放不下时由 {@link TopBarView} 自己按优先级降级，这里不再限制
+ * 「最多显示 3 个」—— 上限交给组件按实际宽度算。
  */
 final class TopBarSheet {
 
     private TopBarSheet() {
     }
 
+    /** 一个开关的读写口：位掩码、独立布尔都能套。 */
+    private interface Flag {
+        boolean get();
+
+        void set(boolean on);
+    }
+
     static void show(final Activity act, final Ui ui) {
         SheetPanel.show(act, ui, "自定义顶栏",
-                "长按左上角的喜鹊图标随时回到这里。勾选要显示的项，选完立刻生效。",
+                "长按左上角的喜鹊图标随时回到这里。打开要显示的项，立刻生效。",
                 new SheetPanel.Body() {
                     @Override
                     public void build(LinearLayout list, final Dialog dlg) {
-                        list.addView(ui.groupTitle(R.drawable.ic_layout_dashboard, "显示项目"));
-
-                        // 所有开关的「刷新按钮外观」回调：切换后统一重刷，
-                        // 这样面板不用关掉也能看到每行的最新状态。
                         final java.util.List<Runnable> refreshers = new java.util.ArrayList<>();
 
-                        addToggle(act, ui, list, dlg, "网关地址",
+                        list.addView(ui.groupTitle(R.drawable.ic_layout_dashboard, "显示项目"));
+                        LinearLayout itemsCard = ui.column();
+                        itemsCard.setBackground(ui.card(18));
+                        itemsCard.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+                        itemsCard.setLayoutParams(ui.matchWrap(4));
+                        list.addView(itemsCard);
+
+                        // 标题（Magpie 英文）放最上面：它是顶栏最左边那一项
+                        addRow(act, ui, itemsCard, "Magpie 文字",
+                                "顶栏左上角那个 Magpie 英文。关掉只留喜鹊图标和运行状态",
+                                new Flag() {
+                                    @Override
+                                    public boolean get() {
+                                        return Prefs.topbarTitleOn(act);
+                                    }
+
+                                    @Override
+                                    public void set(boolean on) {
+                                        Prefs.setTopbarTitleOn(act, on);
+                                    }
+                                }, refreshers);
+
+                        addRow(act, ui, itemsCard, "网关地址",
                                 "显示 127.0.0.1:3425（与下面「精简网关」互斥）",
-                                Prefs.TOP_ADDR, Prefs.TOP_COMPACT, refreshers);
-                        addToggle(act, ui, list, dlg, "插件",
-                                "打开 magpie 插件页", Prefs.TOP_PLUGIN, 0, refreshers);
-                        addToggle(act, ui, list, dlg, "局域网",
-                                "局域网 / 本机 切换", Prefs.TOP_LAN, 0, refreshers);
-                        addToggle(act, ui, list, dlg, "控制后台",
-                                "打开完整网页控制台", Prefs.TOP_CONSOLE, 0, refreshers);
+                                bitFlag(act, Prefs.TOP_ADDR, Prefs.TOP_COMPACT),
+                                refreshers);
+                        addRow(act, ui, itemsCard, "插件",
+                                "打开 magpie 插件页",
+                                bitFlag(act, Prefs.TOP_PLUGIN, 0), refreshers);
+                        addRow(act, ui, itemsCard, "局域网",
+                                "局域网 / 本机 切换",
+                                bitFlag(act, Prefs.TOP_LAN, 0), refreshers);
+                        addRow(act, ui, itemsCard, "控制后台",
+                                "打开完整网页控制台",
+                                bitFlag(act, Prefs.TOP_CONSOLE, 0), refreshers);
 
                         list.addView(ui.groupTitle(R.drawable.ic_file_text, "地址样式"));
-                        addToggle(act, ui, list, dlg, "精简网关",
+                        LinearLayout styleCard = ui.column();
+                        styleCard.setBackground(ui.card(18));
+                        styleCard.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+                        styleCard.setLayoutParams(ui.matchWrap(4));
+                        list.addView(styleCard);
+                        addRow(act, ui, styleCard, "精简网关",
                                 "把地址显示成「网关」两个字（与上面「网关地址」互斥）",
-                                Prefs.TOP_COMPACT, Prefs.TOP_ADDR, refreshers);
+                                bitFlag(act, Prefs.TOP_COMPACT, Prefs.TOP_ADDR),
+                                refreshers);
 
                         TextView reset = ui.pill("恢复默认（精简网关 + 插件 + 局域网）",
                                 M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
                         reset.setGravity(android.view.Gravity.CENTER);
-                        reset.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
+                        reset.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
                         reset.setLayoutParams(ui.matchWrap(16));
                         reset.setOnClickListener(new View.OnClickListener() {
                             @Override
                             public void onClick(View v) {
                                 Prefs.setTopbarMask(act,
                                         Prefs.TOP_COMPACT | Prefs.TOP_PLUGIN | Prefs.TOP_LAN);
+                                Prefs.setTopbarTitleOn(act, true);
                                 if (act instanceof NativeHome) {
                                     ((NativeHome) act).rebuildHeader();
                                 }
@@ -69,17 +109,17 @@ final class TopBarSheet {
                         // 底部提示：告诉用户下次怎么快速回到这个面板
                         LinearLayout tipRow = ui.row();
                         tipRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                        tipRow.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(4));
+                        tipRow.setPadding(ui.dp(4), ui.dp(20), ui.dp(4), ui.dp(4));
                         tipRow.setLayoutParams(ui.matchWrap(0));
                         tipRow.addView(ui.icon(R.drawable.ic_hand_heart,
-                                M3.ON_SURFACE_VARIANT, 14),
+                                        M3.ON_SURFACE_VARIANT, 14),
                                 new LinearLayout.LayoutParams(ui.dp(14), ui.dp(14)));
                         TextView tip = ui.text(
                                 "下次想改这里：长按左上角的喜鹊图标即可打开",
-                                11.5f, M3.ON_SURFACE_VARIANT, false);
+                                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                        tlp.leftMargin = ui.dp(6);
+                        tlp.leftMargin = ui.dp(8);
                         tip.setLineSpacing(ui.dp(1), 1f);
                         tipRow.addView(tip, tlp);
                         list.addView(tipRow);
@@ -87,88 +127,82 @@ final class TopBarSheet {
                 });
     }
 
-    private static void addToggle(final Activity act, final Ui ui, LinearLayout list,
-                                  final Dialog dlg, String name, String desc, final int bit) {
-        addToggle(act, ui, list, dlg, name, desc, bit, 0,
-                new java.util.ArrayList<Runnable>());
+    /** 位掩码式开关。exclusiveBit 非 0 时与之互斥（同一个胶囊的两种文案）。 */
+    private static Flag bitFlag(final Activity act, final int bit, final int exclusiveBit) {
+        return new Flag() {
+            @Override
+            public boolean get() {
+                return Prefs.topbarOn(act, bit);
+            }
+
+            @Override
+            public void set(boolean on) {
+                int mask = Prefs.topbarMask(act);
+                if (on) {
+                    mask |= bit;
+                    if (exclusiveBit != 0) {
+                        mask &= ~exclusiveBit;   // 开我 → 关掉互斥那位
+                    }
+                } else {
+                    mask &= ~bit;
+                    if (exclusiveBit != 0) {
+                        mask |= exclusiveBit;    // 关我 → 把互斥那位打开
+                    }
+                }
+                Prefs.setTopbarMask(act, mask);
+            }
+        };
     }
 
     /**
-     * 带互斥位的开关：打开自己时自动关掉 {@code exclusiveBit}，反之亦然。
+     * 一行开关：标题 + 说明 + 船型开关。
      *
-     * <p>「网关地址」和「精简网关」控制的是同一个胶囊的两种文案，两个都开时
-     * 语义冲突（旧版本会出现「都显示」但顶栏仍是完整地址）。这里做成互斥，
-     * 用户点哪个，另一个自动让位。
+     * <p>不关面板：切换后重建顶栏、并把所有开关状态重刷一遍。
+     * 上限由 {@link TopBarView} 按实际宽度降级，这里不再拦「最多几个」。
      */
-    private static void addToggle(final Activity act, final Ui ui, LinearLayout list,
-                                  final Dialog dlg, String name, String desc,
-                                  final int bit, final int exclusiveBit,
-                                  final java.util.List<Runnable> refreshers) {
-        boolean on = Prefs.topbarOn(act, bit);
+    private static void addRow(final Activity act, final Ui ui, LinearLayout card,
+                               String name, String desc, final Flag flag,
+                               final java.util.List<Runnable> refreshers) {
         LinearLayout row = ui.row();
         row.setLayoutParams(ui.matchWrap(10));
-        row.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(6));
+        row.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(10));
 
         LinearLayout texts = ui.column();
         texts.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        texts.addView(ui.text(name, 13.5f, M3.ON_SURFACE, true));
-        TextView d = ui.text(desc, 11, M3.ON_SURFACE_VARIANT, false);
+        texts.addView(ui.text(name, Ui.SP_BODY_LG, M3.ON_SURFACE, true));
+        TextView d = ui.text(desc, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        d.setLineSpacing(ui.dp(1), 1f);
         d.setLayoutParams(ui.matchWrap(2));
         texts.addView(d);
         row.addView(texts);
 
-        final TextView chip = ui.pill("", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
-        chip.setGravity(android.view.Gravity.CENTER);
-        chip.setPadding(ui.dp(14), ui.dp(7), ui.dp(14), ui.dp(7));
+        final Toggle sw = ui.toggle(flag.get());
+        LinearLayout.LayoutParams slp = ui.wrap();
+        slp.leftMargin = ui.dp(10);
+        row.addView(sw, slp);
 
-        // 把「按当前 Prefs 刷新这颗按钮」注册进去，切换任意开关时全部重刷
-        Runnable refreshChip = () -> {
-            boolean now = Prefs.topbarOn(act, bit);
-            chip.setText(now ? "显示" : "隐藏");
-            chip.setBackground(ui.round(ui.col(now
-                    ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH), 999));
-            chip.setTextColor(ui.col(now
-                    ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE_VARIANT));
+        Runnable refresh = () -> {
+            boolean on = flag.get();
+            if (sw.isChecked() != on) {
+                sw.setChecked(on);
+            }
         };
-        refreshChip.run();
-        refreshers.add(refreshChip);
-        chip.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                boolean willTurnOn = !Prefs.topbarOn(act, bit);
-                if (willTurnOn) {
-                    int cur = Prefs.topbarMask(act);
-                    boolean gatewayBit = bit == Prefs.TOP_ADDR || bit == Prefs.TOP_COMPACT;
-                    boolean newSlot = gatewayBit
-                            ? (cur & (Prefs.TOP_ADDR | Prefs.TOP_COMPACT)) == 0
-                            : (cur & bit) == 0;
-                    if (newSlot && Prefs.topbarVisibleCount(cur) >= 3) {
-                        android.widget.Toast.makeText(act, "顶栏最多显示 3 个，请先关掉一个",
-                                android.widget.Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                }
-                int mask = Prefs.topbarMask(act) ^ bit;   // 翻转自己
-                if (exclusiveBit != 0) {
-                    if (willTurnOn) {
-                        mask &= ~exclusiveBit;            // 开我 → 关掉互斥那位
-                    } else if ((mask & (bit | exclusiveBit)) == 0) {
-                        mask |= exclusiveBit;             // 关我 → 把互斥那位打开
-                    }
-                }
-                Prefs.setTopbarMask(act, mask);
-                // 不关面板、不重建 Activity：只把顶栏和所有开关按钮就地刷新。
-                // 用户要求「切换后由自己手动关闭」，这样连点几项也不用反复打开。
-                if (act instanceof NativeHome) {
-                    ((NativeHome) act).rebuildHeader();
-                }
-                for (Runnable r : refreshers) {
-                    r.run();
-                }
+        refreshers.add(refresh);
+
+        sw.setOnCheckedChangeListener((btn, checked) -> {
+            if (flag.get() == checked) {
+                return;   // 程序化回填也会触发，别把状态来回翻
+            }
+            flag.set(checked);
+            if (act instanceof NativeHome) {
+                ((NativeHome) act).rebuildHeader();
+            }
+            for (Runnable r : refreshers) {
+                r.run();
             }
         });
-        row.addView(chip);
-        list.addView(row);
+
+        card.addView(row);
     }
 }

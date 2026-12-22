@@ -135,7 +135,13 @@ public final class Updater {
 
     /** 本机二进制的版本，例如 "0.1.3307"；自建的壳版本是 "android-1.0"。 */
     public static String localVersion(Context ctx) {
-        File bin = GatewayService.binary(ctx);
+        // 必须和真正在用的内核一致：老版本升上来时 binary(ctx) 那个文件已经不被采用了。
+        File bin;
+        try {
+            bin = GatewayService.ensureBinary(ctx);
+        } catch (Throwable t) {
+            bin = GatewayService.binary(ctx);
+        }
         if (!bin.exists()) {
             return "";
         }
@@ -229,7 +235,13 @@ public final class Updater {
     static String feed(Context ctx) {
         String custom = Prefs.updateFeed(ctx);
         if (custom != null && custom.trim().length() > 0) {
-            return custom.trim();
+            // 自填的更新源必须是 https：这里下的是要 exec 的内核可执行文件，
+            // 明文源等于把代码执行权交给链路上的任何人。非 https 一律忽略。
+            String c = custom.trim();
+            if (c.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+                return c;
+            }
+            Log.w(TAG, "忽略非 https 的内核更新源: " + c);
         }
         // 稳定版：发布满三天后才推送的版本；每个版本：最新（含紧急修复）
         if (Prefs.stableChannel(ctx)) {
@@ -405,6 +417,27 @@ public final class Updater {
      * <p>线程阻塞（70 MB 下载），只能在后台线程调。
      */
     public static String install(Context ctx, Release rel, Step step) throws IOException {
+        // 只校验「文件和清单一致」不够，还要防降级：被劫持的源可以下发旧版
+        // 正版内核，把用户送回有已知问题的版本。顺带把地址限成 https。
+        if (rel == null || rel.version == null || rel.version.isEmpty()) {
+            throw new IOException("清单没有版本号，拒绝安装");
+        }
+        String local0 = localVersion(ctx);
+        if (local0 != null && !local0.isEmpty() && !newer(rel.version, local0)) {
+            throw new IOException("清单里的版本 v" + rel.version + " 不比本机 v"
+                    + local0 + " 新，拒绝安装（防降级）");
+        }
+        if (rel.assetUrl == null
+                || !rel.assetUrl.toLowerCase(java.util.Locale.US).startsWith("https://")) {
+            throw new IOException("下载地址不是 https，拒绝安装");
+        }
+        // 内置 bun 版的内核打包在 libmagpie.so 里（nativeLibraryDir），
+        // 换成 files/magpie/magpie 会退回 app 私有目录、在 Android 10+ 上 exec 不了。
+        // 所以这个变体不支持用户自己升级内核，直接明确拒绝，别让他下完再失败。
+        if (GatewayService.isBundledBun(ctx)) {
+            throw new IOException("内置 bun 版不支持单独升级内核：内核已随安装包更新，"
+                    + "请等 App 新版本一起升级。");
+        }
         if (rel == null || !rel.hasAsset()) {
             throw new IOException("这条发布里没有安卓用的二进制（" + assetName() + "）");
         }
@@ -518,8 +551,64 @@ public final class Updater {
         Prefs.noteInstalled(ctx, v, cur.length());
     }
 
-    /** GET asset 到 part，支持断点续传；边下边报进度。 */
+    /** 最多自动重试几次（每次都是断点续传，不是从头下）。 */
+    private static final int DOWNLOAD_RETRIES = 5;
+
+    /**
+     * GET asset 到 part，支持断点续传；边下边报进度。
+     *
+     * <p>网络抖一下就整包失败，用户看到的是「下载不动了，然后失败」——
+     * 100MB 的包在移动网络/VPN 下几乎必然遇到一次 60 秒读超时。
+     * 这里对「超时/连接断开/对方断流」这几类失败自动续传重试，
+     * 每次从已下载的字节数继续（Range），最多 5 次。
+     */
     private static void download(Context ctx, Release rel, File part, Step step) throws IOException {
+        IOException last = null;
+        for (int attempt = 1; attempt <= DOWNLOAD_RETRIES; attempt++) {
+            try {
+                downloadOnce(ctx, rel, part, step, false);
+                return;
+            } catch (IOException e) {
+                last = e;
+                if (attempt >= DOWNLOAD_RETRIES || !retryable(e)) {
+                    throw e;
+                }
+                long have = part != null && part.exists() ? part.length() : 0;
+                long total = rel != null && rel.size > 0 ? rel.size : 0;
+                step.status("网络中断，正在续传重试（第 " + (attempt + 1) + "/"
+                        + DOWNLOAD_RETRIES + " 次）");
+                step.progress(have, total);
+                AppTrace.add("update", "下载重试 " + attempt + "：" + e.getMessage()
+                        + "（已存 " + have + " 字节）");
+                try {
+                    // 退避一下：立刻重连多半还是同一条烂路由
+                    Thread.sleep(Math.min(6000L, 1200L * attempt));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+        throw last == null ? new IOException("下载失败") : last;
+    }
+
+    /** 这些失败值得重试（网络类）；416/404/磁盘满之类的直接抛。 */
+    private static boolean retryable(IOException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.SocketTimeoutException
+                    || t instanceof java.net.ConnectException
+                    || t instanceof java.net.UnknownHostException
+                    || t instanceof java.net.SocketException) {
+                return true;
+            }
+        }
+        String m = e.getMessage();
+        return m != null && (m.contains("下载中断") || m.contains("连不上下载地址"));
+    }
+
+    /** @param retried416 已经因为 416 从头下过一次了，再 416 直接报错，不递归 */
+    private static void downloadOnce(Context ctx, Release rel, File part, Step step,
+                                     boolean retried416) throws IOException {
         long have = part.exists() ? part.length() : 0;
         if (rel.size > 0 && have > rel.size) {
             part.delete();
@@ -543,7 +632,12 @@ public final class Updater {
         if (code == 416) { // 续传位置越界，从头来
             c.disconnect();
             part.delete();
-            download(ctx, rel, part, step);
+            // 只允许重来一次：镜像持续返回 416 时，旧写法会自己调自己（无上限），
+            // 最后 StackOverflowError，而且 running 标志还留在 true。
+            if (retried416) {
+                throw new IOException("下载地址一直返回 416（续传位置无效），换一个更新源再试");
+            }
+            downloadOnce(ctx, rel, part, step, true);
             return;
         }
         if (code != 200 && code != 206) {
@@ -576,9 +670,15 @@ public final class Updater {
             long last = 0;
             long lastAt = 0;
             int read;
+            // 上限 600MB：内核正常 100MB 上下。没有上限时，一个被劫持的源
+            // 可以一直写盘把手机塞满（S24）。
+            final long MAX = 600L * 1024 * 1024;
             while ((read = in.read(buf)) > 0) {
                 out.write(buf, 0, read);
                 n += read;
+                if (n > MAX) {
+                    throw new IOException("下载超过 600MB，已中止（更新源可能有问题）");
+                }
                 long now = System.currentTimeMillis();
                 if (n - last > (1 << 20) || now - lastAt > 400) {
                     step.progress(n, total);

@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * 界面主题：明暗模式 + 界面风格，选中立刻整页重建。
@@ -34,22 +35,70 @@ final class ThemeSheet {
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = ui.dp(18);
-        root.setPadding(pad, ui.dp(6), pad, pad);
+        root.setPadding(pad, ui.dp(8), pad, pad);
         scroll.addView(root, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        root.addView(ui.text("界面主题", 17, M3.ON_SURFACE, true));
+        root.addView(ui.text("界面主题", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
 
         TextView intro = ui.text("选完立刻生效，不用重启。"
                         + "「玻璃」是当前的样子，「原版」是最早那版整卡布局，"
                         + "「仪器」是近黑底、炭灰发丝面板、等宽读数的仪器盘风，"
                         + "「天光」是冷调灰蓝底配亮蓝强调、数字更醒目的清爽款。"
                         + "「仪器」「墨」是固定暗色，不受下面「明暗」设置影响。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         intro.setLineSpacing(ui.dp(2), 1f);
         intro.setLayoutParams(ui.matchWrap(10));
         root.addView(intro);
+
+        // ---- 零、界面模式（切换需冷重启 App） ----
+        root.addView(ui.groupTitle(R.drawable.ic_layout_dashboard, "界面模式"));
+        final boolean curMinimal = Prefs.minimalMode(act);
+        TextView modeDesc = ui.text(
+                "完整模式：保留全部页面和主题配色。\n"
+                        + "极简模式：独立四页界面（概览 / 路由 / 用量 / 请求），其余功能在右上角菜单里。\n"
+                        + "切换后会自动重启 App 生效。",
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        modeDesc.setLineSpacing(ui.dp(2), 1f);
+        modeDesc.setLayoutParams(ui.matchWrap(10));
+        root.addView(modeDesc);
+
+        LinearLayout appModeRow = ui.row();
+        appModeRow.setLayoutParams(ui.matchWrap(10));
+        String[] appModeNames = {"完整模式", "极简模式"};
+        for (int i = 0; i < 2; i++) {
+            final boolean wantMinimal = i == 1;
+            boolean on = curMinimal == wantMinimal;
+            final TextView chip = optionButton(ui, appModeNames[i], on);
+            LinearLayout.LayoutParams lp = ui.wrap();
+            if (i > 0) {
+                lp.leftMargin = ui.dp(8);
+            }
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (curMinimal == wantMinimal) {
+                        return;
+                    }
+                    Prefs.setMinimalMode(act, wantMinimal);
+                    if (dlgHolder[0] != null) {
+                        dlgHolder[0].dismiss();
+                    }
+                    Toast.makeText(act, "正在重启 App 以应用界面模式…", Toast.LENGTH_SHORT).show();
+                    AppRestart.restart(act);
+                }
+            });
+            appModeRow.addView(chip);
+        }
+        root.addView(appModeRow);
+        if (curMinimal) {
+            TextView mHint = ui.text("当前是极简模式：使用独立配色，下方「界面风格」对它不生效；「明暗」仍然有效。",
+                    11, M3.ON_SURFACE_VARIANT, false);
+            mHint.setLayoutParams(ui.matchWrap(4));
+            root.addView(mHint);
+        }
 
         // ---- 一、明暗 ----
         root.addView(ui.groupTitle(R.drawable.ic_battery, "明暗"));
@@ -61,10 +110,7 @@ final class ThemeSheet {
         for (int i = 0; i < 3; i++) {
             final int mode = i;
             boolean on = curMode == mode;
-            final TextView chip = ui.pill(modeNames[i],
-                    on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGH,
-                    on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE);
-            chip.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+            final TextView chip = optionButton(ui, modeNames[i], on);
             LinearLayout.LayoutParams lp = ui.wrap();
             if (i > 0) {
                 lp.leftMargin = ui.dp(8);
@@ -118,10 +164,10 @@ final class ThemeSheet {
         }
 
         TextView foot = ui.text("主题只管观感和排版，不影响网关、数据和任何功能设置。",
-                11, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         foot.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams flp = ui.matchWrap(0);
-        flp.topMargin = ui.dp(10);
+        flp.topMargin = ui.dp(12);
         foot.setLayoutParams(flp);
         root.addView(foot);
 
@@ -137,6 +183,56 @@ final class ThemeSheet {
         } catch (Exception ignored) {
         }
         dlg.show();
+        styleCloseButton(act, ui, dlg);
+    }
+
+    /** 把 AlertDialog 默认的橙色文字「关闭」改成与面板一致的圆角描边按钮。 */
+    private static void styleCloseButton(Activity act, Ui ui, AlertDialog dlg) {
+        try {
+            android.widget.Button neg = dlg.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg == null) {
+                return;
+            }
+            neg.setText("关闭");
+            neg.setAllCaps(false);
+            neg.setTextColor(ui.col(M3.ON_SURFACE));
+            neg.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(14f));
+            neg.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            neg.setMinWidth(0);
+            neg.setMinimumWidth(0);
+            neg.setMinHeight(0);
+            neg.setMinimumHeight(0);
+            neg.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_HIGHEST),
+                    14f, ui.col(M3.OUTLINE), 1f));
+            neg.setPadding(ui.dp(24), ui.dp(10), ui.dp(24), ui.dp(10));
+            neg.setElevation(ui.dp(1));
+            Motion.press(neg);
+            android.view.ViewGroup.LayoutParams lp = neg.getLayoutParams();
+            if (lp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) lp;
+                llp.leftMargin = ui.dp(8);
+                llp.rightMargin = ui.dp(8);
+                llp.bottomMargin = ui.dp(8);
+                neg.setLayoutParams(llp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 面板里的选项按钮：带描边和轻微阴影，按下有缩放，不再像平铺色片。 */
+    private static TextView optionButton(Ui ui, String label, boolean on) {
+        TextView chip = ui.text(label, Ui.SP_BODY_LG,
+                on ? M3.ON_PRIMARY_CONTAINER : M3.ON_SURFACE, true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
+        int fill = ui.col(on ? M3.PRIMARY_CONTAINER : M3.SURFACE_CONTAINER_HIGHEST);
+        int stroke = ui.col(on ? M3.PRIMARY : M3.OUTLINE);
+        chip.setBackground(ui.roundStroke(fill, 14f, stroke, on ? 1.5f : 1f));
+        chip.setElevation(ui.dp(on ? 2 : 1));
+        chip.setClickable(true);
+        chip.setFocusable(true);
+        Motion.press(chip);
+        return chip;
     }
 
     /** 一套主题的选择行：左边名称+说明，右边一块真实令牌画出来的样品。 */
@@ -150,7 +246,7 @@ final class ThemeSheet {
                 : ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_LOW), ui.style.innerRadius,
                 ui.col(M3.OUTLINE_VARIANT), ui.style.borderWidth);
         ui.clickable(row, bg);
-        row.setPadding(ui.dp(13), ui.dp(12), ui.dp(13), ui.dp(12));
+        row.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -163,19 +259,19 @@ final class ThemeSheet {
 
         LinearLayout titleRow = ui.row();
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(ui.text(theme.name, 14.5f,
+        titleRow.addView(ui.text(theme.name, Ui.SP_TITLE,
                 on ? M3.PRIMARY : M3.ON_SURFACE, true));
         if (on) {
             TextView badge = ui.pill("使用中", M3.PRIMARY_CONTAINER, M3.ON_PRIMARY_CONTAINER);
             badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10f));
-            badge.setPadding(ui.dp(7), ui.dp(2), ui.dp(7), ui.dp(2));
+            badge.setPadding(ui.dp(8), ui.dp(2), ui.dp(8), ui.dp(2));
             LinearLayout.LayoutParams blp = ui.wrap();
-            blp.leftMargin = ui.dp(7);
+            blp.leftMargin = ui.dp(8);
             titleRow.addView(badge, blp);
         }
         texts.addView(titleRow);
 
-        TextView desc = ui.text(theme.desc, 11, M3.ON_SURFACE_VARIANT, false);
+        TextView desc = ui.text(theme.desc, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         desc.setLineSpacing(ui.dp(1), 1f);
         desc.setLayoutParams(ui.matchWrap(0));
         texts.addView(desc);
@@ -206,9 +302,9 @@ final class ThemeSheet {
         pageBg.setColor(t[M3.SURFACE]);
         pageBg.setCornerRadius(ui.dp(st.innerRadius));
         box.setBackground(pageBg);
-        box.setPadding(ui.dp(5), ui.dp(5), ui.dp(5), ui.dp(5));
+        box.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         LinearLayout.LayoutParams blp = ui.wrap();
-        blp.leftMargin = ui.dp(10);
+        blp.leftMargin = ui.dp(12);
         box.setLayoutParams(blp);
 
         // 卡内一块：卡片底色 + 该主题的描边策略
@@ -223,7 +319,7 @@ final class ThemeSheet {
         }
         LinearLayout card = new LinearLayout(act);
         card.setBackground(cardBg);
-        card.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
+        card.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
         if (st.elevationDp > 0) {
             card.setElevation(ui.dp(st.elevationDp * 0.5f));
         }

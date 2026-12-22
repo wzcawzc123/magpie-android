@@ -320,6 +320,54 @@ final class DiagnosticsPack {
         sb.append("网关就绪: ").append(GatewayService.isReady() ? "是" : "否").append('\n');
         sb.append("内核更新中: ").append(Updater.isRunning() ? "是" : "否").append('\n');
         sb.append("UID: ").append(android.os.Process.myUid()).append('\n');
+
+        // ---- 运行状态：被杀/冻结排查用 ----
+        sb.append("\n—— 运行状态 ——\n");
+        sb.append("上次退出是否正常: ")
+                .append(Prefs.runLastExitClean(ctx) ? "是" : "否（被系统回收，或崩溃）").append('\n');
+        try {
+            sb.append("当前进程内存: ").append(android.os.Debug.getPss() / 1024).append(" MB\n");
+            sb.append("最近一次后台时内存: ")
+                    .append(Prefs.runLastStopMemKb(ctx) > 0
+                            ? (Prefs.runLastStopMemKb(ctx) / 1024) + " MB" : "未知").append('\n');
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.os.PowerManager pm =
+                    (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                if (Build.VERSION.SDK_INT >= 23) {
+                    sb.append("电池优化已豁免: ")
+                            .append(pm.isIgnoringBatteryOptimizations(ctx.getPackageName())
+                                    ? "是" : "否").append('\n');
+                }
+                sb.append("省电模式: ").append(pm.isPowerSaveMode() ? "开" : "关").append('\n');
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                android.app.ActivityManager am = (android.app.ActivityManager)
+                        ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    sb.append("系统后台限制: ").append(am.isBackgroundRestricted() ? "是" : "否").append('\n');
+                }
+            }
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                    ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                sb.append("通知已开启: ").append(nm.areNotificationsEnabled() ? "是" : "否").append('\n');
+            }
+        } catch (Throwable ignored) {
+        }
+        sb.append("异常退出记录（最近的在最前，最多 15 条）：\n");
+        String abnormal = Prefs.runAbnormalLog(ctx);
+        if (abnormal == null || abnormal.isEmpty()) {
+            sb.append("  （无）\n");
+        } else {
+            for (String line : abnormal.split("\n")) {
+                if (!line.isEmpty()) {
+                    sb.append("  ").append(line).append('\n');
+                }
+            }
+        }
         return sb.toString();
     }
 
@@ -454,14 +502,22 @@ final class DiagnosticsPack {
     }
 
     private static String readAll(InputStream in) throws Exception {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] b = new byte[8192];
-        int n;
-        while ((n = in.read(b)) > 0) {
-            bos.write(b, 0, n);
+        // 调用方传进来的流由这里负责关：读 /proc 时进程消失会抛异常，
+        // 旧写法 in.close() 在末尾，异常路径就漏了 FD。
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                bos.write(b, 0, n);
+            }
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            try {
+                in.close();
+            } catch (Throwable ignored) {
+            }
         }
-        in.close();
-        return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     }
 
     static String safe(String s) {

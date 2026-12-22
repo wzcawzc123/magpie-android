@@ -60,6 +60,23 @@ final class LiveOutput {
     private long builtForId = Long.MIN_VALUE;
     private boolean builtBusy = false;
     private TextView tvModel, tvEffort, tvSpeed, tvTtft, tvAnswered, tvTail;
+    /** 标题行右侧的「并发：N」。空闲显示「并发：无」。 */
+    private TextView tvRunning;
+    /** 当前在跑的请求数（done=false），和其中「卡太久」的数量。 */
+    private int runningCount, stuckCount;
+    /**
+     * 在跑请求的 id → 首次见到的时刻。
+     *
+     * <p>为什么不用「本批里数一下」：trace 是**增量**推送，每批只带有变化的 route。
+     * 如果 A 批来了 2 条在跑的、B 批又来了 1 条新的，按批计数只会得到 1，把 2 覆盖掉。
+     * 所以必须跨批维护集合：见到 done=false 就加入，见到 done=true 就移除。
+     */
+    private final java.util.Map<Long, Long> runningIds = new java.util.HashMap<>();
+
+    /** 一条请求跑了超过这个时长还没结束，就当它卡住了（只提示，不做别的）。 */
+    private static final long STUCK_MS = 300_000L;
+    /** 正在呼吸的那个圆点（每次重建都是新 View，旧的要先停掉，否则动画挂在不存在的视图上）。 */
+    private View pulseDot;
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -109,6 +126,23 @@ final class LiveOutput {
         running = false;
         source.stop();
         host.cancel(ticker);
+        Motion.stopPulse(pulseDot);
+    }
+
+    /**
+     * 标题行右侧的并发读数。
+     *
+     * <p>取值来自 trace 里 {@code done=false} 的条数 —— 和「回答中/空闲」同一个判据。
+     * 有请求卡超过 5 分钟会补一句，方便发现「看着在跑其实早死了」。
+     */
+    private String concurrencyText() {
+        if (runningCount <= 0) {
+            return "并发：无";
+        }
+        if (stuckCount > 0) {
+            return "并发：" + runningCount + "（" + stuckCount + " 个超时）";
+        }
+        return "并发：" + runningCount;
     }
 
     /** 把一批路由并进来：留下最新那条「还没结束」的。 */
@@ -119,20 +153,32 @@ final class LiveOutput {
             return;
         }
         JSONObject best = null;
+        long nowMs = System.currentTimeMillis();
         for (int i = 0; i < routes.length(); i++) {
             JSONObject r = routes.optJSONObject(i);
             if (r == null) {
                 continue;
             }
-            if (NativeData.flag(r, "done")) {
+            long rid = NativeData.lng(r, "id");
+            if (rid <= 0) {
                 continue;
+            }
+            if (NativeData.flag(r, "done")) {
+                // 结束了：从在跑集合里移除
+                runningIds.remove(rid);
+                continue;
+            }
+            // 还在跑：登记首次见到的时间（用来判断卡住）
+            if (!runningIds.containsKey(rid)) {
+                runningIds.put(rid, nowMs);
             }
             // 取时间最新的一条（同一时刻可能并行多条会话）
             if (best == null
-                    || NativeData.lng(r, "id") > NativeData.lng(best, "id")) {
+                    || rid > NativeData.lng(best, "id")) {
                 best = r;
             }
         }
+        recomputeConcurrency(nowMs);
         if (best != null) {
             long id = NativeData.lng(best, "id");
             if (live == null || NativeData.lng(live, "id") != id) {
@@ -146,9 +192,38 @@ final class LiveOutput {
         dropIfStale();
     }
 
+    /**
+     * 按 runningIds 重算并发数与超时数。
+     *
+     * <p>顺手清掉「太久没消息」的登记：超过 10 分钟既没 done 也没新增量的 id，
+     * 多半是那次请求的结束事件在断线期间丢了，留着会让并发数虚高。
+     */
+    private void recomputeConcurrency(long nowMs) {
+        runningCount = 0;
+        stuckCount = 0;
+        java.util.Iterator<java.util.Map.Entry<Long, Long>> it =
+                runningIds.entrySet().iterator();
+        while (it.hasNext()) {
+            java.util.Map.Entry<Long, Long> e = it.next();
+            long seen = e.getValue() == null ? 0L : e.getValue();
+            long age = nowMs - seen;
+            if (age > 10 * 60_000L) {
+                it.remove();
+                continue;
+            }
+            runningCount++;
+            if (age > STUCK_MS) {
+                stuckCount++;
+            }
+        }
+    }
+
     /** 手上这条如果已经结束、或者很久没更新了，回落成空闲。 */
     private void dropIfStale() {
         if (live == null) {
+            // 手上没有「正在生成的回答」了，但别的会话可能还在跑：
+            // 按运行集合重算（超过 10 分钟没消息的会被剔掉），不能直接清零。
+            recomputeConcurrency(System.currentTimeMillis());
             render();
             return;
         }
@@ -170,7 +245,7 @@ final class LiveOutput {
         root = ui.column();
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = ui.dp(10);
+        rlp.bottomMargin = ui.dp(12);
         root.setLayoutParams(rlp);
 
         body = ui.column();
@@ -179,12 +254,24 @@ final class LiveOutput {
         render();
     }
 
+    /** 只刷新标题行右侧的并发读数，不动视图树。 */
+    private void refreshConcurrency() {
+        if (tvRunning == null) {
+            return;
+        }
+        tvRunning.setText(concurrencyText());
+        tvRunning.setTextColor(ui.col(runningCount > 0
+                ? M3.ON_SURFACE_VARIANT : M3.OUTLINE));
+    }
+
     private void render() {
         if (body == null) {
             return;
         }
         long id = live == null ? 0L : NativeData.lng(live, "id");
         boolean busy = live != null;
+        // 并发读数每次都刷新（不重建 View，只改文字）
+        refreshConcurrency();
         if (id == builtForId && busy == builtBusy) {
             // 同一条请求：只更新会变的数字，不动视图树
             updateValues();
@@ -193,6 +280,8 @@ final class LiveOutput {
         builtForId = id;
         builtBusy = busy;
         tvModel = tvEffort = tvSpeed = tvTtft = tvAnswered = tvTail = null;
+        Motion.stopPulse(pulseDot);
+        pulseDot = null;
         body.removeAllViews();
 
         // 自带底板时用卡片；否则只出内容（调用方已经在画卡，套一层就是卡片套卡片）
@@ -211,42 +300,59 @@ final class LiveOutput {
         // 自带底板才加下外边距；内联时由调用方的行距控制
         LinearLayout.LayoutParams rlp = (LinearLayout.LayoutParams) root.getLayoutParams();
         if (rlp != null) {
-            rlp.bottomMargin = asCard ? ui.dp(10) : 0;
+            rlp.bottomMargin = asCard ? ui.dp(12) : 0;
         }
 
         LinearLayout head = ui.row();
         head.setGravity(Gravity.CENTER_VERTICAL);
-        // 标题左边一个小圆点：有请求在生成时是主色（呼吸感靠文字体现，不做动画），
-        // 空闲时是弱的发丝色，一眼能分辨「现在到底在不在跑」。
+        // 整行往右挪一点，别贴着卡片左边
+        head.setPadding(ui.dp(4), 0, 0, 0);
+        // 标题左边的状态圆点。
+        //
+        // 呼吸动画会把它放大到 1.5 倍，如果直接按 7dp 摆放，放大后就压到右边
+        // 的「实时输出」文字上（用户实测遮挡）。所以外面套一个 12dp 的定宽盒子，
+        // 圆点居中放在里面 —— 放大到 10.5dp 仍然在盒子里，永远不越界、不挤文字。
+        android.widget.FrameLayout dotBox = new android.widget.FrameLayout(host);
         View dot = new View(host);
         dot.setBackground(ui.round(ui.col(live != null ? M3.PRIMARY : M3.OUTLINE_VARIANT), 999));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ui.dp(7), ui.dp(7));
-        dlp.gravity = Gravity.CENTER_VERTICAL;
-        dlp.rightMargin = ui.dp(7);
-        head.addView(dot, dlp);
+        dotBox.addView(dot, new android.widget.FrameLayout.LayoutParams(
+                ui.dp(7), ui.dp(7), Gravity.CENTER));
+        LinearLayout.LayoutParams dbLp = new LinearLayout.LayoutParams(ui.dp(14), ui.dp(14));
+        dbLp.gravity = Gravity.CENTER_VERTICAL;
+        dbLp.rightMargin = ui.dp(4);
+        head.addView(dotBox, dbLp);
+        pulseDot = dot;
+        if (live != null) {
+            Motion.startPulse(dot);   // 有请求在生成：呼吸
+        }
 
-        TextView title = ui.text("实时输出", 13.5f, M3.ON_SURFACE, true);
+        TextView title = ui.text("实时输出", Ui.SP_BODY_LG, M3.ON_SURFACE, true);
         head.addView(title);
 
         if (live != null) {
-            TextView badge = ui.text("回答中", 9.5f, M3.ON_PRIMARY, true);
+            TextView badge = ui.text("回答中", Ui.SP_TINY, M3.ON_PRIMARY, true);
             badge.setBackground(ui.round(ui.col(M3.PRIMARY), 999));
             int px = ui.dp(7), py = ui.dp(2);
             badge.setPadding(px, py, px, py);
             LinearLayout.LayoutParams blp = ui.wrap();
-            blp.leftMargin = ui.dp(7);
+            blp.leftMargin = ui.dp(8);
             head.addView(badge, blp);
         } else {
-            TextView idle = ui.text("空闲", 10.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView idle = ui.text("空闲", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             LinearLayout.LayoutParams ilp = ui.wrap();
-            ilp.leftMargin = ui.dp(7);
+            ilp.leftMargin = ui.dp(8);
             head.addView(idle, ilp);
         }
+        // 右侧「并发：N / 并发：无」：靠右贴边，状态实时跟着 trace 变
+        head.addView(new View(host), new LinearLayout.LayoutParams(0, 1, 1f));
+        tvRunning = ui.text(concurrencyText(), 10.5f,
+                runningCount > 0 ? M3.ON_SURFACE_VARIANT : M3.OUTLINE, false);
+        head.addView(tvRunning, ui.wrap());
         card.addView(head);
 
         if (live == null) {
             TextView hint = ui.text("经 agent 发出请求后，这里显示它正在用的模型、实时速度和首字时间。",
-                    11, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             hint.setLineSpacing(ui.dp(2), 1f);
             hint.setLayoutParams(ui.matchWrap(6));
             card.addView(hint);
@@ -266,14 +372,14 @@ final class LiveOutput {
         tvModel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         modelRow.addView(tvModel, ui.weight(1));
         if (!effort.isEmpty()) {
-            TextView ev = ui.text(effort, 10, M3.ON_SURFACE_VARIANT, false);
+            TextView ev = ui.text(effort, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             ev.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER_HIGH), 999,
                     ui.col(M3.OUTLINE_VARIANT), 1f));
             int px = ui.dp(7), py = ui.dp(2);
             ev.setPadding(px, py, px, py);
             tvEffort = ev;
             LinearLayout.LayoutParams elp = ui.wrap();
-            elp.leftMargin = ui.dp(6);
+            elp.leftMargin = ui.dp(8);
             modelRow.addView(ev, elp);
         }
         card.addView(modelRow);
@@ -299,7 +405,7 @@ final class LiveOutput {
         // ---- 底部一行：已收内容（字节 + 估算 token + 多久前出字） ----
         String tail = tailText(live, now);
         if (!tail.isEmpty()) {
-            tvTail = ui.text(tail, 10.5f, M3.ON_SURFACE_VARIANT, false);
+            tvTail = ui.text(tail, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
             tvTail.setLayoutParams(ui.matchWrap(2));
             card.addView(tvTail);
         }
@@ -352,9 +458,9 @@ final class LiveOutput {
     /** 「标签在上、等宽读数在下」的一格，挂到 row 上并返回那个读数 TextView。 */
     private TextView stat(LinearLayout row, String label, String value, int valueRole) {
         LinearLayout box = ui.column();
-        TextView l = ui.text(label, 9.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView l = ui.text(label, Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
         box.addView(l);
-        TextView v = ui.mono(value, 11.5f, valueRole);
+        TextView v = ui.mono(value, Ui.SP_CAPTION, valueRole);
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         v.setLayoutParams(ui.matchWrap(3));

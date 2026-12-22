@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -42,7 +43,7 @@ public final class MenuSheet {
         float r = ui.dp(28);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(10), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(12), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(act, "navigation_bar_height"));
 
         // 拖拽条：整条可点，点一下关闭
@@ -57,7 +58,7 @@ public final class MenuSheet {
         handleWrap.setOnClickListener(v -> dialog.dismiss());
         root.addView(handleWrap);
 
-        TextView title = ui.text("菜单", 21, M3.ON_SURFACE, true);
+        TextView title = ui.text("菜单", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setPadding(ui.dp(4), 0, 0, ui.dp(4));
         root.addView(title);
 
@@ -65,7 +66,7 @@ public final class MenuSheet {
                         + GatewayService.gatewayPort(act) + " · 网页 "
                         + GatewayService.webPort(act),
                 12.5f, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+        sub.setPadding(ui.dp(4), 0, 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView scroll = new ScrollView(act);
@@ -97,22 +98,21 @@ public final class MenuSheet {
                     MenuAllSheet.show(act, ui, host);
                 }));
 
+        // 固定第 4 项：后台保活中心。和上面三项一样不可自定义去掉 ——
+        // 网关被杀是最高频的问题，这一页必须在随手够得到的地方。
+        list.addView(menuCard(act, ui, R.drawable.ic_aperture, "后台保活中心",
+                MenuAllSheet.desc("kacenter"),
+                () -> {
+                    dialog.dismiss();
+                    KeepAliveCenter.show(act, ui, host);
+                }));
+
         // ---- 用户勾的额外项（按勾选顺序） ----
         for (final MenuAllSheet.Item it : MenuAllSheet.menuExtras(act)) {
             Runnable run = () -> MenuAllSheet.perform(act, ui, host, dialog, it);
             if (it.hasSwitch) {
-                android.widget.Switch sw = new android.widget.Switch(act);
+                Toggle sw = ui.toggle(false);
                 sw.setChecked(Prefs.hideFromRecents(act));
-                try {
-                    int on = ui.col(M3.PRIMARY);
-                    int off = ui.col(M3.ERROR);
-                    sw.setTrackTintList(new android.content.res.ColorStateList(
-                            new int[][]{{android.R.attr.state_checked},
-                                    {-android.R.attr.state_checked}},
-                            new int[]{on, off}));
-                    sw.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
-                } catch (Exception ignored) {
-                }
                 sw.setOnClickListener(v -> run.run());
                 list.addView(menuCard(act, ui, it.icon, it.title,
                         MenuAllSheet.desc(it.key), run, sw));
@@ -130,11 +130,49 @@ public final class MenuSheet {
         if (w != null) {
             w.setBackgroundDrawableResource(android.R.color.transparent);
             w.setGravity(Gravity.BOTTOM);
+            // 和 MenuAllSheet 一致：窗口铺到系统栏区域，否则弹层背景到导航条上沿
+            // 就断了，露出后面被压暗的页面，看着「下灰上白」两截。
+            w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            // 系统会在透明系统栏底下垫对比度遮罩，白底上显成黑边 —— 关掉。
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
+            }
             int maxH = (int) (act.getResources().getDisplayMetrics().heightPixels * 0.88f);
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     Math.min(maxH, act.getResources().getDisplayMetrics().heightPixels));
         }
         dialog.show();
+        // 系统栏图标跟着弹层底色翻黑白（弹层铺满了整个屏幕，图标画在我们这层上面）
+        applySystemBarTint(act, ui);
+    }
+
+    /**
+     * 系统栏图标跟着弹层底色翻黑白。
+     *
+     * <p>弹层铺满整个屏幕（含状态栏区域），状态栏图标画在我们这层上面，
+     * 所以必须按我们的底色定，而不是按后面那个页面 —— 否则浅色弹层上
+     * 会出现看不见的白图标。
+     */
+    private static void applySystemBarTint(Activity act, Ui ui) {
+        try {
+            int page = ui.pageBg();
+            int lum = (((page >> 16) & 0xFF) * 299 + ((page >> 8) & 0xFF) * 587
+                    + (page & 0xFF) * 114) / 1000;
+            boolean light = lum > 140;
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (light && android.os.Build.VERSION.SDK_INT >= 23) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (light && android.os.Build.VERSION.SDK_INT >= 26) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            act.getWindow().getDecorView().setSystemUiVisibility(flags);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 菜单里一张可点的卡片：图标底块 + 标题 + 说明，带描边和涟漪。 */
@@ -156,7 +194,7 @@ public final class MenuSheet {
         row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = ui.dp(9);
+        rlp.bottomMargin = ui.dp(8);
         row.setLayoutParams(rlp);
 
         // 图标：柔和马卡龙渐变圆底 + 同色相单色符号（按功能语义分配色相）
@@ -169,11 +207,11 @@ public final class MenuSheet {
         tlp.leftMargin = ui.dp(12);
         row.addView(texts, tlp);
 
-        TextView t = ui.text(title, 15.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(title, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         texts.addView(t);
 
-        TextView st = ui.text(sub, 12.5f, M3.ON_SURFACE_VARIANT, false);
+        TextView st = ui.text(sub, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         st.setLineSpacing(ui.dp(1.5f), 1f);
         st.setLayoutParams(ui.matchWrap(3));
         texts.addView(st);

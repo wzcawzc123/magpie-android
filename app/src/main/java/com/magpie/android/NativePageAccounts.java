@@ -2,6 +2,8 @@ package com.magpie.android;
 
 import android.content.ClipData;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -100,6 +102,19 @@ final class NativePageAccounts extends NativePage {
     }
 
     /** 从 providers(?last=1) 结果解析出「关掉的供应商」和账号/Key 开关状态。 */
+    /** 从 /api/providers 的结果里取 providers 数组（兼容裸数组与 {providers:[…]}）。 */
+    private static org.json.JSONArray providerArray(MagpieApi.Result r) {
+        if (r == null) {
+            return null;
+        }
+        org.json.JSONArray a = r.array();
+        if (a != null) {
+            return a;
+        }
+        org.json.JSONObject o = r.json();
+        return o == null ? null : NativeData.arr(o, "providers");
+    }
+
     private void parseProvidersInto(MagpieApi.Result prov, Map<String, String> off,
                                     Map<String, Boolean> state) {
         if (prov == null || !prov.ok()) {
@@ -148,6 +163,12 @@ final class NativePageAccounts extends NativePage {
     @Override
     void load() {
         netArrived = false;
+        // 签到记录只落盘、没有进程内缓存，但读盘要放在这里（后台线程）：
+        // render() 是在主线程跑的，不能在里面做 I/O。
+        try {
+            diskCheckinRecs = Checkins.diskRecords(host);
+        } catch (Throwable ignored) {
+        }
         // 并行拉一次「今日 usage」的账号级缓存命中率（失败静默跳过，不影响额度展示）
         final java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Double>> hitRef =
                 new java.util.concurrent.atomic.AtomicReference<>();
@@ -201,6 +222,9 @@ final class NativePageAccounts extends NativePage {
                 MagpieApi.Result cp = MagpieApi.cached(host, "/api/providers?last=1");
                 if (cp != null) {
                     parseProvidersInto(cp, coff, cstate);
+                    // 顺手把用户自己上传的供应商图标拉到本地（已缓存的跳过）。
+                    // 下完这次画不出来，下次进页面就有了。
+                    ProviderIcons.prefetch(host, providerArray(cp));
                 }
                 MagpieApi.Result ccs = MagpieApi.cached(host, "/api/state?last=1");
                 final JSONObject cCheck = (ccs != null) ? ccs.json() : null;
@@ -216,8 +240,8 @@ final class NativePageAccounts extends NativePage {
                         checkinState = cCheck;
                     }
                     render(cqArr);
-                    cacheHint = ui.text("缓存 · 更新中…", 10.5f, M3.ON_SURFACE_VARIANT, false);
-                    cacheHint.setPadding(ui.dp(14), ui.dp(4), ui.dp(14), 0);
+                    cacheHint = ui.text("缓存 · 更新中…", Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
+                    cacheHint.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), 0);
                     content.addView(cacheHint, 0);
                 });
             }
@@ -240,8 +264,12 @@ final class NativePageAccounts extends NativePage {
         psThread.start();
 
         MagpieApi.Result quota = MagpieApi.quotas(host, qTimeout);
+        // psThread 里是「串行两请求」，最坏要 2*psTimeout；
+        // 原来只等 psTimeout + 2500ms —— 超时后当成空结果，
+        // onState 被清空，accountIsOn 查不到一律 true，
+        // 已停用的账号全部显示成「停用」按钮
         try {
-            psThread.join(psTimeout + 2500);
+            psThread.join(2L * psTimeout + 3000L);
         } catch (InterruptedException ignored) {
         }
 
@@ -350,9 +378,13 @@ final class NativePageAccounts extends NativePage {
         netArrived = true;
         final boolean reading = quota.reading;
         host.post(() -> {
-            // 开关状态先落地，accountRow 建卡片时要用
-            onState.clear();
-            onState.putAll(state);
+            // 开关状态先落地，accountRow 建卡片时要用。
+            // 只有真读到 state 才覆盖：读失败时保留上一轮的 onState，
+            // 否则整页开关会一起翻成「全开」。
+            if (cs.ok() && cs.json() != null && !state.isEmpty()) {
+                onState.clear();
+                onState.putAll(state);
+            }
             offProviders.clear();
             offProviders.putAll(off);
             if (reading) {
@@ -386,11 +418,23 @@ final class NativePageAccounts extends NativePage {
         try {
             View v = f.call();
             if (v != null) {
-                // 强制覆盖 LP：权重 0、高度 WRAP，杜绝任何 builder 自带的 height=0+weight 生效
+                // 强制覆盖 LP：权重 0、高度 WRAP，杜绝任何 builder 自带的
+                // height=0+weight 生效。
+                //
+                // 但**必须保留原来的 margin**：之前一律 new 一个干净的 LP，
+                // 卡片自己设的上下 8dp 边距就没了，卡片贴在一起 ——
+                // 底部投影正好被下一张卡的白色区域压住，看起来「没有阴影」。
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         0f);
+                ViewGroup.LayoutParams old = v.getLayoutParams();
+                if (old instanceof ViewGroup.MarginLayoutParams) {
+                    lp.setMargins(((ViewGroup.MarginLayoutParams) old).leftMargin,
+                            ((ViewGroup.MarginLayoutParams) old).topMargin,
+                            ((ViewGroup.MarginLayoutParams) old).rightMargin,
+                            ((ViewGroup.MarginLayoutParams) old).bottomMargin);
+                }
                 into.addView(v, lp);
                 AppTrace.add("ui", tag + " lp=" + lp.width + "x" + lp.height + " w=" + lp.weight);
             }
@@ -400,8 +444,9 @@ final class NativePageAccounts extends NativePage {
     }
 
     private void render(JSONArray quotas) {
-        // 签到记录只落盘不进程内缓存，每轮渲染读一次即可
-        diskCheckinRecs = Checkins.diskRecords(host);
+        // 签到记录在 load()（后台线程）里读好随快照带进来。
+        // 原来这里每轮渲染都在主线程读一次文件 —— 40 秒自动刷新 +
+        // 每次切页都会命中，账号一多就掉帧。
         rebuildKeepingScroll(() -> {
             content.setOrientation(LinearLayout.VERTICAL);
             try {
@@ -462,10 +507,14 @@ final class NativePageAccounts extends NativePage {
                     lastAccountKeys.add(accountKey(q));
                 }
             }
+            // 清掉已不存在的供应商/账号的折叠状态（删账号、改名都会留孤儿键，
+            // 只增不减会让状态集随历史无限增长）。按前缀清理，不碰其它页面的键。
+            Collapse.retainPrefix(host, "prov:", new java.util.HashSet<>(lastProviderKeys));
+            Collapse.retainPrefix(host, "acct:", new java.util.HashSet<>(lastAccountKeys));
 
             TextView foot = ui.text("额度由各家供应商接口读取，可能滞后几分钟；"
                             + "点账号那一行展开明细，右边「刷新」重读单个账号。",
-                    11, M3.ON_SURFACE_VARIANT, false);
+                    Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             foot.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
             foot.setLineSpacing(ui.dp(2), 1f);
             content.addView(foot, new LinearLayout.LayoutParams(
@@ -506,7 +555,9 @@ final class NativePageAccounts extends NativePage {
         LinearLayout card = ui.card();
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
+        // 上下留 8dp：卡片背景底部有约 4dp 的内缩阴影带，
+        // 原来只留 4dp，阴影正好被下一张卡压住，看不见。
+        clp.setMargins(ui.dp(INDENT_L1), ui.dp(8), ui.dp(INDENT_L1), ui.dp(8));
         card.setLayoutParams(clp);
         wrap.addView(card);
         LinearLayout row = ui.row();
@@ -526,7 +577,7 @@ final class NativePageAccounts extends NativePage {
         // 为什么不塞进 stat 的小标签：那行只有 11sp 一截宽度，写不下「剩余 1710 / 10903 积分」，
         // 单独一行反而能写全，也不会把 15/8 那两个数字的基线拉歪。
         if (!tot.note.isEmpty()) {
-            TextView note = ui.text(tot.note, 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView note = ui.text(tot.note, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             note.setSingleLine(true);
             note.setEllipsize(android.text.TextUtils.TruncateAt.END);
             note.setLayoutParams(ui.matchWrap(6));
@@ -543,20 +594,20 @@ final class NativePageAccounts extends NativePage {
         bar.setOnClickListener(v -> showCheckinSheet());
 
         bar.addView(ui.dot(anyOn ? M3.TERTIARY : M3.OUTLINE_VARIANT, 6));
-        TextView sub = ui.text(anyOn ? "自动签到已开启" : "自动签到未开启", 12,
+        TextView sub = ui.text(anyOn ? "自动签到已开启" : "自动签到未开启", Ui.SP_BODY,
                 anyOn ? M3.ON_SURFACE : M3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams slp = ui.wrap();
-        slp.leftMargin = ui.dp(6);
+        slp.leftMargin = ui.dp(8);
         bar.addView(sub, slp);
         bar.addView(new View(host), new LinearLayout.LayoutParams(0, ui.dp(1), 1f));
 
         // 「签到站」入口：塞在这一行原有的空白里，不新增行、不改变卡片高度。
-        TextView wbEntry = ui.text("签到站 ›", 12, M3.PRIMARY, true);
-        wbEntry.setPadding(ui.dp(6), ui.dp(2), ui.dp(12), ui.dp(2));
+        TextView wbEntry = ui.text("签到站 ›", Ui.SP_BODY, M3.PRIMARY, true);
+        wbEntry.setPadding(ui.dp(8), ui.dp(2), ui.dp(12), ui.dp(2));
         wbEntry.setOnClickListener(v -> WbCenter.show(host, ui));
         bar.addView(wbEntry);
 
-        bar.addView(ui.text("设置 ›", 12, M3.PRIMARY, false));
+        bar.addView(ui.text("设置 ›", Ui.SP_BODY, M3.PRIMARY, false));
 
         card.addView(bar);
         return wrap;
@@ -576,11 +627,11 @@ final class NativePageAccounts extends NativePage {
         }
         LinearLayout box = ui.column();
         int pad = ui.dp(18);
-        box.setPadding(pad, ui.dp(8), pad, ui.dp(6));
+        box.setPadding(pad, ui.dp(8), pad, ui.dp(8));
 
         TextView tip = ui.text("打开后 magpie 每天自动帮这家账号签到领积分；"
                         + "也可以在下面的供应商卡片上手动点「签到」。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         tip.setLineSpacing(ui.dp(2), 1f);
         tip.setLayoutParams(ui.matchWrap(10));
         box.addView(tip);
@@ -588,10 +639,20 @@ final class NativePageAccounts extends NativePage {
         Map<String, Boolean> sw = Checkins.switches(checkinState);
         android.widget.ScrollView sc = new android.widget.ScrollView(host);
         LinearLayout list = ui.column();
-        // 顺序：内置四家恒列，然后是 pluginCheckins / checkinPlugins 里出现的插件型
+        // 只列「真的还有账号」的家。
+        //
+        // 原来内置四家是**恒列**的（注释写「开关本来就要有地方放」），结果是
+        // 用户在 magpie 里把 Trae / MiniMax / Qoder 全删了，这个面板照样列出
+        // 三行 —— 点开关还会去写一个不存在的供应商（P2-9 类问题）。
+        // 现在统一按「有没有账号」过滤：内置四家查 quotas 里的 provider，
+        // 插件型同样查（plugin:xxx 会回退到 xxx）。
         java.util.List<String> order = new java.util.ArrayList<>();
         for (int i = 0; i < Checkins.BUILTIN.length; i++) {
-            order.add(Checkins.BUILTIN[i][0]);
+            String vendor = Checkins.BUILTIN[i][0];
+            if (!hasAccounts(vendor)) {
+                continue;
+            }
+            order.add(vendor);
         }
         java.util.List<String> pluginOnly = new java.util.ArrayList<>();
         JSONObject st = checkinState.optJSONObject("settings");
@@ -602,18 +663,29 @@ final class NativePageAccounts extends NativePage {
                 String id = it.next();
                 String key = "plugin:" + id;
                 // 内置四家对应的插件层 id 不重复列（它们已由供应商级那行代表）
-                if (!isInheritedPluginId(id) && !order.contains(key)) {
-                    pluginOnly.add(key);
+                if (isInheritedPluginId(id) || order.contains(key)) {
+                    continue;
                 }
+                if (!hasAccounts(key)) {
+                    continue;   // 没有账号可签，别列
+                }
+                pluginOnly.add(key);
             }
         }
         for (String k : sw.keySet()) {
-            if (k.startsWith("plugin:") && !order.contains(k) && !pluginOnly.contains(k)) {
+            if (k.startsWith("plugin:") && !order.contains(k) && !pluginOnly.contains(k)
+                    && hasAccounts(k)) {
                 pluginOnly.add(k);
             }
         }
         order.addAll(pluginOnly);
-        final Map<String, android.widget.Switch> live = new LinkedHashMap<>();
+
+        // 全都没有账号时说明这家一个可签的都没有，别弹空面板
+        if (order.isEmpty()) {
+            host.toastPublic("没有可签到的账号");
+            return;
+        }
+        final Map<String, Toggle> live = new LinkedHashMap<>();
         for (String vendor : order) {
             Boolean on = sw.get(vendor);
             if (on == null) {
@@ -628,16 +700,23 @@ final class NativePageAccounts extends NativePage {
             int offN = Checkins.offAccountCount(checkinState, vendorKey,
                     quotasFor(vendorKey));
 
-            android.widget.Switch swv = new android.widget.Switch(host);
+            Toggle swv = ui.toggle(false);
             swv.setText(name);
             swv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(14.5f));
             swv.setTextColor(ui.col(offN > 0 ? M3.TERTIARY : M3.ON_SURFACE));
             swv.setChecked(on);
-            swv.setPadding(0, ui.dp(10), 0, ui.dp(10));
+            swv.setPadding(0, ui.dp(12), 0, ui.dp(12));
             swv.setLineSpacing(ui.dp(1), 1f);
             swv.setTag(offN);
             live.put(vendor, swv);
+            // 失败回拨 setChecked(!checked) 会再次触发本监听器，
+            // 网关不通时就会「开→失败→拨回→再开」无限跳。用一个一次性标记挡住回拨。
+            final boolean[] rollingBack = {false};
             swv.setOnCheckedChangeListener((b, checked) -> {
+                if (rollingBack[0]) {
+                    rollingBack[0] = false;
+                    return;
+                }
                 swv.setEnabled(false);
                 host.bg(() -> {
                     JSONObject[] out = {checkinState};
@@ -645,6 +724,7 @@ final class NativePageAccounts extends NativePage {
                     host.post(() -> {
                         swv.setEnabled(true);
                         if (err != null) {
+                            rollingBack[0] = true;
                             swv.setChecked(!checked);
                             host.toastPublic("设不上：" + err);
                         } else {
@@ -656,11 +736,14 @@ final class NativePageAccounts extends NativePage {
                     });
                 });
             });
-            list.addView(swv);
+            // 拉满整行：名字靠左、开关贴右，别让两者挤在一起
+            list.addView(swv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
             if (offN > 0) {
                 // 账号级单独关掉的提示：Switch 多行不可靠，另起一行小字
                 TextView offTip = ui.text(offN + " 个账号已单独关闭（在网页供应商详情里改）",
-                        11, M3.TERTIARY, false);
+                        Ui.SP_CAPTION, M3.TERTIARY, false);
                 offTip.setPadding(ui.dp(4), 0, 0, ui.dp(8));
                 list.addView(offTip);
             }
@@ -676,6 +759,7 @@ final class NativePageAccounts extends NativePage {
                 .setCancelable(true)
                 .create();
         host.styleDialogPublic(dlg);
+        Ui.clearSystemBarContrast(dlg.getWindow());
         dlg.show();
     }
 
@@ -711,6 +795,12 @@ final class NativePageAccounts extends NativePage {
      * 签到弹窗里的 vendor key（"workbuddy" 或 "plugin:dumate"）→ 对应的额度条目。
      * 找不到返回 null（offAccountCount 会退回按前缀计数）。
      */
+    /** 这个 vendor 现在还有账号吗（quotaByProvider 里有没有对应 provider）。 */
+    private boolean hasAccounts(String vendorKey) {
+        List<JSONObject> l = quotasFor(vendorKey);
+        return l != null && !l.isEmpty();
+    }
+
     private List<JSONObject> quotasFor(String vendorKey) {
         if (vendorKey == null || quotaByProvider.isEmpty()) {
             return null;
@@ -744,7 +834,8 @@ final class NativePageAccounts extends NativePage {
     /** 这个插件 provider id 是不是内置四家某个变体（弹层里不重复列）。 */
     private static boolean isInheritedPluginId(String id) {
         for (String[] m : new String[][]{
-                {"workbuddy", "workbuddy"}, {"trae", "trae-cn"},
+                {"workbuddy", "workbuddy"}, {"workbuddy", "workbuddy-ai"},
+                {"trae", "trae-cn"},
                 {"minimax", "minimax-code"}, {"minimax", "minimax-code-global"},
                 {"qoder", "qoder"}, {"qoder", "qoder-cn"}}) {
             if (m[1].equals(id)) {
@@ -776,7 +867,10 @@ final class NativePageAccounts extends NativePage {
 
         // 统一精致的胶囊：主操作(刷新模型)用强调色，次操作(全部模型/展开)用描边款
         LinearLayout refreshModels = ui.actionButton(R.drawable.ic_rotate_cw, "刷新模型", 0, false, Pastel.SKY);
-        refreshModels.setOnClickListener(v -> refreshModels());
+        // 异步按钮：点了立刻禁用 + 变「刷新中…」，否则用户不知道点上了，
+        // 会连点好几次（每次都在真发一次 providersWait，很慢）。
+        refreshModels.setOnClickListener(v ->
+                ui.runWithBusy(refreshModels, "刷新中…", this::refreshModels));
         row.addView(refreshModels);
 
         LinearLayout allModels = ui.actionButton(R.drawable.ic_layout_dashboard, "全部模型", 0, false, Pastel.VIOLET);
@@ -785,11 +879,12 @@ final class NativePageAccounts extends NativePage {
         allModels.setOnClickListener(v -> showAllModels());
         row.addView(allModels, mlp);
 
-        // 添加供应商：跳到 magpie 网页的「供应商」页
+        // 添加供应商：打开原生管理页（不再跳 magpie 网页后台）
         LinearLayout addProvider = ui.actionButton(R.drawable.ic_link, "添加供应商", 0, false, Pastel.SAND);
         LinearLayout.LayoutParams alp = ui.wrap();
         alp.leftMargin = ui.dp(8);
-        addProvider.setOnClickListener(v -> host.openProvidersPage());
+        addProvider.setOnClickListener(v -> host.startActivity(
+                new android.content.Intent(host, AddProviderActivity.class)));
         row.addView(addProvider, alp);
 
         // 「全部展开 / 全部收起」那颗切换胶囊已按用户要求去掉：
@@ -817,7 +912,7 @@ final class NativePageAccounts extends NativePage {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // 和上下卡片同一条竖线
-        slp.setMargins(ui.dp(INDENT_L1), ui.dp(6), ui.dp(INDENT_L1), ui.dp(2));
+        slp.setMargins(ui.dp(INDENT_L1), ui.dp(8), ui.dp(INDENT_L1), ui.dp(2));
         strip.setLayoutParams(slp);
 
         strip.addView(trackAction(R.drawable.ic_rotate_cw, "刷新模型",
@@ -827,7 +922,9 @@ final class NativePageAccounts extends NativePage {
                 v -> showAllModels()), weight());
         strip.addView(trackSplit());
         strip.addView(trackAction(R.drawable.ic_link, "添加供应商",
-                v -> host.openProvidersPage()), weight());
+                v -> host.startActivity(
+                        new android.content.Intent(host, AddProviderActivity.class))),
+                weight());
 
         wrap.addView(strip);
         return wrap;
@@ -850,7 +947,7 @@ final class NativePageAccounts extends NativePage {
     private LinearLayout trackAction(int iconRes, String text, View.OnClickListener onClick) {
         LinearLayout btn = ui.row();
         btn.setGravity(Gravity.CENTER_VERTICAL);
-        btn.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
+        btn.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
         btn.setClickable(true);
         btn.setFocusable(true);
 
@@ -860,10 +957,10 @@ final class NativePageAccounts extends NativePage {
         chip.addView(ic, new android.widget.FrameLayout.LayoutParams(
                 ui.dp(13), ui.dp(13), Gravity.CENTER));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22));
-        clp.rightMargin = ui.dp(5);
+        clp.rightMargin = ui.dp(4);
         btn.addView(chip, clp);
 
-        TextView t = ui.text(text, 12f, M3.ON_SURFACE_VARIANT, false);
+        TextView t = ui.text(text, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         t.setSingleLine(true);
@@ -930,16 +1027,16 @@ final class NativePageAccounts extends NativePage {
         bg.setCornerRadii(new float[]{
                 ui.dp(28), ui.dp(28), ui.dp(28), ui.dp(28), 0, 0, 0, 0});
         root.setBackground(bg);
-        root.setPadding(ui.dp(16), ui.dp(14), ui.dp(16),
+        root.setPadding(ui.dp(16), ui.dp(16), ui.dp(16),
                 ui.dp(16) + MainActivity.barHeightOf(host, "navigation_bar_height"));
 
-        TextView title = ui.text("全部模型", 21, M3.ON_SURFACE, true);
+        TextView title = ui.text("全部模型", Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
         title.setPadding(ui.dp(4), 0, 0, ui.dp(4));
         root.addView(title);
 
         TextView sub = ui.text("显示名 / provider id / 模型 id · 全收写法",
-                12, M3.ON_SURFACE_VARIANT, false);
-        sub.setPadding(ui.dp(4), 0, 0, ui.dp(10));
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        sub.setPadding(ui.dp(4), 0, 0, ui.dp(12));
         root.addView(sub);
 
         ScrollView scroll = new ScrollView(host);
@@ -987,12 +1084,12 @@ final class NativePageAccounts extends NativePage {
         card.setLayoutParams(lp);
 
         LinearLayout head = ui.row();
-        TextView t = ui.text(pname, 14.5f, M3.ON_SURFACE, true);
+        TextView t = ui.text(pname, Ui.SP_TITLE, M3.ON_SURFACE, true);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView wild = ui.mono(pid + "/*", 10.5f, M3.PRIMARY);
+        TextView wild = ui.mono(pid + "/*", Ui.SP_TINY, M3.PRIMARY);
         wild.setOnClickListener(v -> {
             android.content.ClipboardManager cm = (android.content.ClipboardManager)
                     host.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
@@ -1004,12 +1101,12 @@ final class NativePageAccounts extends NativePage {
         head.addView(wild);
         card.addView(head);
 
-        TextView pidLine = ui.mono("provider id: " + pid, 10.5f, M3.ON_SURFACE_VARIANT);
+        TextView pidLine = ui.mono("provider id: " + pid, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
         pidLine.setLayoutParams(ui.matchWrap(3));
         card.addView(pidLine);
 
         if (models.length() == 0) {
-            TextView none = ui.text("（没有模型）", 11.5f, M3.ON_SURFACE_VARIANT, false);
+            TextView none = ui.text("（没有模型）", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             none.setLayoutParams(ui.matchWrap(6));
             card.addView(none);
             return card;
@@ -1036,14 +1133,14 @@ final class NativePageAccounts extends NativePage {
      */
     private View modelRow(final String pid, String mname, final String mid, JSONObject m) {
         LinearLayout row = ui.column();
-        row.setPadding(ui.dp(4), ui.dp(5), ui.dp(4), ui.dp(5));
+        row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         row.setBackground(ui.round(ui.col(M3.SURFACE_CONTAINER_HIGH), 10));
         LinearLayout.LayoutParams lp = ui.matchWrap(3);
         row.setLayoutParams(lp);
 
         LinearLayout top = ui.row();
 
-        TextView mn = ui.text(mname, 12.5f, M3.ON_SURFACE, true);
+        TextView mn = ui.text(mname, Ui.SP_BODY, M3.ON_SURFACE, true);
         mn.setSingleLine(true);
         mn.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(mn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1053,7 +1150,7 @@ final class NativePageAccounts extends NativePage {
         if (rate > 0) {
             TextView r = ui.mono(rateText(rate) + "×", 10.5f, M3.PRIMARY);
             LinearLayout.LayoutParams rlp = ui.wrap();
-            rlp.leftMargin = ui.dp(6);
+            rlp.leftMargin = ui.dp(8);
             top.addView(r, rlp);
         }
 
@@ -1077,7 +1174,7 @@ final class NativePageAccounts extends NativePage {
 
         row.addView(top);
 
-        TextView mi = ui.mono(mid, 10.5f, M3.ON_SURFACE_VARIANT);
+        TextView mi = ui.mono(mid, Ui.SP_TINY, M3.ON_SURFACE_VARIANT);
         mi.setSingleLine(true);
         mi.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mi.setLayoutParams(ui.matchWrap(2));
@@ -1096,7 +1193,7 @@ final class NativePageAccounts extends NativePage {
     }
 
     private View capPill(String s, int bg, int fg) {
-        TextView t = ui.text(s, 9.5f, fg, true);
+        TextView t = ui.text(s, Ui.SP_TINY, fg, true);
         t.setBackground(ui.round(ui.col(bg), 999));
         int px = ui.dp(6), py = ui.dp(2);
         t.setPadding(px, py, px, py);
@@ -1124,10 +1221,18 @@ final class NativePageAccounts extends NativePage {
         android.widget.Toast.makeText(host, s, android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 账号折叠状态的键。
+     *
+     * <p>不要用 alias（显示名）：它是用户随时能改的可变字段，一改名
+     * 展开状态就丢了。这里用 provider + user + seat + kind，都是登录后
+     * 稳定的字段；seat/kind 用来区分同一账号下的不同凭据类型。
+     */
     private String accountKey(JSONObject q) {
         return "acct:" + NativeData.str(q, "provider", "") + "|"
                 + NativeData.str(q, "user", "") + "|"
-                + NativeData.str(q, "alias", "");
+                + NativeData.str(q, "seat", "") + "|"
+                + NativeData.str(q, "kind", "");
     }
 
     // ------------------------------------------------------------------
@@ -1163,7 +1268,7 @@ final class NativePageAccounts extends NativePage {
         return out;
     }
 
-    /** 拖动排序手柄：竖排三条短线，28dp 方形触摸区。 */
+    /** 拖动排序手柄：竖排三条短线；视觉不变，触摸区扩到 44x48dp。 */
     private View dragHandle(final String id) {
         LinearLayout h = new LinearLayout(host);
         h.setOrientation(LinearLayout.VERTICAL);
@@ -1177,10 +1282,11 @@ final class NativePageAccounts extends NativePage {
             LinearLayout.LayoutParams lp =
                     new LinearLayout.LayoutParams(ui.dp(13), ui.dp(2));
             if (i > 0) {
-                lp.topMargin = ui.dp(3);
+                lp.topMargin = ui.dp(4);
             }
             h.addView(line, lp);
         }
+        h.setContentDescription("按住拖动，调整供应商顺序");
         h.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 v.setPressed(true);
@@ -1193,7 +1299,7 @@ final class NativePageAccounts extends NativePage {
 
     private LinearLayout.LayoutParams handleLp() {
         LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(ui.dp(28), ui.dp(34));
+                new LinearLayout.LayoutParams(ui.dp(44), ui.dp(48));
         lp.leftMargin = ui.dp(4);
         lp.gravity = Gravity.CENTER_VERTICAL;
         return lp;
@@ -1202,16 +1308,62 @@ final class NativePageAccounts extends NativePage {
     /** 真正开始拖动：给卡片挂上影子并提示，松手由 CardDragListener 存顺序。 */
     private void beginDrag(View v, String id) {
         draggingProvider = id;
+        // 记下拖动前的顺序：取消（ESC / 掉到框外）时要还原，不能把中途
+        // 交换出来的顺序落盘
+        dragOrigin = providerOrderSnapshot();
         // 清掉按下态：拖动期间卡片不该一直保持灰色高亮
         v.setPressed(false);
         try {
             android.content.ClipData data =
                     android.content.ClipData.newPlainText("prov", id);
-            View.DragShadowBuilder shadow = new View.DragShadowBuilder(v);
+            // 影子用整张卡片，而不是手上那个小手柄 ——
+            // 原来拖起来只有一小块手柄在飘，完全看不出在搬哪张卡
+            View card = cardById(id);
+            View.DragShadowBuilder shadow =
+                    new View.DragShadowBuilder(card != null ? card : v);
             v.startDragAndDrop(data, shadow, null, 0);
             host.toastPublic("拖动卡片到新位置，松手保存顺序");
         } catch (Throwable t) {
             draggingProvider = null;
+            dragOrigin = null;
+        }
+    }
+
+    /** 拖动前的供应商顺序（取消时用来还原）。 */
+    private java.util.List<String> dragOrigin;
+
+    /** 当前 content 里供应商卡片的顺序。 */
+    private java.util.List<String> providerOrderSnapshot() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < content.getChildCount(); i++) {
+            Object tag = content.getChildAt(i).getTag();
+            if (tag instanceof String && ((String) tag).startsWith("prov:")) {
+                out.add(((String) tag).substring(5));
+            }
+        }
+        return out;
+    }
+
+    /** 把卡片按给定顺序重排回 content（取消拖动时用）。 */
+    private void restoreProviderOrder(java.util.List<String> order) {
+        if (order == null || order.isEmpty()) {
+            return;
+        }
+        int base = 0;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            Object tag = content.getChildAt(i).getTag();
+            if (tag instanceof String && ((String) tag).startsWith("prov:")) {
+                base = i;
+                break;
+            }
+        }
+        for (int i = 0; i < order.size(); i++) {
+            View card = cardById(order.get(i));
+            if (card == null) {
+                continue;
+            }
+            content.removeView(card);
+            content.addView(card, Math.min(base + i, content.getChildCount()));
         }
     }
 
@@ -1235,6 +1387,7 @@ final class NativePageAccounts extends NativePage {
                     if (draggingProvider == null) {
                         return true;
                     }
+                    autoScrollWhileDragging(e.getY());
                     View hit = cardAt(e.getY());
                     if (hit == null) {
                         return true;
@@ -1254,11 +1407,39 @@ final class NativePageAccounts extends NativePage {
                 }
                 case android.view.DragEvent.ACTION_DRAG_ENDED:
                     draggingProvider = null;
-                    saveCurrentOrder();
+                    if (e.getResult()) {
+                        // 真的放下去了才存：原来不看结果，按 ESC 或掉到框外
+                        // 也会把中途交换出来的顺序落盘
+                        saveCurrentOrder();
+                    } else if (dragOrigin != null) {
+                        restoreProviderOrder(dragOrigin);
+                        host.toastPublic("已取消拖动，顺序未改");
+                    }
+                    dragOrigin = null;
                     return true;
                 default:
                     return true;
             }
+        }
+    }
+
+    /**
+     * 拖到列表上下边缘时自动滚动。
+     *
+     * <p>原来没有这个：长列表里想把卡片搬到屏幕外的位置根本做不到，
+     * 只能先拖到边上再反复来回。
+     */
+    private void autoScrollWhileDragging(float yInContent) {
+        if (scroll == null) {
+            return;
+        }
+        final int edge = ui.dp(72);
+        int top = scroll.getScrollY();
+        int bottom = top + scroll.getHeight();
+        if (yInContent < top + edge) {
+            scroll.smoothScrollBy(0, -Math.max(ui.dp(28), (int) ((top + edge) - yInContent)));
+        } else if (yInContent > bottom - edge) {
+            scroll.smoothScrollBy(0, Math.max(ui.dp(28), (int) (yInContent - (bottom - edge))));
         }
     }
 
@@ -1322,6 +1503,17 @@ final class NativePageAccounts extends NativePage {
 
     private View providerGroup(String providerId, List<JSONObject> list) {
         LinearLayout wrap = ui.column();
+        // 上下各留 8dp：卡片背景底部有约 4dp 的内缩投影带，不留白的话
+        // 投影正好落在下一张卡的白色区域里被盖住，看起来「没有阴影」。
+        //
+        // 注意边距要设在 wrap 上而不是内层 card 上：addSafe 会用新的
+        // LayoutParams 替换外层，内层 card 的 margin 也会被 wrap 自己的
+        // 布局吃掉（wrap 是 column、子 view 加 margin 只影响内部间距，
+        // 不影响 wrap 与相邻组的距离）。
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.setMargins(0, ui.dp(8), 0, ui.dp(8));
+        wrap.setLayoutParams(wlp);
         // 供长按拖动识别（CardDragListener 只搬带这个 tag 的子 view）
         wrap.setTag("prov:" + providerId);
         String key = "prov:" + providerId;
@@ -1340,23 +1532,46 @@ final class NativePageAccounts extends NativePage {
         // 外层用 column：进度条要贴在卡片底部（和概览页「账号额度」一致），
         // 标题行本身仍是横向 row，结构不变，折叠/点击都挂在 header 上。
         LinearLayout header = ui.column();
-        GradientDrawable hbg = ui.card(22);
-        ui.clickable(header, hbg);
-        if (ui.style.elevationDp > 0) {
-            header.setElevation(ui.dp(ui.style.elevationDp));
-        } else {
-            header.setElevation(0);
-        }
+        // 背景必须和概览页同一套：ui.cardBg() 返回 GlassCardDrawable，
+        // 阴影是它自己画的（主体内缩 2.5dp，留白里画 caustic 三层扩散）。
+        //
+        // 之前这里用 ui.card(22) —— 那只是个普通 GradientDrawable，不画阴影，
+        // 唯一阴影来源是下面那段 elevation，而天光主题 elevationDp=0，
+        // 条件恒不成立，所以永远没有阴影。加边距、调 elevation 全是无用功。
+        header.setBackground(ui.cardBg());
+        // 波纹改走 foreground：background 已经被 GlassCardDrawable 占着，
+        // 再套 RippleDrawable 会把它盖掉。mask 用同圆角的透明块限定波纹范围。
+        // 涟漪调到 0x14：原来 0x22 在整卡那么大的面积上淡出要好几百毫秒，
+        // 和按压缩放叠起来像「灰着停留」。
+        int ripple = ui.col(M3.ON_SURFACE) & 0x14FFFFFF;
+        GradientDrawable mask = ui.round(0xFFFFFFFF, ui.style.cardRadius);
+        header.setForeground(new RippleDrawable(
+                ColorStateList.valueOf(ripple), null, mask));
+        header.setClickable(true);
+        header.setFocusable(true);
+        // 整卡用轻档：0.87 + 震动 + 覆盖整卡的前景涟漪淡出，叠起来像「灰着停留」。
+        // 改成缩 2% 不震动，涟漪也跟着调淡（见下面的 ripple 值）。
+        Motion.pressQuiet(header, 0.98f);
+        header.setElevation(0);
         LinearLayout headerRow = ui.row();
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(ui.dp(14), ui.dp(13), ui.dp(12), ui.dp(13));
+        headerRow.setPadding(ui.dp(16), ui.dp(16), ui.dp(12), ui.dp(16));
         header.addView(headerRow, ui.matchWrap(0));
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.setMargins(ui.dp(INDENT_L1), ui.dp(5), ui.dp(INDENT_L1), ui.dp(3));
+        // 上下不再留 4dp：外层 wrap 已经有 8dp，叠起来会松一倍。
+        // 左右保留缩进。
+        // cardBg 的主体比 View 左右各内缩 2.5dp（留白画阴影），所以这里要把
+        // 边距等量减回来，否则一级卡肉眼看到的白卡比子卡窄一圈 —— 用户反馈
+        // 「子卡片变短了」就是这个：子卡用普通 drawable 不缩，一级卡缩了。
+        int ins = Math.round(ui.dp(Ui.SHADOW_INSET_DP));
+        hlp.setMargins(Math.max(0, ui.dp(INDENT_L1) - ins), 0,
+                Math.max(0, ui.dp(INDENT_L1) - ins), 0);
         header.setLayoutParams(hlp);
+        // 内容跟着内缩往里让，文字不会贴到「看不见的边界」
+        header.setPadding(ins, 0, ins, ins * 2);
 
-        TextView arrow = ui.text("", 13, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_BODY_LG, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         headerRow.addView(arrow, new LinearLayout.LayoutParams(ui.dp(22), ui.dp(22)));
 
@@ -1366,10 +1581,10 @@ final class NativePageAccounts extends NativePage {
         LinearLayout titleBox = ui.column();
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(10);
+        tlp.leftMargin = ui.dp(12);
         headerRow.addView(titleBox, tlp);
 
-        TextView title = ui.text(name, 15, M3.ON_SURFACE, true);
+        TextView title = ui.text(name, Ui.SP_TITLE, M3.ON_SURFACE, true);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(title);
@@ -1411,8 +1626,8 @@ final class NativePageAccounts extends NativePage {
         // 这家合计独占一行（可换行到两行），用标题下方的空白，不再被挤掉
         LinearLayout quotaBox = ui.column();
         LinearLayout.LayoutParams qlp = ui.matchWrap(0);
-        qlp.leftMargin = ui.dp(14);
-        qlp.rightMargin = ui.dp(14);
+        qlp.leftMargin = ui.dp(16);
+        qlp.rightMargin = ui.dp(16);
         quotaBox.setLayoutParams(qlp);
         TextView total = ui.text(QuotaAgg.totalLine(list), 11.5f,
                 M3.ON_SURFACE_VARIANT, false);
@@ -1428,16 +1643,25 @@ final class NativePageAccounts extends NativePage {
         if (leftPct >= 0) {
             LinearLayout barBox = ui.column();
             LinearLayout.LayoutParams blp = ui.matchWrap(0);
-            blp.leftMargin = ui.dp(14);
-            blp.rightMargin = ui.dp(14);
-            blp.bottomMargin = ui.dp(11);
+            blp.leftMargin = ui.dp(16);
+            blp.rightMargin = ui.dp(16);
+            blp.bottomMargin = ui.dp(12);
             barBox.setLayoutParams(blp);
             barBox.addView(ui.quotaBar(leftPct));
             header.addView(barBox);
         }
 
         wrap.addView(header);
-        wrap.addView(body);
+        // body 不再加边距：子卡（accountRow）自己已经有 INDENT_L2 的左边距，
+        // 这里再加一层会叠成 60dp，把子卡挤得太短、摘要被截。
+        //
+        // 旧注释说「addSafe 会覆盖子卡 margin，所以只能加在 body 上」——
+        // 那条已经过期：addSafe 现在会把原 LayoutParams 的 margin 读出来带过去
+        // （否则供应商卡的上下 8dp 也会被吃掉）。
+        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bodyLp.setMargins(0, ui.dp(2), 0, ui.dp(2));
+        wrap.addView(body, bodyLp);
         return wrap;
     }
 
@@ -1479,32 +1703,50 @@ final class NativePageAccounts extends NativePage {
                 String outcome = NativeData.str(c, "outcome", "");
                 // 不可签的状态：这些不是「今天还没签」，而是这家根本没有可签的活动。
                 // 例：ZCode 的 outcome=inactive + msg「no ZCode gift plan to claim」。
+                // 注意：这里**不能**用 Checkins.notClaimed。failed 是「签了但失败」，
+                // 按钮得留着让用户重试；只有 captcha/own-app/inactive/ineligible
+                // 这类「这家本来就没法签」才计入不可签（全部不可签才隐藏按钮）。
                 if (isNotCheckinable(outcome)) {
                     notApplicable++;
                     continue;
                 }
-                // 已签判定：day 是今天 且 outcome 不是 failed。
+                // 已签判定：day 是今天 且 outcome 不属于「没签成功」。
                 // **不看 again** —— again 只说「上游口径不确定、稍后再问」，
-                // 不代表没签。Loomy 就是 outcome=done + again=true + msg
-                //「每日赠送积分已刷新」，按旧逻辑会被判成未签。
-                if (today.equals(day) && !"failed".equals(outcome)) {
+                // 不代表没签。
+                //
+                // 这里原来只把 failed 当失败，于是 captcha / own-app /
+                // inactive / need-session / expired 全被算成「已签到」：
+                // 百度签到接口报错（outcome=failed 但现在能认出来了）、
+                // ZCode 要过验证码（outcome=captcha）都会被显示成签完了。
+                if (today.equals(day) && !Checkins.notClaimed(outcome)) {
                     doneCount++;
                 }
             }
         }
-        // 这家到底有没有签到能力：以 quotas 里的 checkinBy / checkinKey 为准。
-        // WorkBuddy AI 这类供应商虽然 vendorOf 归到 workbuddy，但它自己没有
-        // 签到插件，不该显示签到按钮（否则会继承 workbuddy 的记录误报已签）。
+        // 这家到底有没有签到能力：以内核登记的 settings.pluginCheckins 为准。
+        //
+        // 为什么不用 quotas 里的 checkinBy 判断：只要历史上有过一条签到记录
+        // （比如通过 curl 手调接口留下的），quotas 就会带上 checkinBy/checkin，
+        // 但那时内核可能并不认这家是可签插件。pluginCheckins 才是权威清单。
+        //
+        // 注意这只决定「要不要显示按钮」，不代表签到的先后。插件后来新增了
+        // 签到能力（典型：workbuddy-ai 在 2026-12 的版本里补上了签到），
+        // 内核把它登记进 pluginCheckins 后按钮自然会出现，不需要改这里。
         boolean capable = false;
-        if (list != null) {
-            for (JSONObject q : list) {
-                if (q == null) {
-                    continue;
-                }
-                if (!NativeData.str(q, "checkinBy", "").isEmpty()
-                        || !NativeData.str(q, "checkinKey", "").isEmpty()) {
+        if (checkinState != null) {
+            JSONObject st = checkinState.optJSONObject("settings");
+            JSONObject pcMap = st == null ? null : st.optJSONObject("pluginCheckins");
+            if (pcMap != null) {
+                // 内置四家（workbuddy/trae/minimax/qoder）用供应商级 id 查；
+                // 插件型用去掉 "plugin:" 前缀的 id 查。
+                String vendor = Checkins.vendorOf(providerId);
+                String keyId = vendor.startsWith("plugin:")
+                        ? vendor.substring("plugin:".length()) : providerId;
+                capable = pcMap.has(keyId);
+                // 内置四家没有 pluginCheckins 条目时，退一步看它们的
+                // BUILTIN 定义（这几家本来就有签到能力）
+                if (!capable && Checkins.builtinApi(vendor) != null) {
                     capable = true;
-                    break;
                 }
             }
         }
@@ -1554,7 +1796,7 @@ final class NativePageAccounts extends NativePage {
             dv.setBackground(dotOk);
             dv.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(6), ui.dp(6)));
             LinearLayout.LayoutParams dvlp = (LinearLayout.LayoutParams) dv.getLayoutParams();
-            dvlp.rightMargin = ui.dp(5);
+            dvlp.rightMargin = ui.dp(4);
             doneRow.addView(dv);
             doneRow.addView(done);
             LinearLayout.LayoutParams dlp = ui.wrap();
@@ -1580,7 +1822,11 @@ final class NativePageAccounts extends NativePage {
                 host.post(() -> {
                     checkinBusy.remove(providerId);
                     if (err != null) {
+                        // 失败也要刷新：内核已经落盘了这次的结果（outcome=failed），
+                        // 不重读的话按钮和卡片上的文字还是旧的，用户看不到变化。
+                        checkinState = out[0] != null ? out[0] : checkinState;
                         host.toastPublic("签到失败：" + err);
+                        refresh(true);
                     } else {
                         checkinState = out[0];
                         host.toastPublic("签到完成");
@@ -1616,11 +1862,13 @@ final class NativePageAccounts extends NativePage {
                 break;
             }
         }
-        // 额度卡里没有 preset，靠 provider id 命中映射表就够
-        int res = ProviderIcons.of(host, icon, providerId, preset);
-        if (res != 0) {
+        // 额度卡里没有 preset，靠 provider id 命中映射表就够。
+        // 先看用户自己上传的图标（file:xxx），再退回内置矢量/PNG。
+        android.graphics.drawable.Drawable d =
+                ProviderIcons.drawable(host, icon, providerId, preset);
+        if (d != null) {
             ImageView iv = new ImageView(host);
-            iv.setImageResource(res);
+            iv.setImageDrawable(d);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             return iv;
         }
@@ -1660,10 +1908,15 @@ final class NativePageAccounts extends NativePage {
                 ui.col(M3.OUTLINE_VARIANT), 1f);
         card.setBackground(bg);
         card.setElevation(0);
-        card.setPadding(ui.dp(12), ui.dp(10), ui.dp(10), ui.dp(10));
+        card.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(ui.dp(INDENT_L2), ui.dp(2), ui.dp(INDENT_L1), ui.dp(2));
+        // 右边距要和一级卡可见的边缘对齐：一级卡的外边距 14dp 被 cardBg
+        // 的 2.5dp 内缩吃掉一部分，这里右边也要相应缩小，否则子卡看起来
+        // 往里缩了一小截。
+        int inset = Math.round(ui.dp(Ui.SHADOW_INSET_DP));
+        clp.setMargins(ui.dp(INDENT_L2), ui.dp(2),
+                Math.max(0, ui.dp(INDENT_L1) - inset), ui.dp(2));
         card.setLayoutParams(clp);
 
         String providerId = NativeData.str(q, "provider", "");
@@ -1683,7 +1936,7 @@ final class NativePageAccounts extends NativePage {
         // ---- 标题行：箭头 + 名字 + 摘要 + 刷新 ----
         LinearLayout head = ui.row();
 
-        TextView arrow = ui.text("", 11, M3.ON_SURFACE_VARIANT, false);
+        TextView arrow = ui.text("", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         arrow.setGravity(Gravity.CENTER);
         head.addView(arrow, new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
 
@@ -1693,7 +1946,7 @@ final class NativePageAccounts extends NativePage {
         tlp.leftMargin = ui.dp(2);
         head.addView(titleBox, tlp);
 
-        TextView name = ui.text(title, 14f,
+        TextView name = ui.text(title, Ui.SP_BODY_LG,
                 providerOff ? M3.ON_SURFACE_VARIANT : M3.ON_SURFACE, true);
         name.setSingleLine(true);
         // END 比 MIDDLE 好读：中间省略后只剩首尾几个字，认不出是谁
@@ -1712,19 +1965,35 @@ final class NativePageAccounts extends NativePage {
         TextView toggle = ui.pill(on ? "停用" : "启用",
                 on ? M3.ERROR_CONTAINER : M3.TERTIARY_CONTAINER,
                 on ? M3.ON_ERROR_CONTAINER : M3.ON_TERTIARY_CONTAINER);
-        toggle.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        toggle.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         LinearLayout.LayoutParams glp = ui.wrap();
-        glp.leftMargin = ui.dp(6);
+        glp.leftMargin = ui.dp(8);
         toggle.setOnClickListener(v -> toggleAccount(providerId, user, q, toggle));
         head.addView(toggle, glp);
         card.addView(head);
 
         // ---- 展开的明细：顶部先放 kind 标签 + 刷新额度 ----
+        //
+        // 懒构建：只有「进来就是展开的」才立刻建；收起的那份等用户第一次
+        // 点开时才建。原来无条件 buildDetail，折叠着的详情照样占 View、
+        // Drawable、监听器和测量成本，账号一多每轮自动刷新就掉帧。
         LinearLayout detail = ui.column();
-        detail.addView(detailActionBar(providerId, user, q, kind));
-        buildDetail(q, detail);
+        final boolean[] built = {false};
+        Runnable buildOnce = () -> {
+            if (built[0]) {
+                return;
+            }
+            built[0] = true;
+            detail.addView(detailActionBar(providerId, user, q, kind));
+            buildDetail(q, detail);
+        };
 
-        Collapse.wire(host, head, new Collapse.Unit(arrow, detail, teaser, expanded), key);
+        Collapse.Unit unit = new Collapse.Unit(arrow, detail, teaser, expanded);
+        unit.setOnFirstExpand(buildOnce);
+        if (expanded) {
+            buildOnce.run();   // 展开态进来：立即构建（Unit 构造时已 apply 过一次）
+        }
+        Collapse.wire(host, head, unit, key);
         card.addView(detail);
         return card;
     }
@@ -1737,12 +2006,12 @@ final class NativePageAccounts extends NativePage {
      */
     private View detailActionBar(String providerId, String user, JSONObject q, String kind) {
         LinearLayout bar = ui.row();
-        bar.setPadding(0, ui.dp(10), 0, ui.dp(2));
+        bar.setPadding(0, ui.dp(12), 0, ui.dp(2));
 
         if (kind != null && !kind.isEmpty()) {
             TextView k = ui.pill(kindName(kind), kindBg(kind), kindFg(kind));
             k.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10f));
-            k.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
+            k.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
             bar.addView(k);
         }
 
@@ -1750,7 +2019,7 @@ final class NativePageAccounts extends NativePage {
 
         TextView refresh = ui.pill("刷新额度", M3.SURFACE_CONTAINER_HIGH, M3.ON_SURFACE);
         refresh.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.spPx(10f));
-        refresh.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        refresh.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
         refresh.setOnClickListener(v -> refreshOne(providerId, user, refresh));
         bar.addView(refresh);
         return bar;
@@ -1856,7 +2125,7 @@ final class NativePageAccounts extends NativePage {
     }
 
     private void buildDetail(JSONObject q, LinearLayout body) {
-        body.setPadding(ui.dp(22), ui.dp(8), 0, 0);
+        body.setPadding(ui.dp(24), ui.dp(8), 0, 0);
 
         // 副标题：套餐名 / 到期 / 来自
         StringBuilder sub = new StringBuilder();
@@ -1894,13 +2163,13 @@ final class NativePageAccounts extends NativePage {
 
         String err = NativeData.str(q, "error", "");
         if (!err.isEmpty()) {
-            TextView e = ui.text(err, 11.5f, M3.ERROR, false);
+            TextView e = ui.text(err, Ui.SP_CAPTION, M3.ERROR, false);
             e.setLayoutParams(ui.matchWrap(8));
             e.setLineSpacing(ui.dp(2), 1f);
             body.addView(e);
             if (NativeData.flag(q, "readDeferred")) {
                 TextView d = ui.text("这次没有去请求供应商，用的是上次读到的值。",
-                        10.5f, M3.ON_SURFACE_VARIANT, false);
+                        Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
                 d.setLayoutParams(ui.matchWrap(4));
                 body.addView(d);
             }
@@ -1963,7 +2232,7 @@ final class NativePageAccounts extends NativePage {
 
         if (windows.length() == 0) {
             TextView t = ui.text("这个账号没有可读的额度窗口（可能只是登录态，也可能是"
-                    + "供应商暂时不给数据）。", 11, M3.ON_SURFACE_VARIANT, false);
+                    + "供应商暂时不给数据）。", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
             t.setLayoutParams(ui.matchWrap(8));
             t.setLineSpacing(ui.dp(2), 1f);
             body.addView(t);
@@ -1980,7 +2249,7 @@ final class NativePageAccounts extends NativePage {
                 if (!u2.isEmpty()) {
                     line += "（" + u2 + "过期）";
                 }
-                TextView t = ui.text(line, 10.5f, M3.ON_TERTIARY_CONTAINER, false);
+                TextView t = ui.text(line, Ui.SP_TINY, M3.ON_TERTIARY_CONTAINER, false);
                 t.setBackground(ui.round(ui.col(M3.TERTIARY_CONTAINER), 10));
                 int p = ui.dp(8);
                 t.setPadding(p, p / 2, p, p / 2);
@@ -2113,8 +2382,22 @@ final class NativePageAccounts extends NativePage {
         });
     }
 
+    /**
+     * 拼进 JSON 的字符串转义。
+     *
+     * <p>原来只转义反斜杠和引号：账号名/邮箱里只要有换行或控制字符就能拼出
+     * 非法 JSON，服务端直接 400，用户只看到一句含糊的失败（P2-5）。这里交给
+     * JSONObject 序列化，所有该转的都转。
+     */
     private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
+        if (s == null) {
+            return "";
+        }
+        try {
+            return new org.json.JSONObject().put("v", s).getString("v");
+        } catch (Throwable t) {
+            return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        }
     }
 
     /**
@@ -2161,8 +2444,14 @@ final class NativePageAccounts extends NativePage {
                 }
             }
             // 3) 兜底：比末尾四位（掩码是「前4…后4」，名字可能被别名/seat 覆盖）
+            //
+            // 必须唯一命中才算：两个 key 尾号相同时随便取第一把，会停掉另一个
+            // 账号而界面还提示「已停用」—— 用户下次发现某个账号莫名其妙被关了，
+            // 却找不到原因（P2-5）。认不出就不认，交给上层报「没找到」。
             if (user.length() >= 4) {
                 String tail = user.substring(user.length() - 4);
+                String unique = null;
+                int matched = 0;
                 for (int j = 0; j < keys.length(); j++) {
                     JSONObject k = NativeData.at(keys, j);
                     if (k == null) {
@@ -2170,8 +2459,15 @@ final class NativePageAccounts extends NativePage {
                     }
                     String masked = NativeData.str(k, "masked", "");
                     if (masked.length() >= 4 && masked.endsWith(tail)) {
-                        return new String[]{"key", NativeData.str(k, "id", "")};
+                        matched++;
+                        unique = NativeData.str(k, "id", "");
                     }
+                }
+                if (matched == 1 && unique != null && !unique.isEmpty()) {
+                    return new String[]{"key", unique};
+                }
+                if (matched > 1) {
+                    AppTrace.add("accounts", "尾四位匹配到 " + matched + " 把 key，拒绝猜");
                 }
             }
             // 4) 只有一个 key 的供应商：卡片没名字时直接认它
@@ -2206,7 +2502,7 @@ final class NativePageAccounts extends NativePage {
         String unit = Zh.of(NativeData.str(win, "unit", ""));
 
         LinearLayout head = ui.row();
-        head.addView(ui.text(name, 12, M3.ON_SURFACE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(ui.text(name, Ui.SP_BODY, M3.ON_SURFACE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         String right;
         int color;
@@ -2227,7 +2523,7 @@ final class NativePageAccounts extends NativePage {
             right = NativeData.percent(remaining) + " 剩余";
             color = ui.quotaColor(remaining);
         }
-        TextView rightView = ui.textColor(right, 11.5f, color, true);
+        TextView rightView = ui.textColor(right, Ui.SP_CAPTION, color, true);
         rightView.setSingleLine(true);
         rightView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(rightView);
@@ -2235,9 +2531,6 @@ final class NativePageAccounts extends NativePage {
 
         if (!unlimited) {
             // 条走剩余：剩余越多越满，0 时缩成红点
-            double usedPct = limit > 0
-                    ? Math.max(0, Math.min(100, amount * 100.0 / limit))
-                    : Math.max(0, Math.min(100, used));
             box.addView(ui.quotaBar(remaining));
         }
 
@@ -2318,7 +2611,9 @@ final class NativePageAccounts extends NativePage {
             }
             MagpieApi.Result r = MagpieApi.post(host, path, "{}", 30000);
             host.post(() -> {
-                button.setText("刷新");
+                // 恢复成创建时的文案：原来这里写死「刷新」，
+                // 点一次之后按钮名就变了（刷新额度 → 刷新），看着像换了个按钮
+                button.setText("刷新额度");
                 button.setEnabled(true);
                 if (!r.ok()) {
                     android.widget.Toast.makeText(host, "刷新失败：" + r.why(),
@@ -2338,18 +2633,18 @@ final class NativePageAccounts extends NativePage {
 
     private View emptyState() {
         LinearLayout card = ui.cardWithMargin();
-        card.addView(ui.text("还没有账号", 16, M3.ON_SURFACE, true));
+        card.addView(ui.text("还没有账号", Ui.SP_SUBTITLE, M3.ON_SURFACE, true));
         TextView t = ui.text("magpie 的账号是「登录态」：Codex、Claude Code 这些客户端登录过，"
                         + "magpie 会接手它们已经登好的那份，所以这里通常直接就有东西。"
                         + "如果真的是空的，先去网页界面里加一个供应商或登录一个客户端。",
-                12.5f, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(10));
-        t.setLineSpacing(ui.dp(3), 1f);
+        t.setLineSpacing(ui.dp(4), 1f);
         card.addView(t);
 
         LinearLayout go = ui.actionButton(0, "打开网页界面", 0);
-        go.setOnClickListener(v -> host.startActivity(
-                new android.content.Intent(host, MainActivity.class)));
+        // 走统一漏斗，让「控制后台跳转浏览器」开关也管到这里
+        go.setOnClickListener(v -> host.openWebViewFor(null));
         LinearLayout row = ui.row();
         row.setLayoutParams(ui.matchWrap(14));
         row.addView(go);
@@ -2359,10 +2654,10 @@ final class NativePageAccounts extends NativePage {
 
     private View howToAdd() {
         LinearLayout card = ui.cardWithMargin();
-        card.addView(ui.text("原生界面的边界", 13, M3.ON_SURFACE, true));
+        card.addView(ui.text("原生界面的边界", Ui.SP_BODY_LG, M3.ON_SURFACE, true));
         TextView t = ui.text("这一页只负责「看」和「重读额度」。加供应商、登录账号、改额度上限"
                         + "这些动作在网页界面里更完整，也更好操作。",
-                12, M3.ON_SURFACE_VARIANT, false);
+                Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         t.setLayoutParams(ui.matchWrap(8));
         t.setLineSpacing(ui.dp(2), 1f);
         card.addView(t);

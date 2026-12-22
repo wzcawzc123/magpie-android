@@ -1,5 +1,11 @@
 package com.magpie.android;
 
+import android.os.Handler;
+import android.os.Looper;
+
+import java.util.HashMap;
+import java.util.Map;
+
 import android.content.Context;
 import android.view.View;
 import android.widget.TextView;
@@ -24,38 +30,107 @@ final class Collapse {
     private Collapse() {
     }
 
-    private static Set<String> raw(Context ctx) {
-        Set<String> s = ctx.getApplicationContext()
-                .getSharedPreferences("magpie_prefs", Context.MODE_PRIVATE)
+    /**
+     * 内存快照：{@code key -> 是否展开}。
+     *
+     * <p>为什么需要：账号页每个 provider / account 渲染时都会问一次
+     * {@link #expanded}，原来每次都把整个 StringSet 取出来线性扫一遍，
+     * 账号一多就是 O(n²)；写入同样是复制全集。这里改成启动时载入一次
+     * 快照，读 O(1)，写只更新内存 + 延迟落盘。
+     */
+    private static Map<String, Boolean> cache;
+
+    /** 延迟落盘：连点多个折叠头时只写一次盘。 */
+    private static final Handler WRITER = new Handler(Looper.getMainLooper());
+    private static Context appCtx;
+    private static final Runnable FLUSH = Collapse::flush;
+
+    private static synchronized Map<String, Boolean> snapshot(Context ctx) {
+        if (cache != null) {
+            return cache;
+        }
+        appCtx = ctx.getApplicationContext();
+        Map<String, Boolean> m = new HashMap<>();
+        Set<String> raw = appCtx.getSharedPreferences("magpie_prefs", Context.MODE_PRIVATE)
                 .getStringSet(PREF, new HashSet<String>());
-        return s == null ? new HashSet<String>() : s;
+        if (raw != null) {
+            for (String s : raw) {
+                if (s == null || s.length() <= 2 || s.charAt(1) != '#') {
+                    continue;
+                }
+                m.put(s.substring(2), s.charAt(0) == '1');
+            }
+        }
+        cache = m;
+        return cache;
     }
 
     /** 这个 key 现在是展开的吗？没记录过就返回 {@code byDefault}。 */
     static boolean expanded(Context ctx, String key, boolean byDefault) {
-        for (String s : raw(ctx)) {
-            if (s != null && s.length() > 2 && s.charAt(1) == '#' && s.substring(2).equals(key)) {
-                return s.charAt(0) == '1';
-            }
-        }
-        return byDefault;
+        Boolean v = snapshot(ctx).get(key);
+        return v == null ? byDefault : v;
     }
 
     static void setExpanded(Context ctx, String key, boolean on) {
-        Set<String> next = new HashSet<>();
-        for (String s : raw(ctx)) {
-            if (s == null) {
-                continue;
-            }
-            if (s.length() > 2 && s.charAt(1) == '#' && s.substring(2).equals(key)) {
-                continue;
-            }
-            next.add(s);
+        snapshot(ctx).put(key, on);
+        WRITER.removeCallbacks(FLUSH);
+        WRITER.postDelayed(FLUSH, 250);
+    }
+
+    private static synchronized void flush() {
+        if (cache == null || appCtx == null) {
+            return;
         }
-        next.add((on ? "1#" : "0#") + key);
-        ctx.getApplicationContext()
-                .getSharedPreferences("magpie_prefs", Context.MODE_PRIVATE)
+        Set<String> next = new HashSet<>();
+        for (Map.Entry<String, Boolean> e : cache.entrySet()) {
+            next.add((e.getValue() ? "1#" : "0#") + e.getKey());
+        }
+        appCtx.getSharedPreferences("magpie_prefs", Context.MODE_PRIVATE)
                 .edit().putStringSet(PREF, next).apply();
+    }
+
+    /**
+     * 清掉不在当前账号集合里的旧键。
+     *
+     * <p>状态集只增不减的话会随历史账号无限增长（改名、删账号都会留下孤儿键），
+     * 渲染成本和存储都跟着涨。账号页渲染时把「当前存在的键」传进来即可。
+     */
+    static void retainOnly(Context ctx, Set<String> aliveKeys) {
+        if (aliveKeys == null) {
+            return;
+        }
+        boolean changed = snapshot(ctx).keySet().retainAll(aliveKeys);
+        if (changed) {
+            WRITER.removeCallbacks(FLUSH);
+            WRITER.postDelayed(FLUSH, 250);
+        }
+    }
+
+    /**
+     * 只清理某一前缀下、不在 {@code aliveKeys} 里的键。
+     *
+     * <p>为什么按前缀：折叠状态是全局共用的（账号页的 prov:/acct:、
+     * 脱敏页上下文内联的其它前缀）。整表 retainAll 会顺手删掉别的页面
+     * 正在用的键。号页只管自己的前缀就够了。
+     */
+    static void retainPrefix(Context ctx, String prefix, Set<String> aliveKeys) {
+        if (aliveKeys == null) {
+            return;
+        }
+        Map<String, Boolean> m = snapshot(ctx);
+        boolean changed = false;
+        java.util.Iterator<String> it = m.keySet().iterator();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (k.startsWith(prefix) && !aliveKeys.contains(k)) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) {
+            WRITER.removeCallbacks(FLUSH);
+            WRITER.postDelayed(FLUSH, 250);
+        }
     }
 
     /**
@@ -88,15 +163,40 @@ final class Collapse {
             set(!expanded);
         }
 
+        /**
+         * 首次展开时要跑的一次性动作（懒构建详情）。
+         *
+         * <p>为什么需要：账号页每个账号原来无论展开与否都执行 buildDetail，
+         * 折叠着看不见的详情也占 View、Drawable、监听器和测量成本；
+         * 账号越多，首绘和每轮 40 秒自动刷新越容易掉帧。
+         */
+        Runnable onFirstExpand;
+        private boolean firstExpandDone;
+
+        void setOnFirstExpand(Runnable r) {
+            this.onFirstExpand = r;
+        }
+
         private void apply() {
             if (arrow != null) {
                 arrow.setText(expanded ? "\u25BE" : "\u25B8");
+            }
+            if (expanded && !firstExpandDone && onFirstExpand != null) {
+                firstExpandDone = true;
+                onFirstExpand.run();
             }
             if (body != null) {
                 body.setVisibility(expanded ? View.VISIBLE : View.GONE);
             }
             if (teaser != null) {
                 teaser.setVisibility(expanded ? View.GONE : View.VISIBLE);
+            }
+            // 无障碍：TalkBack 需要知道「现在展开了没有」。
+            // 箭头只是个文本符号 ▸/▾，读屏念不出状态。
+            if (body != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    body.setStateDescription(expanded ? "已展开" : "已收起");
+                }
             }
         }
     }
