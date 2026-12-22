@@ -142,64 +142,29 @@ final class KeepAliveCenter {
                 on -> Prefs.setKeepAliveTipOn(act, on)));
         addFull(list, tipCard);
 
-        // ---- Root 完全保活 ----
-        list.addView(sectionTitle(act, ui, "Root 完全保活", "可选 · 需 root"));
+        // ---- 系统级放行（root 可选）----
+        // 为什么只留一档：原来的档位 B（su 起 setsid 守护）和档位 C（装 Magisk 模块）
+        // 与外部 magpie_keepalive 模块完全重复 —— 两个守护会互相干扰，
+        // 一个刚拉起另一个又判定「端口不通」重启。设备上已有模块时不该再叠一层。
+        list.addView(sectionTitle(act, ui, "系统级放行", "可选 · 需 root"));
         LinearLayout rc = card(act, ui);
         final TextView rootState = ui.text("未检测", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         rootState.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(2));
         rc.addView(rootState);
         rc.addView(actionRow(act, ui,
-                "档位 A · 系统级白名单",
-                "Doze 白名单 + AppOps 后台全放行 + 待机分桶拉高 · 零常驻零额外耗电",
+                "一键放行后台",
+                "Doze 白名单 + AppOps 后台全放行 + 待机分桶拉到最高 · 零常驻零额外耗电，执行完即生效",
                 "应用", v -> {
                     toast(act, "正在应用…");
                     KeepAliveRoot.applyWhitelist(act, (ok, msg) ->
                             act.runOnUiThread(() -> {
                                 if (alive(act)) {
-                                    toast(act, ok ? "已应用白名单" : "执行失败：" + msg);
+                                    toast(act, ok ? "已应用系统级放行" : "执行失败：" + msg);
+                                    rootState.setText(ok ? "已放行" : "执行失败");
                                 }
                             }));
                 }));
         rc.addView(divider(act, ui));
-        rc.addView(actionRow(act, ui,
-                "档位 B · 独立守护进程",
-                "脱离 App 独立运行；网关进程没了或被杀冻结，20 秒内自动拉起/解冻",
-                KeepAliveRoot.watcherRunning(act) ? "停止守护" : "启动守护", v -> {
-                    final Runnable reopen = () -> {
-                        dialog.dismiss();
-                        // 心跳文件可能有延迟，稍等一下再重建，否则按钮文字还是旧的
-                        act.getWindow().getDecorView().postDelayed(
-                                () -> KeepAliveCenter.show(act, ui, host), 400);
-                    };
-                    if (KeepAliveRoot.watcherRunning(act)) {
-                        KeepAliveRoot.stopWatcher(act, (ok, msg) -> act.runOnUiThread(() -> {
-                            if (alive(act)) {
-                                toast(act, msg);
-                                reopen.run();   // 重建页面，按钮文字跟着变
-                            }
-                        }));
-                    } else {
-                        toast(act, "正在启动…");
-                        KeepAliveRoot.startWatcher(act, (ok, msg) -> act.runOnUiThread(() -> {
-                            if (alive(act)) {
-                                toast(act, msg);
-                                reopen.run();
-                            }
-                        }));
-                    }
-                }));
-        rc.addView(divider(act, ui));
-        rc.addView(actionRow(act, ui,
-                "档位 C · 开机自启模块",
-                "向 Magisk / KernelSU / APatch 装开机模块，解决重启后自启动被拦",
-                "安装模块", v -> {
-                    try {
-                        act.startActivity(new Intent(Intent.ACTION_VIEW,
-                                android.net.Uri.parse("https://wwbcx.lanzout.com/ix8bu4j3d1qh"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    } catch (Throwable ignored) {
-                    }
-                }));
         rc.addView(actionRow(act, ui,
                 "检测 Root", "点一下看当前是否有 root 授权", "检测", v ->
                         KeepAliveRoot.detectAsync(act, name -> act.runOnUiThread(() ->
@@ -255,7 +220,10 @@ final class KeepAliveCenter {
         addFull(list, sc);
 
         TextView note = ui.text("说明：自检成功只代表「这一刻」网关可用，不保证系统之后不冻结它。"
-                + "国产系统限制太狠时，建议上 Root 档位或装保活模块。", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+                + (KeepAliveProbe.isOplus()
+                ? "本机是 ColorOS：已装 magpie_keepalive 模块的话，拉起和防冻结交给它，这里不必再叠一层。"
+                : "系统限制太狠时，建议用「一键放行后台」或外部保活模块。"),
+                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         note.setLineSpacing(ui.dp(2), 1f);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -558,7 +526,6 @@ final class KeepAliveCenter {
         sb.append("静音音频：").append(SilentAudio.isRunning()
                 ? (SilentAudio.isYielding() ? "让路中" : "运行中") : "关").append('\n');
         sb.append("无障碍通道：").append(AccessibilityKeepAlive.isConnected() ? "已连接" : "未连接").append('\n');
-        sb.append("独立守护：").append(KeepAliveRoot.watcherRunning(ctx) ? "运行中" : "未开").append('\n');
         long at = Prefs.kaLastProbeAt(ctx);
         if (at > 0) {
             long sec = Math.max(0, (System.currentTimeMillis() - at) / 1000);

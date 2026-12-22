@@ -25,46 +25,12 @@ final class KeepAliveRoot {
         void done(boolean ok, String message);
     }
 
-    /** 守护脚本版本：改了脚本就 +1，App 启动时据此把老版本的守护重启成新的。 */
-    static final int SCRIPT_VER = 8;
 
     private KeepAliveRoot() {
     }
 
     static File scriptVer(Context ctx) {
         return new File(ctx.getFilesDir(), "keepalive-watcher.ver");
-    }
-
-    /**
-     * App 启动时调：如果守护在跑，但脚本是旧版本（比如刚升级过 App），
-     * 自动重启一次，换成新脚本。否则用户升级完旧守护还在跑，改动全不生效。
-     */
-    static void ensureCurrent(final Context ctx) {
-        if (!watcherRunning(ctx)) {
-            // 没在跑：如果用户开过这个档位（App 重启 / 手机重启后守护会丢），自动拉回来。
-            // detect() 会调 su，必须离开主线程，否则启动时卡一下甚至弹授权框冻住界面。
-            if (Prefs.kaWatcherOn(ctx)) {
-                new Thread(() -> {
-                    if (!detect(ctx).isEmpty()) {
-                        startWatcher(ctx, (ok, msg) -> {
-                        });
-                    }
-                }, "magpie-watcher-restore").start();
-            }
-            return;
-        }
-        int ver = 0;
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                new java.io.FileInputStream(scriptVer(ctx)), StandardCharsets.UTF_8))) {
-            String line = r.readLine();
-            ver = line == null ? 0 : Integer.parseInt(line.trim());
-        } catch (Throwable ignored) {
-        }
-        if (ver == SCRIPT_VER) {
-            return;
-        }
-        stopWatcher(ctx, (ok, m) -> startWatcher(ctx, (ok2, m2) -> {
-        }));
     }
 
     private static String pkg(Context c) {
@@ -135,121 +101,6 @@ final class KeepAliveRoot {
 
     // ------------------------------------------------------------------
     // 档位 B：独立守护进程
-    // ------------------------------------------------------------------
-
-    /** 守护尝试拉活的日志（排查「为什么没自动起来」）。 */
-    static File watcherLog(Context ctx) {
-        return new File(ctx.getFilesDir(), "keepalive-watcher.log");
-    }
-
-    /** 守护每轮写一次心跳（时间戳）。App 用它判断守护是否活着——
-     *  比看 /proc/<pid> 靠谱：普通 App 读别的 uid 的 /proc 目录常被 SELinux 拦掉。 */
-    static File heartbeat(Context ctx) {
-        return new File(ctx.getFilesDir(), "keepalive-watcher.beat");
-    }
-
-    /** 用户手动停止网关时写的标记；守护看到它就不拉活，避免和用户对着干。 */
-    static File offMarker(Context ctx) {
-        return new File(ctx.getFilesDir(), "gateway.off");
-    }
-
-    private static File watcherPid(Context ctx) {
-        return new File(ctx.getFilesDir(), "keepalive-watcher.pid");
-    }
-
-    static boolean watcherRunning(Context ctx) {
-        // 以「心跳是否新鲜」为准：45 秒一轮，90 秒内有过心跳就算活着
-        File beat = heartbeat(ctx);
-        if (!beat.exists()) {
-            return false;
-        }
-        long age = System.currentTimeMillis() - beat.lastModified();
-        return age >= 0 && age < 120_000L;
-    }
-
-    /**
-     * 起一个脱离 App cgroup 的守护循环：网关进程不在就用 am 把前台服务拉起来。
-     * 用 setsid 让它脱离当前会话，App 被杀也还在（这正是「独立守护」的意义）。
-     */
-    static void startWatcher(final Context ctx, final Result cb) {
-        if (watcherRunning(ctx)) {
-            cb.done(true, "守护已在运行");
-            return;
-        }
-        final String p = pkg(ctx);
-        final File pidFile = watcherPid(ctx);
-        // 用户主动点「启动守护」= 明确要它活：清掉之前的「主动停止」标记
-        try {
-            offMarker(ctx).delete();
-        } catch (Throwable ignored) {
-        }
-        Prefs.setKaWatcherOn(ctx, true);
-        new Thread(() -> {
-            // 先干掉可能残留的旧守护，避免多份循环抢着拉
-            execSu("for x in $(pgrep -f 'keepalive-watcher[.]pid' 2>/dev/null); do kill $x 2>/dev/null; done", 5000);
-            String script =
-                    "setsid sh -c '"
-                            + "echo $$ > " + pidFile.getAbsolutePath() + "; "
-                            + "BEAT=" + heartbeat(ctx).getAbsolutePath() + "; "
-                            + "OFF=" + offMarker(ctx).getAbsolutePath() + "; "
-                            + "while true; do "
-                            + "  date +%s > \"$BEAT\" 2>/dev/null; "
-                            + "  LOG=" + watcherLog(ctx).getAbsolutePath() + "; "
-                            // 用户手动「停止网关」时不要跟用户对着干：看到 off 标记就什么都不做
-                            + "  if [ ! -f \"$OFF\" ]; then "
-                            + "    pid=$(pidof magpie 2>/dev/null); "
-                            + "    if [ -z \"$pid\" ]; then "
-                            + "      pid=$(grep -l -a magpie /proc/[0-9]*/cmdline 2>/dev/null | head -n1 | cut -d/ -f3); "
-                            + "    fi; "
-                            + "    if [ -z \"$pid\" ]; then "
-                            + "      echo \"$(date) restart\" >> \"$LOG\" 2>/dev/null; "
-                            + "      am start-foreground-service -a com.magpie.android.action.WATCHER "
-                            + "        -n " + p + "/.GatewayService >> \"$LOG\" 2>&1; "
-                            + "    else "
-                            // 进程还在但状态是 T/t = 被 SIGSTOP 冻住：直接解冻
-                            + "      stt=$(cut -d\" \" -f3 /proc/$pid/stat 2>/dev/null); "
-                            + "      case \"$stt\" in T|t) "
-                            + "        echo \"$(date +%T) unfreeze $pid\" >> \"$LOG\" 2>/dev/null; "
-                            + "        kill -CONT $pid 2>/dev/null;; esac; "
-                            + "    fi; "
-                            + "  fi; "
-                            + "  sleep 20; "
-                            + "done' >/dev/null 2>&1 &";
-            try {
-                java.nio.file.Files.write(scriptVer(ctx).toPath(),
-                        String.valueOf(SCRIPT_VER).getBytes(StandardCharsets.UTF_8));
-            } catch (Throwable ignored) {
-            }
-            String out = execSu(script + "\nsleep 2\necho STARTED", 9000);
-            boolean ok = watcherRunning(ctx);
-            cb.done(ok, ok ? "守护已启动（每 45 秒检查一次）"
-                    : "启动失败" + (out == null ? "" : "：" + out.trim()));
-        }).start();
-    }
-
-    static void stopWatcher(final Context ctx, final Result cb) {
-        final File pidFile = watcherPid(ctx);
-        new Thread(() -> {
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                    new java.io.FileInputStream(pidFile), StandardCharsets.UTF_8))) {
-                String pid = r.readLine();
-                if (pid != null && !pid.trim().isEmpty()) {
-                    sb.append("kill ").append(pid.trim()).append(" 2>/dev/null;");
-                }
-            } catch (Throwable ignored) {
-            }
-            sb.append("rm -f ").append(pidFile.getAbsolutePath()).append(";");
-            sb.append("rm -f ").append(heartbeat(ctx).getAbsolutePath()).append(";");
-            sb.insert(0, "for x in $(pgrep -f 'keepalive-watcher[.]pid' 2>/dev/null); do kill $x 2>/dev/null; done; ");
-            execSu(sb.toString(), 8000);
-            pidFile.delete();
-            heartbeat(ctx).delete();
-            Prefs.setKaWatcherOn(ctx, false);
-            cb.done(true, "守护已停止");
-        }).start();
-    }
-
     // ------------------------------------------------------------------
 
     private static String execSu(String cmd, long timeoutMs) {

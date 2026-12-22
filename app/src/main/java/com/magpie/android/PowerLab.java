@@ -26,41 +26,24 @@ import java.io.InputStreamReader;
 import java.util.Locale;
 
 /**
- * 保活策略实验室：只读诊断 + 可选的 root 一键修复。
+ * 保活策略实验室：只读诊断 + 可选的省电 / 防冻结开关。
  *
- * <p>为什么需要这个：MIUI 的 GreezeManager 会在 App 退到后台约 35 秒后
- * 冻结整个 uid（`cgroup.freeze=1`、`reason: greeze`），网关端口还在监听
- * 但一行代码都不执行，AI 智能体就卡在「正在思考」。实测把 App 设成
- * 「无限制」后不再冻结。
+ * <p>历史：这一页原来整套是按小米 / 澎湃OS 写的 —— 读
+ * {@code com.miui.powerkeeper} 的 bgControl、写 MILLET 名单、调 Shizuku
+ * 改库。在 ColorOS / OPPO 系上这些组件一个都不存在，面板上只会出现
+ * 「读不到（需要 root）」，既没用又误导。
  *
- * <p>MIUI 把每应用的省电策略存在它自己的数据库里：
- * <pre>
- * /data/data/com.miui.powerkeeper/databases/user_configure.db
- *   userTable(pkgName, bgControl)
- *   bgControl = 'noRestrict'  → 界面上的「无限制」
- *   bgControl = 'miuiAuto'    → 「智能限制」（默认，会被 greeze 冻）
- * </pre>
- * 这是 AOSP 白名单（{@code isIgnoringBatteryOptimizations}）之外的另一层，
- * 标准 API 碰不到，所以只能靠 root 写库，或者用户手点设置页。
- *
- * <p>面板分三块：
+ * <p>现在只留真正跨 ROM 通用的四块：
  * <ol>
- *   <li>只读诊断：当前策略、AOSP 白名单、MILLET 名单</li>
- *   <li>可复制的 adb / Shizuku 命令（没 root 也能用）</li>
- *   <li>root 一键设「无限制」（改系统数据库，会先弹确认）</li>
+ *   <li>保活实况：交给 {@link KeepAliveProbe}，只显示这台手机读得到的项</li>
+ *   <li>息屏省电：闲置后释放唤醒锁，省电又不至于断流</li>
+ *   <li>防冻结：静音音频 + 无障碍通道（都是 AOSP 层可用的手段）</li>
+ *   <li>自动恢复：定时自检 + 精确唤醒</li>
  * </ol>
  */
 final class PowerLab {
 
     private static final String TAG = "MagpiePowerLab";
-
-    /** MIUI 省电策略数据库。 */
-    private static final String PKG = "com.miui.powerkeeper";
-    private static final String DB_PATH =
-            "/data/data/" + PKG + "/databases/user_configure.db";
-
-    /** 界面上的「无限制」。 */
-    private static final String NO_RESTRICT = "noRestrict";
 
     private PowerLab() {
     }
@@ -101,12 +84,14 @@ final class PowerLab {
      */
     static void buildInto(final Activity act, final Ui ui, final LinearLayout root) {
         View intro = ui.banner(R.drawable.ic_zap,
-                "小米 / 澎湃OS 可能在后台冻结整个 App，端口还在却不执行代码。"
-                        + "这里的开关用来降低被冻结/被清理的概率，按需开启。");
+                KeepAliveProbe.isOplus()
+                        ? "已识别为 ColorOS / OPPO 系系统。下面只显示这台手机真的能读到的状态，"
+                        + "读不到的不会摆出来占位置。"
+                        : "只显示这台手机真的能读到的状态，读不到的不显示。");
         root.addView(intro);
 
-        // ================= 卡片 1：当前状态 =================
-        root.addView(ui.groupTitle(R.drawable.ic_activity, "当前状态"));
+        // ================= 卡片 1：保活实况 =================
+        root.addView(ui.groupTitle(R.drawable.ic_activity, "保活实况"));
         LinearLayout statusCard = card(act, ui);
         final LinearLayout statusBox = ui.column();
         statusCard.addView(statusBox, ui.matchWrap());
@@ -149,8 +134,6 @@ final class PowerLab {
         wsUpdate.run();
         wsSw.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setWakeSaverEnabled(act, checked);
-            // 立刻生效，不用重启网关（原来只在启动时决定，开关要等重启）。
-            // 放后台：里面会注册广播、可能 join 守夜线程最多 1 秒，别卡 UI。
             new Thread(() -> {
                 try {
                     GatewayService.onWakeSaverChanged(act);
@@ -224,7 +207,7 @@ final class PowerLab {
         a11yUpdate.run();
         final Runnable openA11y = () -> {
             try {
-                act.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                act.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 toast(act, "请在列表里找到 Magpie 并打开");
             } catch (Exception e) {
                 toast(act, "打不开系统设置，请手动去 设置 → 无障碍");
@@ -297,121 +280,10 @@ final class PowerLab {
         btnRecents.setOnClickListener(v -> ReviveGuide.showRecentsTip(act));
         root.addView(autoCard);
 
-        // ================= 卡片 5：adb / Shizuku 命令 =================
-        root.addView(ui.groupTitle(R.drawable.ic_terminal, "adb / Shizuku 命令"));
-        LinearLayout cmdCard = card(act, ui);
-        TextView cmdHint = ui.text("没有 root 时，用 adb 或 Shizuku 执行下面这些。Shizuku 的「终端」里直接粘贴即可。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        cmdHint.setLineSpacing(ui.dp(2), 1f);
-        cmdHint.setLayoutParams(ui.matchWrap(6));
-        cmdCard.addView(cmdHint);
-        final String diagCmd =
-                "settings get system MILLET_NO_RESTRICT_APP\n"
-                        + "dumpsys deviceidle whitelist | grep com.magpie.android\n"
-                        + "dumpsys power | grep -i \"magpie\"";
-        cmdCard.addView(cmdBlock(act, ui, "诊断（只读）", diagCmd));
-        final String fixCmd =
-                "settings put system MILLET_NO_RESTRICT_APP \"$(settings get system "
-                        + "MILLET_NO_RESTRICT_APP),com.magpie.android\"";
-        cmdCard.addView(cmdBlock(act, ui, "把包名加进 MILLET 名单（需 ADB/Shizuku）", fixCmd));
-        final String cacheCmd =
-                "device_config put activity_manager cached_apps_freezer disabled\n"
-                        + "device_config put activity_manager max_cached_processes 1000\n"
-                        + "cmd appops set com.magpie.android RUN_ANY_IN_BACKGROUND allow\n"
-                        + "am set-standby-bucket com.magpie.android active";
-        cmdCard.addView(cmdBlock(act, ui, "缓存冻结 / 进程上限 / 后台权限（通用，需 ADB/Shizuku）", cacheCmd));
-        TextView fixNote = ui.text("注意：MILLET 名单只是镜像，真正的开关是 MIUI 省电策略里的「无限制」。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        fixNote.setLineSpacing(ui.dp(2), 1f);
-        fixNote.setLayoutParams(ui.matchWrap(4));
-        cmdCard.addView(fixNote);
-        root.addView(cmdCard);
-
-        // ================= 卡片 6：Shizuku =================
-        root.addView(ui.groupTitle(R.drawable.ic_shield_check, "Shizuku（免 root 授权）"));
-        LinearLayout szCard = card(act, ui);
-        TextView szHint = ui.text("装了 Shizuku 并授权后，壳能以 shell 或 root 身份执行命令。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        szHint.setLineSpacing(ui.dp(2), 1f);
-        szHint.setLayoutParams(ui.matchWrap(6));
-        szCard.addView(szHint);
-        final LinearLayout szBox = ui.column();
-        szBox.setLayoutParams(ui.matchWrap(6));
-        szCard.addView(szBox);
-        LinearLayout szBtns = ui.row();
-        szBtns.setPadding(0, ui.dp(4), 0, 0);
-        final TextView szAuth = outlinedBtn(act, ui, "Shizuku 授权");
-        szBtns.addView(szAuth, ui.wrap());
-        final TextView szOpen = outlinedBtn(act, ui, "打开 Shizuku");
-        LinearLayout.LayoutParams solp = ui.wrap();
-        solp.leftMargin = ui.dp(8);
-        szBtns.addView(szOpen, solp);
-        final TextView szRun = filledBtn(act, ui, "一键执行命令");
-        LinearLayout.LayoutParams srlp = ui.wrap();
-        srlp.leftMargin = ui.dp(8);
-        szRun.setOnClickListener(v -> runAdbCommands(act, ui, szBox));
-        szBtns.addView(szRun, srlp);
-        szCard.addView(szBtns);
-        root.addView(szCard);
-
-        // ================= 卡片 7：root 一键修复 =================
-        root.addView(ui.groupTitle(R.drawable.ic_zap, "一键设为「无限制」"));
-        LinearLayout rootCard = card(act, ui);
-        TextView rootHint = ui.text("直接改 MIUI 的省电策略数据库，等于替你在设置里点了「无限制」。改完会尝试重启 PowerKeeper 重读。",
-                Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        rootHint.setLineSpacing(ui.dp(2), 1f);
-        rootHint.setLayoutParams(ui.matchWrap(6));
-        rootCard.addView(rootHint);
-        final TextView fix = filledBtn(act, ui, "设为无限制");
-        LinearLayout fixRow = ui.row();
-        fixRow.setGravity(android.view.Gravity.CENTER);
-        fixRow.setPadding(0, ui.dp(8), 0, ui.dp(4));
-        fixRow.addView(fix, ui.wrap());
-        rootCard.addView(fixRow);
-        final TextView openSettings = outlinedBtn(act, ui, "打开系统省电设置");
-        LinearLayout openRow = ui.row();
-        openRow.setGravity(android.view.Gravity.CENTER);
-        openRow.addView(openSettings, ui.wrap());
-        rootCard.addView(openRow);
-        root.addView(rootCard);
-
         // ---- 行为 ----
-        final Runnable load = () -> {
-            loadStatus(act, ui, statusBox);
-            loadShizuku(act, ui, szBox);
-        };
+        final Runnable load = () -> loadStatus(act, ui, statusBox);
         refresh.setOnClickListener(v -> load.run());
         load.run();
-
-        szAuth.setOnClickListener(v -> {
-            if (!ShizukuShell.available()) {
-                toast(act, "Shizuku 未运行，请先安装并启动 Shizuku");
-                ShizukuShell.openApp(act);
-                return;
-            }
-            toast(act, "正在请求 Shizuku 授权…");
-            ShizukuShell.request(act, granted -> act.runOnUiThread(() -> {
-                toast(act, granted ? "Shizuku 已授权" : "授权被拒绝");
-                load.run();
-            }));
-        });
-        szOpen.setOnClickListener(v -> ShizukuShell.openApp(act));
-        openSettings.setOnClickListener(v -> {
-            try {
-                act.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            } catch (Exception e) {
-                toast(act, "打不开系统设置：" + e.getMessage());
-            }
-        });
-        fix.setOnClickListener(v -> {
-            toast(act, "准备修改省电策略…");
-            try {
-                confirmAndFix(act, ui, statusBox);
-            } catch (Throwable e) {
-                Log.w(TAG, "打开确认框失败", e);
-                toast(act, "打不开确认框：" + e.getClass().getSimpleName());
-            }
-        });
     }
 
     private static LinearLayout card(Activity act, Ui ui) {
@@ -494,38 +366,6 @@ final class PowerLab {
         return t;
     }
 
-    /** 一段可复制的等宽命令块。 */
-    private static LinearLayout cmdBlock(final Activity act, final Ui ui,
-                                         String label, final String cmd) {
-        LinearLayout box = ui.column();
-        box.setBackground(ui.roundStroke(ui.col(M3.SURFACE_CONTAINER), 12,
-                ui.col(M3.OUTLINE_VARIANT), 1));
-        int p = ui.dp(10);
-        box.setPadding(p, p, p, p);
-        box.setLayoutParams(ui.matchWrap(6));
-
-        TextView l = ui.text(label, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        box.addView(l);
-
-        TextView c = ui.mono(cmd, Ui.SP_TINY, M3.ON_SURFACE);
-        c.setPadding(0, ui.dp(4), 0, 0);
-        c.setTextIsSelectable(true);
-        box.addView(c);
-
-        TextView copy = ui.text("点这里复制", Ui.SP_CAPTION, M3.PRIMARY, true);
-        copy.setPadding(0, ui.dp(8), 0, 0);
-        copy.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager)
-                    act.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("magpie", cmd));
-            }
-            toast(act, "已复制命令");
-        });
-        box.addView(copy);
-        return box;
-    }
-
     // ==================================================================
     // 只读诊断
     // ==================================================================
@@ -535,62 +375,61 @@ final class PowerLab {
         TextView loading = ui.text("正在读取…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         box.addView(loading);
 
+        final boolean deep = KeepAliveProbe.hasRoot(act);
         new Thread(() -> {
-            // 1) AOSP 白名单
-            boolean aosp = false;
-            try {
-                PowerManager pm = (PowerManager) act.getSystemService(Context.POWER_SERVICE);
-                aosp = pm != null && pm.isIgnoringBatteryOptimizations(act.getPackageName());
-            } catch (Throwable ignored) {
-            }
-
-            // 2) MIUI 省电策略（需要 root 读另一个 App 的数据库）
-            String bgControl = readBgControl(act);
-
-            // 3) MILLET 名单
-            String millet = execSu("settings get system MILLET_NO_RESTRICT_APP");
-
-            // 4) greeze 相关系统键
-            String freezeKey = execSu("settings get system perf_power_freeze_enable");
-
-            final boolean fAosp = aosp;
-            final String fBg = bgControl;
-            final String fMillet = millet == null ? "" : millet.trim();
-            final String fFreeze = freezeKey == null ? "" : freezeKey.trim();
-
+            final java.util.List<KeepAliveProbe.Item> items = KeepAliveProbe.run(act, deep);
             act.runOnUiThread(() -> {
                 box.removeAllViews();
-                addRow(act, ui, box, "本机品牌",
-                        Build.BRAND + " / " + Build.MANUFACTURER);
-                addRow(act, ui, box, "AOSP 白名单（忽略电池优化）",
-                        fAosp ? "已在名单里" : "不在");
-                addRow(act, ui, box, "MIUI 省电策略（bgControl）",
-                        bgText(fBg));
-                addRow(act, ui, box, "MILLET 名单里有本 App 吗",
-                        fMillet.isEmpty() ? "读不到（需要 root）"
-                                : (fMillet.contains(act.getPackageName()) ? "在" : "不在"));
-                addRow(act, ui, box, "perf_power_freeze_enable",
-                        fFreeze.isEmpty() ? "读不到" : fFreeze);
+                box.addView(row(act, ui, "本机", Build.BRAND + " / " + Build.MANUFACTURER));
+                for (KeepAliveProbe.Item it : items) {
+                    box.addView(row(act, ui, it.name, it.value));
+                }
+                if (!deep) {
+                    TextView note = ui.text("没检测到 root：上面是无需权限就能读的部分。"
+                                    + "授权 root 后重新读取，会多出 AppOps 真实值和进程优先级。",
+                            Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+                    note.setLineSpacing(ui.dp(2), 1f);
+                    note.setPadding(0, ui.dp(8), 0, 0);
+                    box.addView(note);
+                }
             });
-        }, "magpie-powerlab").start();
+        }, "magpie-keepalive-probe").start();
     }
 
-    private static String bgText(String bg) {
-        if (bg == null) {
-            return "读不到（需要 root）";
+    /** 一行「键 —— 值」，值靠右。 */
+    private static LinearLayout row(Activity act, Ui ui, String k, String v) {
+        LinearLayout r = ui.row();
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        r.setPadding(0, ui.dp(12), 0, ui.dp(12));
+        TextView key = ui.text(k, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        r.addView(key, ui.weight(1));
+        TextView val = ui.textColor(v, Ui.SP_BODY_LG, valueColor(act, v), true);
+        val.setGravity(android.view.Gravity.END);
+        val.setTextIsSelectable(true);
+        r.addView(val);
+        View d = new View(act);
+        d.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
+        d.setAlpha(0.4f);
+        r.addView(d, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1)));
+        return r;
+    }
+
+    /** 值的语义色：allow / 豁免 / 运行中 = 绿；deny / 未 / 未运行 = 橙；其它灰。 */
+    private static int valueColor(Activity act, String v) {
+        if (v == null) {
+            return uiColor(act, M3.ON_SURFACE_VARIANT);
         }
-        switch (bg) {
-            case NO_RESTRICT:
-                return "noRestrict（无限制 ✅ 不会被冻结）";
-            case "miuiAuto":
-                return "miuiAuto（智能限制 ⚠️ 会被 greeze 冻）";
-            case "restrictAll":
-                return "restrictAll（限制全部 ⚠️）";
-            case "restrictBackground":
-                return "restrictBackground（限制后台 ⚠️）";
-            default:
-                return bg;
+        String s = v.toLowerCase(Locale.US);
+        if (s.contains("allow") || s.contains("已豁免") || s.contains("运行中")
+                || s.contains("exempted") || s.contains("active")) {
+            return Pastel.fg(act, Pastel.MINT);
         }
+        if (s.contains("deny") || s.contains("ignore") || s.contains("未豁免")
+                || s.contains("未运行") || s.contains("restricted") || s.contains("rare")) {
+            return Pastel.fg(act, Pastel.SAND);
+        }
+        return uiColor(act, M3.ON_SURFACE);
     }
 
     /** 无障碍防冻结通道的状态文案。 */
@@ -618,445 +457,12 @@ final class PowerLab {
         return "当前：已关闭";
     }
 
-    /** 读 Shizuku 状态并显示。 */
-    private static void loadShizuku(final Activity act, final Ui ui, final LinearLayout box) {
-        box.removeAllViews();
-        new Thread(() -> {
-            final String desc = ShizukuShell.describe();
-            final int uid = ShizukuShell.uid();
-            act.runOnUiThread(() -> {
-                box.removeAllViews();
-                addRow(act, ui, box, "Shizuku 状态", desc);
-                if (uid >= 0) {
-                    addRow(act, ui, box, "当前身份",
-                            uid == 0 ? "root（可改 MIUI 省电策略）"
-                                    : uid == 2000 ? "shell（不能读写别的 App 数据）"
-                                    : "uid=" + uid);
-                }
-            });
-        }, "magpie-shizuku-status").start();
-    }
-
-    private static void addRow(Activity act, Ui ui, LinearLayout box, String k, String v) {
-        LinearLayout row = ui.row();
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ui.dp(12), 0, ui.dp(12));
-        TextView key = ui.text(k, Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
-        row.addView(key, ui.weight(1));
-        TextView val = ui.textColor(v, Ui.SP_BODY_LG, statusColor(act, v), true);
-        val.setGravity(android.view.Gravity.END);
-        val.setTextIsSelectable(true);
-        row.addView(val);
-        box.addView(row);
-        View d = new View(act);
-        d.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
-        d.setAlpha(0.4f);
-        box.addView(d, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1)));
-    }
-
-    /** 状态值的语义色：正常=绿、读不到/未加入=灰、需注意=橙。 */
-    private static int statusColor(Activity act, String v) {
-        if (v == null) {
-            return act.getResources().getColor(android.R.color.darker_gray);
-        }
-        String s = v;
-        if (s.contains("读不到") || s.contains("不在") || s.contains("未知")
-                || s.contains("需要 root") || s.equals("不存在")) {
-            return uiColor(act, M3.ON_SURFACE_VARIANT);
-        }
-        if (s.equals("在") || s.contains("已在名单") || s.contains("noRestrict")
-                || s.contains("root（") || s.contains("shell（")) {
-            return Pastel.fg(act, Pastel.MINT);
-        }
-        if (s.contains("⚠") || s.contains("限制") || s.contains("miuiAuto")
-                || s.contains("restrict")) {
-            return Pastel.fg(act, Pastel.SAND);
-        }
-        return uiColor(act, M3.ON_SURFACE);
-    }
-
     private static int uiColor(Activity act, int role) {
         return M3.current(act)[role];
     }
 
     // ==================================================================
     // root：读 / 写 MIUI 省电策略
-    // ==================================================================
-
-    /** 读 magpie 的 bgControl。需要 root（数据库属于另一个 App）。 */
-    private static String readBgControl(Context ctx) {
-        File tmp = new File(ctx.getCacheDir(), "pl_user_configure.db");
-        try {
-            if (tmp.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            }
-            if (!execSuOk("cp " + DB_PATH + " " + tmp.getAbsolutePath())) {
-                return null;
-            }
-            //noinspection ResultOfMethodCallIgnored
-            tmp.setReadable(true);
-            SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                    tmp.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
-            try {
-                Cursor c = db.rawQuery(
-                        "select bgControl from userTable where pkgName=?",
-                        new String[]{ctx.getPackageName()});
-                try {
-                    return c.moveToFirst() ? c.getString(0) : null;
-                } finally {
-                    c.close();
-                }
-            } finally {
-                db.close();
-            }
-        } catch (Throwable e) {
-            Log.w(TAG, "读 bgControl 失败: " + e);
-            return null;
-        } finally {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-        }
-    }
-
-    /** 弹确认，然后写库。 */
-    private static void confirmAndFix(final Activity act, final Ui ui,
-                                      final LinearLayout statusBox) {
-        // 先确认权限：没有 su 也没有已授权的 Shizuku，改数据库一定失败，
-        // 与其弹「确认修改」让人白点，不如直接说清楚该走哪条路。
-        boolean canRoot = hasSuOrShizuku();
-        if (!canRoot) {
-            new AlertDialog.Builder(act)
-                    .setTitle("需要 root 或 Shizuku")
-                    .setMessage("一键修改要读写 MIUI 的省电策略数据库，必须有 root 授权"
-                            + "（或已授权且以 root 身份运行的 Shizuku）。\n\n"
-                            + "当前两者都不可用。可以：\n"
-                            + "· 用「Shizuku 授权」装上并授权（以 root 启动最稳）\n"
-                            + "· 或直接点下面「打开系统省电设置」，手动把 Magpie 设为「无限制」\n\n"
-                            + "手动设置的效果和这里一键改完全一样。")
-                    .setPositiveButton("打开系统省电设置", (d, w) -> {
-                        try {
-                            act.startActivity(new Intent(
-                                    Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                        } catch (Throwable ignored) {
-                        }
-                    })
-                    .setNegativeButton("知道了", null)
-                    .show();
-            return;
-        }
-        new AlertDialog.Builder(act)
-                .setTitle("修改系统省电策略？")
-                .setMessage("这会直接改写 MIUI 的省电策略数据库：\n\n"
-                        + DB_PATH + "\n\n"
-                        + "把 " + act.getPackageName() + " 的 bgControl 改成 noRestrict（无限制），"
-                        + "等于替你在系统设置里点了「无限制」。\n\n"
-                        + "改完会尝试重启 PowerKeeper 让它重读。需要 root 授权。")
-                .setPositiveButton("确认修改", (d, w) -> doFix(act, ui, statusBox))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private static void doFix(final Activity act, final Ui ui, final LinearLayout statusBox) {
-        toast(act, "正在修改，请留意 root 授权弹窗…");
-        new Thread(() -> {
-            String err = null;
-            try {
-                File tmp = new File(act.getCacheDir(), "pl_user_configure.db");
-                if (tmp.exists() && !tmp.delete()) {
-                    throw new java.io.IOException("无法清理临时文件");
-                }
-                if (!execSuOk("cp " + DB_PATH + " " + tmp.getAbsolutePath())) {
-                    throw new java.io.IOException("复制数据库失败（root 未授权？）");
-                }
-                if (!tmp.setReadable(true) || !tmp.setWritable(true)) {
-                    throw new java.io.IOException("无法给临时数据库授权");
-                }
-
-                SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                        tmp.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE);
-                try {
-                    db.execSQL(
-                            "insert or replace into userTable"
-                                    + "(userId,pkgName,lastConfigured,bgControl)"
-                                    + " values(0,?,?,?)",
-                            new Object[]{act.getPackageName(),
-                                    System.currentTimeMillis(), NO_RESTRICT});
-                } finally {
-                    db.close();
-                }
-
-                // 写回系统，恢复属主和权限（原本是 system:system 660）
-                if (!execSuOk("cp " + tmp.getAbsolutePath() + " " + DB_PATH)) {
-                    throw new java.io.IOException("写回数据库失败");
-                }
-                execSu("chown system:system " + DB_PATH);
-                execSu("chmod 660 " + DB_PATH);
-                // 让 PowerKeeper 重读
-                execSu("am force-stop " + PKG);
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            } catch (Throwable e) {
-                err = e.getMessage() == null ? e.toString() : e.getMessage();
-                Log.w(TAG, "设为无限制失败: " + e, e);
-            }
-            final String ferr = err;
-            act.runOnUiThread(() -> {
-                if (ferr != null) {
-                    new AlertDialog.Builder(act)
-                            .setTitle("修改失败")
-                            .setMessage(ferr + "\n\n可以改用「打开系统省电设置」手动设成无限制。")
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show();
-                    return;
-                }
-                toast(act, "已设为无限制，正在重新读取…");
-                loadStatus(act, ui, statusBox);
-            });
-        }, "magpie-powerlab-fix").start();
-    }
-
-    /**
-     * 用 Shizuku（或 su）把「adb / Shizuku 命令」区块里的那几条写操作跑掉。
-     *
-     * <p>为什么单独做这个按钮：这几条命令本来就是给「没有 magpie 自己的 root、
-     * 但有 Shizuku」的用户准备的。既然 Shizuku 已授权（甚至是 root 身份），
-     * 就没必要让人手动复制到终端里粘。
-     */
-    private static void runAdbCommands(final Activity act, final Ui ui,
-                                       final LinearLayout statusBox) {
-        if (!ShizukuShell.available()) {
-            toast(act, "Shizuku 未运行，先安装并启动 Shizuku");
-            ShizukuShell.openApp(act);
-            return;
-        }
-        if (!ShizukuShell.granted()) {
-            toast(act, "请先点「Shizuku 授权」");
-            return;
-        }
-        toast(act, "正在通过 Shizuku 执行…");
-        new Thread(() -> {
-            final String pkg = act.getPackageName();
-            String brand = (Build.BRAND + "/" + Build.MANUFACTURER).toLowerCase(Locale.US);
-            boolean xiaomi = brand.contains("xiaomi") || brand.contains("redmi")
-                    || brand.contains("poco") || brand.contains("mi");
-
-            String millerCmd = "cur=$(settings get system MILLET_NO_RESTRICT_APP); "
-                    + "case \",$cur,\" in *\"," + pkg + ",\"*) echo 已在名单;; "
-                    + "*) settings put system MILLET_NO_RESTRICT_APP \"$cur," + pkg
-                    + "\" && echo 已写入;; esac";
-
-            java.util.List<String[]> cmds = new java.util.ArrayList<String[]>();
-            if (xiaomi) {
-                cmds.add(new String[]{"MILLET 免限制名单", millerCmd});
-            }
-            cmds.add(new String[]{"Doze 白名单", "cmd deviceidle whitelist +" + pkg});
-            cmds.add(new String[]{"允许后台运行", "cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow"});
-            cmds.add(new String[]{"允许唤醒锁", "cmd appops set " + pkg + " WAKE_LOCK allow"});
-            cmds.add(new String[]{"设为活跃 bucket", "am set-standby-bucket " + pkg + " active"});
-            cmds.add(new String[]{"关闭缓存冻结", "device_config put activity_manager cached_apps_freezer disabled"});
-            cmds.add(new String[]{"缓存进程上限 1000", "device_config put activity_manager max_cached_processes 1000"});
-
-            java.util.List<String[]> results = new java.util.ArrayList<String[]>();
-            boolean anyFail = false;
-            for (String[] c : cmds) {
-                ShizukuShell.Result r = ShizukuShell.exec(c[1] + " && echo OK");
-                boolean ok = r != null && r.ok();
-                if (!ok) {
-                    anyFail = true;
-                }
-                String detail = "";
-                if (r != null) {
-                    if (r.out != null && !r.out.trim().isEmpty()) {
-                        detail = r.out.trim();
-                    } else if (!ok && r.error != null) {
-                        detail = r.error;
-                    }
-                }
-                results.add(new String[]{c[0], ok ? "1" : "0", detail});
-            }
-            final boolean fail = anyFail;
-            final java.util.List<String[]> fr = results;
-            act.runOnUiThread(() -> {
-                showResultDialog(act, ui, fail ? "部分命令未成功" : "已执行",
-                        fr,
-                        "说明：MILLET 名单只是镜像；真正的开关是各厂商省电策略里的「无限制」。"
-                                + "若仍被冻结，用上面的「设为无限制」或到系统设置里手动改。");
-                loadStatus(act, ui, statusBox);
-            });
-        }, "magpie-powerlab-adb").start();
-    }
-
-    /** 美化的执行结果弹窗：图标 + 标题 + 逐条状态胶囊 + 说明 + 圆角按钮。 */
-    private static void showResultDialog(Activity act, Ui ui, String title,
-                                         java.util.List<String[]> rows, String note) {
-        LinearLayout box = new LinearLayout(act);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int p = ui.dp(20);
-        box.setPadding(p, ui.dp(20), p, ui.dp(8));
-
-        LinearLayout head = ui.row();
-        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        boolean fail = "部分命令未成功".equals(title);
-        head.addView(ui.icon(fail ? R.drawable.ic_circle_alert : R.drawable.ic_check,
-                fail ? M3.ERROR : M3.TERTIARY, 22));
-        TextView tv = ui.text(title, Ui.SP_SUBTITLE, M3.ON_SURFACE, true);
-        LinearLayout.LayoutParams tvlp = ui.wrap();
-        tvlp.leftMargin = ui.dp(12);
-        head.addView(tv, tvlp);
-        box.addView(head);
-
-        box.addView(ui.spacer(6));
-
-        for (String[] r : rows) {
-            boolean ok = "1".equals(r[1]);
-            LinearLayout row = ui.row();
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(ui.dp(2), ui.dp(8), ui.dp(2), ui.dp(8));
-
-            TextView label = ui.text(r[0], Ui.SP_BODY_LG, M3.ON_SURFACE, false);
-            row.addView(label, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView chip = ui.pill(ok ? "成功" : "失败",
-                    ok ? M3.TERTIARY_CONTAINER : M3.ERROR_CONTAINER,
-                    ok ? M3.ON_TERTIARY_CONTAINER : M3.ON_ERROR_CONTAINER);
-            chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.spPxOf(act, 11.5f));
-            chip.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4));
-            row.addView(chip);
-            box.addView(row);
-
-            if (r.length > 2 && r[2] != null && !r[2].isEmpty()) {
-                TextView det = ui.text(r[2], Ui.SP_TINY, M3.ON_SURFACE_VARIANT, false);
-                det.setPadding(ui.dp(2), 0, 0, ui.dp(8));
-                box.addView(det);
-            }
-            box.addView(ui.thinDivider());
-        }
-
-        TextView n = ui.text(note, Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
-        n.setLineSpacing(ui.dp(2), 1f);
-        n.setPadding(ui.dp(2), ui.dp(12), ui.dp(2), 0);
-        box.addView(n);
-
-        final AlertDialog dlg = new AlertDialog.Builder(act)
-                .setView(box)
-                .setPositiveButton("好", null)
-                .create();
-        dlg.setOnShowListener(d -> {
-            try {
-                if (dlg.getWindow() != null) {
-                    dlg.getWindow().setBackgroundDrawable(ui.dialogBg());
-                    dlg.getWindow().setDimAmount(0.5f);
-                }
-                android.widget.Button b =
-                        dlg.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (b != null) {
-                    b.setTextColor(ui.col(M3.PRIMARY));
-                    b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                            Ui.spPxOf(act, 14f));
-                    b.setAllCaps(false);
-                    b.setTypeface(b.getTypeface(), android.graphics.Typeface.BOLD);
-                    b.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(12));
-                    b.setBackground(ui.dialogBtnBg());
-                }
-            } catch (Throwable ignored) {
-            }
-        });
-        dlg.show();
-    }
-
-    // ==================================================================
-    // su 工具
-    // ==================================================================
-
-    /**
-     * 跑一条特权命令：先用 Shizuku（免 root，需授权），不行再试 su。
-     *
-     * <p>顺序很重要：Shizuku 只要用户点一次授权就行，覆盖面比 root 大；
-     * root 需要手机已 root 并弹 magisk 授权。
-     */
-    private static String execSu(String cmd) {
-        // 1) Shizuku
-        if (ShizukuShell.available() && ShizukuShell.granted()) {
-            ShizukuShell.Result r = ShizukuShell.exec(cmd);
-            if (r.ok() || r.code >= 0) {
-                return r.out;
-            }
-        }
-        // 2) su
-        Process p = null;
-        try {
-            p = new ProcessBuilder("su", "-c", cmd)
-                    .redirectErrorStream(true).start();
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(
-                    new InputStreamReader(p.getInputStream(), "UTF-8"))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    sb.append(line).append('\n');
-                }
-            }
-            p.waitFor();
-            return sb.toString().trim();
-        } catch (Throwable e) {
-            Log.w(TAG, "su 执行失败: " + cmd + " → " + e);
-            return null;
-        } finally {
-            if (p != null) {
-                p.destroy();
-            }
-        }
-    }
-
-    /** 跑一条特权命令，只看退出码是否为 0。同样 Shizuku 优先。 */
-    /** 是否有可用的提权通道（su 或已授权 Shizuku）。 */
-    private static boolean hasSuOrShizuku() {
-        try {
-            if (ShizukuShell.available() && ShizukuShell.granted()) {
-                return true;
-            }
-        } catch (Throwable ignored) {
-        }
-        Process p = null;
-        try {
-            p = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
-            return p.waitFor() == 0;
-        } catch (Throwable e) {
-            return false;
-        } finally {
-            if (p != null) {
-                p.destroy();
-            }
-        }
-    }
-
-    private static boolean execSuOk(String cmd) {
-        if (ShizukuShell.available() && ShizukuShell.granted()) {
-            ShizukuShell.Result r = ShizukuShell.exec(cmd);
-            if (r.ok()) {
-                return true;
-            }
-            // Shizuku 明确失败（非 -1 不可用）就不再试 su，避免重复弹窗
-            if (r.code > 0) {
-                return false;
-            }
-        }
-        Process p = null;
-        try {
-            p = new ProcessBuilder("su", "-c", cmd)
-                    .redirectErrorStream(true).start();
-            return p.waitFor() == 0;
-        } catch (Throwable e) {
-            return false;
-        } finally {
-            if (p != null) {
-                p.destroy();
-            }
-        }
-    }
-
     // ==================================================================
 
     private static void styleDialog(Activity act, Ui ui, AlertDialog dlg) {

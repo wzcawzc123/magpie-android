@@ -318,11 +318,6 @@ public class NativeHome extends Activity implements ChromeLoginSheet.Host {
         // Android 13+ 通知是运行时权限：不申请的话前台服务的常驻通知直接被隐藏，
         // 系统对没有可见通知的常驻服务更容易冻结（targetSdk 34 起这是硬要求）。
         requestNotificationPermissionIfNeeded();
-        // 升级 App 后，把还在跑的旧版守护自动换成新脚本
-        try {
-            KeepAliveRoot.ensureCurrent(this);
-        } catch (Throwable ignored) {
-        }
         // 进程被系统杀掉再重开时，悬浮球窗口跟着进程一起没了，
         // 但 Prefs.ballEnabled 还是 true —— 不在这里恢复，开关显示「开」却看不到球。
         try {
