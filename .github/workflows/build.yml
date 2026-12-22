@@ -49,6 +49,17 @@ jobs:
         with:
           packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
 
+      - name: Verify SDK layout
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms/" || true
+          ls "$ANDROID_HOME/build-tools/" || true
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar" \
+            || { echo "::error::android-34 平台缺失"; exit 1; }
+          test -f "$ANDROID_HOME/build-tools/34.0.0/lib/d8.jar" \
+            || { echo "::error::build-tools 34.0.0 缺失"; exit 1; }
+
       # 内核来自 yetone/magpie 的官方发布（magpie-cli-android-arm64）。
       # 用仓库变量 MAGPIE_RELEASE 固定版本，避免每次构建内核漂移。
       - name: Fetch magpie core binary
@@ -106,6 +117,8 @@ jobs:
       - name: Build release APK
         env:
           ANDROID_SDK: ${{ env.ANDROID_HOME }}
+          # 显式指定，避免脚本的目录探测在 setup-android 的布局下找不到 android.jar
+          ANDROID_JAR: ${{ env.ANDROID_HOME }}/platforms/android-34/android.jar
           KEYSTORE: ${{ runner.temp }}/magpie.jks
           KS_PASS: ${{ secrets.MAGPIE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MAGPIE_KEY_ALIAS }}
