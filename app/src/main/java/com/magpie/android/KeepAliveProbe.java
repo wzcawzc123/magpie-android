@@ -213,10 +213,13 @@ final class KeepAliveProbe {
                     guardDir ? "已由 MagpieGuard 接管豁免" : "未检测到 MagpieGuard 配置"));
 
             // 应用速冻 / 睡眠待机优化：ColorOS 没有公开 API，root 下也读不到稳定值
+            // 应用速冻：ColorOS 17 没暴露 persist.sys.oplus.freeze（实测恒为空），
+            // 读不到就整行不显示 —— 摆一行「系统未暴露」既没信息量又像报错。
             if (deep && hasRoot(ctx)) {
                 String freeze = getProp("persist.sys.oplus.freeze");
-                out.add(new Item("应用速冻属性", RunConditions.UNKNOWN,
-                        freeze == null || freeze.isEmpty() ? "系统未暴露" : freeze));
+                if (freeze != null && !freeze.isEmpty()) {
+                    out.add(new Item("应用速冻属性", RunConditions.UNKNOWN, freeze));
+                }
             }
         }
 

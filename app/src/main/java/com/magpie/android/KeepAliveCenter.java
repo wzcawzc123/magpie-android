@@ -148,9 +148,21 @@ final class KeepAliveCenter {
         // 一个刚拉起另一个又判定「端口不通」重启。设备上已有模块时不该再叠一层。
         list.addView(sectionTitle(act, ui, "系统级放行", "可选 · 需 root"));
         LinearLayout rc = card(act, ui);
-        final TextView rootState = ui.text("未检测", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
+        // 进页面就自动检测，不再让用户先看到「未检测」这种容易误会的占位文案
+        // （原来要点「检测」才更新，实际状态早就是通的，却显示成「未检测」）。
+        final TextView rootState = ui.text("正在检测 root…", Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
         rootState.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(2));
         rc.addView(rootState);
+        final Runnable probeRoot = () -> KeepAliveRoot.detectAsync(act, name ->
+                act.runOnUiThread(() -> {
+                    if (!alive(act)) {
+                        return;
+                    }
+                    rootState.setText(name.isEmpty()
+                            ? "未检测到 root：下面的「一键放行」需要 root 才能用"
+                            : "已检测到 root：" + name);
+                }));
+        probeRoot.run();
         rc.addView(actionRow(act, ui,
                 "一键放行后台",
                 "Doze 白名单 + AppOps 后台全放行 + 待机分桶拉到最高 · 零常驻零额外耗电，执行完即生效",
@@ -160,16 +172,18 @@ final class KeepAliveCenter {
                             act.runOnUiThread(() -> {
                                 if (alive(act)) {
                                     toast(act, ok ? "已应用系统级放行" : "执行失败：" + msg);
-                                    rootState.setText(ok ? "已放行" : "执行失败");
+                                    if (ok) {
+                                        rootState.setText("系统级放行已应用");
+                                    }
                                 }
                             }));
                 }));
         rc.addView(divider(act, ui));
         rc.addView(actionRow(act, ui,
-                "检测 Root", "点一下看当前是否有 root 授权", "检测", v ->
-                        KeepAliveRoot.detectAsync(act, name -> act.runOnUiThread(() ->
-                                rootState.setText(name.isEmpty() ? "未检测到 root（或未授权）"
-                                        : "已检测到 root：" + name)))));
+                "重新检测 Root", "状态会自动读取；授权变了可点这里刷新", "检测", v -> {
+                    rootState.setText("正在检测 root…");
+                    probeRoot.run();
+                }));
         addFull(list, rc);
 
         // ---- 系统权限与限制实测 ----
