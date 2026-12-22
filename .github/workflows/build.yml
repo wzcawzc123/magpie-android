@@ -112,8 +112,9 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/magpie.jks"
           ls -l "$RUNNER_TEMP/magpie.jks"
 
-      # 版本号：跟上游主线走，patch +1。上游发 1.8.425，本 fork 出 1.8.426。
-      # versionCode 由脚本按 major*10000 + minor*1000 + patch 自动推导 = 18426。
+      # 版本号统一从仓库根的 VERSION 文件读（单一源头，别在 yml 里写死）：
+      # 本地构建同样可用 VERSION_NAME=$(cat VERSION) 保持一致。
+      # versionCode 由脚本按 major*10000 + minor*1000 + patch 自动推导。
       - name: Build release APK
         env:
           ANDROID_SDK: ${{ env.ANDROID_HOME }}
@@ -123,9 +124,12 @@ jobs:
           KS_PASS: ${{ secrets.MAGPIE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MAGPIE_KEY_ALIAS }}
           RELEASE: '1'
-          VERSION_NAME: '1.8.426'
         run: |
           set -euo pipefail
+          test -f VERSION || { echo "::error::缺 VERSION 文件"; exit 1; }
+          ver=$(tr -d ' \t\r\n' < VERSION)
+          echo "版本：$ver"
+          export VERSION_NAME="$ver"
           chmod +x scripts/build-apk-local.sh
           ./scripts/build-apk-local.sh
 
