@@ -91,8 +91,8 @@ final class KeepAliveCenter {
         LinearLayout.LayoutParams h1lp = ui.matchWrap(4);
         h1lp.topMargin = ui.dp(8);
         hero.addView(h1, h1lp);
-        TextView h2 = ui.text("系统权限或省电策略没放行时，切出前台就容易断连。下面按「能不能自动查」"
-                + "分开列，查不到的给路径让你手动确认。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
+        TextView h2 = ui.text("系统权限或省电策略没放行时，切出前台就容易断连。"
+                + "下面只列这台手机真能查到的项，查不到的不占位置。", Ui.SP_BODY, M3.ON_SURFACE_VARIANT, false);
         h2.setLineSpacing(ui.dp(2), 1f);
         hero.addView(h2, ui.matchWrap(12));
 
@@ -104,7 +104,7 @@ final class KeepAliveCenter {
                 SilentAudio.isRunning() ? "音频保活" : "按需", "策略"), statLp(ui, 8));
         stats.addView(statCell(act, ui, "健康探测",
                 Prefs.kaLastProbeAt(act) == 0 ? "未测"
-                        : (Prefs.kaLastProbeOk(act) ? "HTTP 200" : "失败"), "最近"), statLp(ui, 0));
+                        : (Prefs.kaLastProbeOk(act) ? "200 OK" : "失败"), "最近"), statLp(ui, 0));
         hero.addView(stats, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addFull(list, hero);

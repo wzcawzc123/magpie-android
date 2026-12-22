@@ -170,7 +170,7 @@ final class MenuAllSheet {
             case "lan":
                 return "同一 Wi-Fi 下的其他设备可以连上这台手机的网关";
             case "kacenter":
-                return "保活总控：防冻结通道、Root 三档、权限实测、网关状态都在这一页";
+                return "保活总控：实况探测、防冻结通道、省电策略、网关状态都在这一页";
             case "runcond":
                 return "体检后台保活：按机型列出还差哪些权限没给，一键跳到设置";
             case "restart":

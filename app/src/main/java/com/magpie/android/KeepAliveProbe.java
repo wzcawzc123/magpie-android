@@ -93,16 +93,38 @@ final class KeepAliveProbe {
         List<Item> out = new ArrayList<>();
         String pkg = ctx.getPackageName();
 
-        // 1) Doze 白名单（无权限也能查）
-        String wl = shell("dumpsys deviceidle whitelist");
-        if (wl != null) {
-            boolean in = wl.contains(pkg);
-            out.add(new Item("Doze 电池优化白名单", in ? RunConditions.OK : RunConditions.WARN,
-                    in ? "已豁免" : "未豁免"));
+        // 1) Doze 白名单：优先用 PowerManager API（App 身份就能查，最准）
+        Boolean whitelisted = null;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && Build.VERSION.SDK_INT >= 23) {
+                whitelisted = pm.isIgnoringBatteryOptimizations(pkg);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (whitelisted == null) {
+            // 老系统兜底：命令行只认「包名精确出现」，避免被别的包名误匹配
+            String wl = shell("dumpsys deviceidle whitelist");
+            if (wl != null) {
+                whitelisted = wl.contains(pkg);
+            }
+        }
+        if (whitelisted != null) {
+            out.add(new Item("Doze 电池优化白名单",
+                    whitelisted ? RunConditions.OK : RunConditions.WARN,
+                    whitelisted ? "已豁免" : "未豁免"));
         }
 
         // 2) 待机分桶：10=ACTIVE 5=EXEMPTED 都是好状态
-        String bucket = shell("am get-standby-bucket " + pkg);
+        //    注意：App 身份调 am get-standby-bucket 会抛 SecurityException
+        //    （实测 ColorOS 上必然如此），所以只在 root 下读，否则整行不显示。
+        String bucket = (deep && hasRoot(ctx))
+                ? su("am get-standby-bucket " + pkg)
+                : null;
+        if (bucket != null && bucket.contains("Exception")) {
+            bucket = null;
+        }
         if (bucket != null && !bucket.trim().isEmpty()) {
             String b = bucket.trim();
             String label;
@@ -140,10 +162,12 @@ final class KeepAliveProbe {
             out.add(new Item("待机分桶", state, label));
         }
 
-        // 3) AppOps 后台关键项（root 下读得到真实值）
-        String ops = deep && hasRoot(ctx)
-                ? su("cmd appops get " + pkg)
-                : shell("cmd appops get " + pkg);
+        // 3) AppOps 后台关键项：只有 root 能读到完整值；
+        //    App 身份调 cmd appops get 会返回空或被拒，所以非 root 时整块跳过。
+        String ops = (deep && hasRoot(ctx)) ? su("cmd appops get " + pkg) : null;
+        if (ops != null && ops.contains("Exception")) {
+            ops = null;
+        }
         if (ops != null && !ops.isEmpty()) {
             addOp(out, ops, "RUN_ANY_IN_BACKGROUND", "后台运行权限");
             addOp(out, ops, "START_FOREGROUND", "前台服务权限");

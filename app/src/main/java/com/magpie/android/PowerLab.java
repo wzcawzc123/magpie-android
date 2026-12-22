@@ -386,7 +386,7 @@ final class PowerLab {
                 }
                 if (!deep) {
                     TextView note = ui.text("没检测到 root：上面是无需权限就能读的部分。"
-                                    + "授权 root 后重新读取，会多出 AppOps 真实值和进程优先级。",
+                                    + "授权 root 后重新读取，会多出 AppOps 后台权限的真实值。",
                             Ui.SP_CAPTION, M3.ON_SURFACE_VARIANT, false);
                     note.setLineSpacing(ui.dp(2), 1f);
                     note.setPadding(0, ui.dp(8), 0, 0);
@@ -396,8 +396,16 @@ final class PowerLab {
         }, "magpie-keepalive-probe").start();
     }
 
-    /** 一行「键 —— 值」，值靠右。 */
+    /**
+     * 一行「键 —— 值」，值靠右，下方带一条分隔线。
+     *
+     * <p>注意：分隔线必须加在外层的纵向容器里，不能加进横向 row ——
+     * 加进 row 会变成「横排里的一个 MATCH_PARENT 宽 1px 的子项」，
+     * 把整行撑高、文字被挤到角落（2026-12-22 实测踩过）。
+     */
     private static LinearLayout row(Activity act, Ui ui, String k, String v) {
+        LinearLayout wrap = ui.column();
+
         LinearLayout r = ui.row();
         r.setGravity(android.view.Gravity.CENTER_VERTICAL);
         r.setPadding(0, ui.dp(12), 0, ui.dp(12));
@@ -407,12 +415,14 @@ final class PowerLab {
         val.setGravity(android.view.Gravity.END);
         val.setTextIsSelectable(true);
         r.addView(val);
+        wrap.addView(r, ui.matchWrap());
+
         View d = new View(act);
         d.setBackgroundColor(ui.col(M3.OUTLINE_VARIANT));
         d.setAlpha(0.4f);
-        r.addView(d, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1)));
-        return r;
+        wrap.addView(d, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1))));
+        return wrap;
     }
 
     /** 值的语义色：allow / 豁免 / 运行中 = 绿；deny / 未 / 未运行 = 橙；其它灰。 */
