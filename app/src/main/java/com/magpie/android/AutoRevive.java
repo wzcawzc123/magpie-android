@@ -13,6 +13,10 @@ import android.os.Build;
 final class AutoRevive {
     static final int JOB_ID = 9301;
     static final int ALARM_REQ = 9302;
+    /** 自愈失败提示的通知 id。恢复成功后要撤回它（2026-12-23 教训：
+     *  内核自更新恰逢自检，失败通知发出去 7 分钟后网关自己好了，
+     *  通知却一直挂着，和新一条「运行中」并排，看起来像误报）。 */
+    static final int NOTIF_FAIL = 9303;
     private static final long PERIOD = 15 * 60 * 1000L;
 
     private AutoRevive() {
@@ -126,6 +130,7 @@ final class AutoRevive {
         // 内存吃紧、或者刚被冻结醒来时很容易一次超时。只探一次会把「慢」误判成
         // 「死」，然后白重启一遍（用户那边表现为网关无故断一下）。
         if (probe(ctx, web)) {
+            cancelFailNotice(ctx);   // 之前发过失败通知的话，健康了就撤回
             return true;
         }
         try {
@@ -135,6 +140,7 @@ final class AutoRevive {
         }
         if (probe(ctx, web)) {
             GatewayService.appendLog("[自动恢复] 首次探测超时但网关仍在，不重启");
+            cancelFailNotice(ctx);
             return true;
         }
         GatewayService.appendLog("[自动恢复] 连续两次探测无响应，开始恢复");
@@ -170,13 +176,44 @@ final class AutoRevive {
             }
             if (probe(ctx, web)) {
                 GatewayService.appendLog("[自动恢复] 已恢复（用时 " + (i + 1) + " 秒）");
+                cancelFailNotice(ctx);
                 return true;
             }
         }
         GatewayService.appendLog("[自动恢复] 重启后仍无响应");
+        // 内核冷启动 + 插件宿主 + 恰逢自更新时，8~20 秒可能不够。
+        // 发失败通知前再宽限 60 秒做最后一次探测，通了就不打扰用户。
+        // （2026-12-23 实测：内核自更新 0.1.7137→0.1.7165 时恢复花了几分钟，
+        //  旧逻辑在它起来前就发了「仍未恢复」，之后通知一直没撤回。）
+        for (int i = 0; i < 30; i++) {
+            try {
+                Thread.sleep(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            if (probe(ctx, web)) {
+                GatewayService.appendLog("[自动恢复] 宽限期内已恢复（+" + ((i + 1) * 2) + "s），不发失败通知");
+                cancelFailNotice(ctx);
+                return true;
+            }
+        }
+        GatewayService.appendLog("[自动恢复] 宽限期过后仍无响应，发通知");
         notifyUser(ctx, "网关仍未恢复",
                 "自动重启后网关还是连不上。可以打开 magpie 看看状态，或在设置里手动重启。");
         return false;
+    }
+
+    /** 恢复成功后撤回「仍未恢复」提示，避免失败通知残留、与运行中通知并排误导。 */
+    private static void cancelFailNotice(Context ctx) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                    ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.cancel(NOTIF_FAIL);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 打一次 /api/state 看它是不是我们的网关；任何异常都算不健康。 */
@@ -204,7 +241,7 @@ final class AutoRevive {
                     .setContentText(text)
                     .setStyle(new android.app.Notification.BigTextStyle().bigText(text))
                     .setAutoCancel(true);
-            nm.notify(9303, b.build());
+            nm.notify(NOTIF_FAIL, b.build());
         } catch (Throwable ignored) {
         }
     }
