@@ -565,18 +565,85 @@ public class GatewayService extends Service {
      * 按钮走的是 magpie 自己的替换逻辑，在手机沙箱里换完还得重启整个 App，体验不如下面
      * 壳里的更新页；而自建版（GOOS=linux）算出来的是桌面 GUI 版，换上就段错误。
      * 所以两边都只留壳的更新页这一条路。
+     *
+     * <p><b>2026-12-28 修</b>：原来用 {@code updates_managed} 做「只做一次」的门，
+     * 实测不成立 —— 内核自己更新后会把 settings.json 重置，noAutoUpdate 又变回 off，
+     * 内核接着自更新、重启，撞上壳的退出自恢复和 AutoRevive 自检，造成
+     * 「退出码 141 → 反复重启」一个多小时的抖动（实测 12-28 16:21 更新 0.1.7906
+     * 后就这样折腾到 17:19）。现在改成每次拉起都校验：值不是 on 就补上（幂等，
+     * 已是 on 时只是 3 次很快的 get，不写文件）。
      */
     private void quietOwnUpdater(File bin) {
-        if (Prefs.updatesManaged(this)) {
-            return;
-        }
         try {
-            execQuiet(bin, "settings", "set", "noAutoUpdate", "on");
-            execQuiet(bin, "settings", "set", "noUpdatePill", "on");
-            Prefs.setUpdatesManaged(this, true);
-            appendLog("已关掉 magpie 自己的自动更新，更新走 App 的「⋮ → 检查更新」");
+            boolean changed = false;
+            changed |= ensureSettingOn(bin, "noAutoUpdate");
+            changed |= ensureSettingOn(bin, "noAutoDownload");
+            changed |= ensureSettingOn(bin, "noUpdatePill");
+            if (changed) {
+                Prefs.setUpdatesManaged(this, true);
+                appendLog("已关掉 magpie 自己的自动更新，更新走 App 的「⋮ → 检查更新」");
+            }
         } catch (Exception e) {
             appendLog("关 magpie 自带更新失败（不影响使用）：" + e.getMessage());
+        }
+    }
+
+    /** 读 settings get &lt;key&gt;，不是 on / true 就 set on。返回是否真的改过。 */
+    private boolean ensureSettingOn(File bin, String key) {
+        String cur = execCapture(bin, 5000, "settings", "get", key);
+        if (cur != null) {
+            String v = cur.trim().toLowerCase();
+            if ("on".equals(v) || "true".equals(v)) {
+                return false;
+            }
+        }
+        try {
+            execQuiet(bin, "settings", "set", key, "on");
+            return true;
+        } catch (Exception e) {
+            appendLog("settings set " + key + " 失败：" + e.getMessage());
+            return false;
+        }
+    }
+
+    /** 跑 magpie 子命令并读回输出（最多 4KB / 5 秒）；失败返回 null。 */
+    private String execCapture(File bin, long timeoutMs, String... args) {
+        Process p = null;
+        try {
+            List<String> cmd = new ArrayList<>();
+            cmd.add(bin.getAbsolutePath());
+            for (String a : args) {
+                cmd.add(a);
+            }
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.directory(rootDir(this));
+            pb.redirectErrorStream(true);
+            java.util.Map<String, String> env = pb.environment();
+            env.put("HOME", homeDir(this).getAbsolutePath());
+            p = pb.start();
+            StringBuilder sb = new StringBuilder();
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            try (java.io.InputStream in = p.getInputStream()) {
+                byte[] buf = new byte[1024];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    sb.append(new String(buf, 0, n));
+                    if (sb.length() > 4096 || System.currentTimeMillis() > deadline) {
+                        break;
+                    }
+                }
+            }
+            p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS);
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (p != null) {
+                try {
+                    p.destroy();
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 
